@@ -8,6 +8,7 @@ import CustomSelect from '../components/CustomSelect';
 import CreateEventModal from '../components/CreateEventModal';
 import { mascaraCPF, mascaraCEP, removerMascara } from '../utils/Mascaras';
 import validarCPF from '../utils/ValidarCPF';
+import { cpfError } from '../utils/cpf';
 import { triagemService } from '../services/triagemService';
 import { getEmployees } from '../services/employeeService';
 import { clientService } from '../services/clientService';
@@ -251,8 +252,10 @@ const Triagem = () => {
         }
 
         // Validações opcionais (só validam se o campo estiver preenchido e não for criança)
-        if (!formData.isInfant && formData.cpf && !cpfValido) {
-            novosErros.cpf = 'CPF inválido';
+        // cpfValido only flips at 11 digits, so a partial CPF used to pass here.
+        if (!formData.isInfant && removerMascara(formData.cpf || '')) {
+            const mensagemCpf = cpfError(formData.cpf);
+            if (mensagemCpf) novosErros.cpf = mensagemCpf;
         }
 
         if (formData.email && !emailValido) {
@@ -667,7 +670,7 @@ const Triagem = () => {
                                     {errors.cpf && (
                                         <span className="error-message">{errors.cpf}</span>
                                     )}
-                                    {formData.cpf && !cpfValido && !formData.isInfant && (
+                                    {formData.cpf && !cpfValido && !formData.isInfant && !errors.cpf && (
                                         <small className="error-message">CPF inválido</small>
                                     )}
                                     <div className="infant-checkbox" style={{ marginTop: '8px' }}>

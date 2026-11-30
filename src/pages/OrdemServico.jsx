@@ -26,7 +26,9 @@ import useColors from "../hooks/useColors";
 import useBrands from "../hooks/useBrands";
 import CustomSelect from "../components/CustomSelect";
 import { useAuth } from "../hooks/useAuth";
-import validarCPF from "../utils/ValidarCPF";
+import { sanitizeCpfInput, cpfError } from "../utils/cpf";
+import { mapClientLookup, fillEmptyFields } from "../utils/clientLookup";
+import { apiErrorMessage, isCpfErrorMessage } from "../utils/apiError";
 
 const OrdemServico = () => {
   const { id } = useParams();
@@ -392,54 +394,44 @@ const OrdemServico = () => {
       return;
     }
 
-    // Buscar cliente por CPF quando o campo CPF perder o foco
-    if (field === "cpf" && value && value.replace(/\D/g, "").length === 11) {
+    if (field === "cpf") {
+      const cpf = sanitizeCpfInput(value);
+      setFormData((prev) => ({ ...prev, cpf }));
+      if (inputValues.isInfant) return;
+      // An empty CPF is reported by the step validation; on blur only flag
+      // what the attendant actually typed.
+      const message = cpf ? cpfError(cpf) : null;
+      setValidationErrors((prev) => {
+        const next = { ...prev };
+        if (message) next.cpf = message;
+        else delete next.cpf;
+        return next;
+      });
+      if (message || !cpf) return;
+
       try {
-        const cpfLimpo = value.replace(/\D/g, "");
-        const clienteEncontrado = await clientService.buscarPorCPF(cpfLimpo);
-
-        if (clienteEncontrado && clienteEncontrado.length > 0) {
-          const cliente = clienteEncontrado[0];
-
-          // Preencher automaticamente os campos com os dados do cliente
-          // Usando a estrutura correta do response da API
-          const clienteData = {
-            nome: cliente.name || "",
-            telefone: cliente.contacts?.[0]?.phone || "",
-            email: cliente.contacts?.[0]?.email || "",
-            cep: cliente.addresses?.[0]?.cep || "",
-            rua: cliente.addresses?.[0]?.rua || "",
-            numero: cliente.addresses?.[0]?.numero || "",
-            complemento: cliente.addresses?.[0]?.complemento || "",
-            bairro: cliente.addresses?.[0]?.bairro || "",
-            cidade: cliente.addresses?.[0]?.cidade?.name || "",
-          };
-
-          setInputValues((prev) => ({
-            ...prev,
-            ...clienteData,
-          }));
-
-          // Também atualizar o formData para garantir que os dados sejam enviados
-          setFormData((prev) => ({
-            ...prev,
-            ...clienteData,
-          }));
-
-          // Mostrar mensagem de sucesso
-          Swal.fire({
-            title: "Cliente encontrado!",
-            text: "Os dados do cliente foram preenchidos automaticamente.",
-            icon: "success",
-            timer: 2000,
-            showConfirmButton: false,
-          });
-        } else {
-        }
+        const found = mapClientLookup(await clientService.buscarPorCPF(cpf));
+        if (!found) return;
+        const { filled } = fillEmptyFields(inputValues, found);
+        if (filled.length === 0) return;
+        setInputValues((prev) => fillEmptyFields(prev, found).next);
+        setFormData((prev) => fillEmptyFields(prev, found).next);
+        Swal.fire({
+          icon: "success",
+          title: "Cliente encontrado",
+          text: `${filled.length} campo(s) preenchido(s) automaticamente`,
+          toast: true,
+          position: "top-end",
+          showConfirmButton: false,
+          timer: 2000,
+        });
       } catch (error) {
-        console.error("Erro ao buscar cliente por CPF:", error);
-        // Em caso de erro, não mostrar mensagem para não incomodar o usuário
+        // 404 just means a new client; other failures must not block typing.
+        if (error?.response?.status !== 404) {
+          console.error("Erro ao buscar cliente por CPF:", error);
+        }
       }
+      return;
     }
 
     setFormData((prev) => ({
@@ -1008,6 +1000,24 @@ const OrdemServico = () => {
   // it as false; a ref flips synchronously and blocks the second submit.
   const submittingRef = useRef(false);
 
+  // The backend rejects bad CPFs with a pt-BR message; show it and send the
+  // attendant back to the Cliente step where the field lives.
+  const showSaveError = (error, fallback) => {
+    const message = apiErrorMessage(error);
+    if (isCpfErrorMessage(message)) {
+      setValidationErrors({ cpf: message });
+      setCurrentStep(0);
+    }
+    Swal.fire({
+      icon: "error",
+      title: "Erro!",
+      text: message || fallback,
+      ...(message
+        ? { confirmButtonText: "OK", confirmButtonColor: "#d33" }
+        : { timer: 3000, showConfirmButton: false }),
+    });
+  };
+
   // Função para finalizar a OS
   const handleFinalizeOS = async () => {
     // New OS only come from Triagem, so this screen always edits an existing one.
@@ -1043,13 +1053,10 @@ const OrdemServico = () => {
       });
     } catch (error) {
       console.error("Erro ao salvar ordem de serviço:", error);
-      Swal.fire({
-        icon: "error",
-        title: "Erro!",
-        text: "Não foi possível salvar a ordem de serviço. Verifique sua conexão e tente novamente.",
-        timer: 3000,
-        showConfirmButton: false,
-      });
+      showSaveError(
+        error,
+        "Não foi possível salvar a ordem de serviço. Verifique sua conexão e tente novamente."
+      );
     } finally {
       submittingRef.current = false;
       setLoading(false);
@@ -1076,13 +1083,7 @@ const OrdemServico = () => {
       });
     } catch (error) {
       console.error("Erro ao salvar rascunho:", error);
-      Swal.fire({
-        icon: "error",
-        title: "Erro!",
-        text: "Não foi possível salvar o rascunho.",
-        timer: 3000,
-        showConfirmButton: false,
-      });
+      showSaveError(error, "Não foi possível salvar o rascunho.");
     } finally {
       submittingRef.current = false;
       setLoading(false);
@@ -1098,7 +1099,7 @@ const OrdemServico = () => {
           inputValues.telefone.trim() !== "" &&
           // CPF deve ser válido (ou ausente quando criança)
           (inputValues.isInfant ||
-            (inputValues.cpf.trim() !== "" && validarCPF(inputValues.cpf))) &&
+            (inputValues.cpf.trim() !== "" && !cpfError(inputValues.cpf))) &&
           inputValues.rua.trim() !== "" &&
           inputValues.numero.trim() !== "" &&
           inputValues.bairro.trim() !== "" &&
@@ -1221,11 +1222,8 @@ const OrdemServico = () => {
           errors.telefone = "Telefone é obrigatório";
         // CPF: obrigatório e algoritmicamente válido (exceto criança)
         if (!inputValues.isInfant) {
-          if (!inputValues.cpf.trim()) {
-            errors.cpf = "CPF é obrigatório";
-          } else if (!validarCPF(inputValues.cpf)) {
-            errors.cpf = "CPF inválido";
-          }
+          const cpfMessage = cpfError(inputValues.cpf);
+          if (cpfMessage) errors.cpf = cpfMessage;
         }
         if (!inputValues.rua.trim()) errors.rua = "Endereço é obrigatório";
         if (!inputValues.numero.trim()) errors.numero = "Número é obrigatório";
@@ -1510,8 +1508,13 @@ const OrdemServico = () => {
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={14}
                   value={inputValues.isInfant ? "" : mascaraCPF(inputValues.cpf)}
-                  onChange={(e) => handleInputChange("cpf", e.target.value)}
+                  onChange={(e) =>
+                    handleInputChange("cpf", sanitizeCpfInput(e.target.value))
+                  }
                   onBlur={(e) => handleInputBlur("cpf", e.target.value)}
                   placeholder={inputValues.isInfant ? "Criança (sem CPF)" : "000.000.000-00"}
                   className={validationErrors.cpf ? "error" : ""}
