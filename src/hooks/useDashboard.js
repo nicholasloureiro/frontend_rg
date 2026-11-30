@@ -15,7 +15,10 @@ const foiCancelada = (err) =>
  * motivo: why the current request runs — 'filtro' | 'manual' | 'auto'
  */
 export function useDashboardData(filtros, { carregar = dashboardService.getDashboardData } = {}) {
-  const [data, setData] = useState(null);
+  // data and the filtros that produced it travel together: after a failed
+  // filter change the screen must label the kept numbers with their own
+  // selection, never with the one that failed.
+  const [{ data, filtrosDados }, setResultado] = useState({ data: null, filtrosDados: null });
   const [carregando, setCarregando] = useState(true);
   const [error, setError] = useState(null);
   const [atualizadoEm, setAtualizadoEm] = useState(null);
@@ -37,10 +40,12 @@ export function useDashboardData(filtros, { carregar = dashboardService.getDashb
     controller.current = ctrl;
     setMotivo(porque);
     setCarregando(true);
+    const pedidos = filtrosRef.current;
     try {
-      const resposta = await carregarRef.current(filtrosRef.current, { signal: ctrl.signal });
+      const resposta = await carregarRef.current(pedidos, { signal: ctrl.signal });
       if (meu !== seq.current) return;
-      setData(resposta && typeof resposta === 'object' ? resposta : null);
+      const valida = resposta && typeof resposta === 'object' ? resposta : null;
+      setResultado({ data: valida, filtrosDados: valida ? pedidos : null });
       setError(null);
       setAtualizadoEm(new Date());
     } catch (err) {
@@ -79,7 +84,7 @@ export function useDashboardData(filtros, { carregar = dashboardService.getDashb
   else if (!data && error) status = 'erro';
   else if (carregando) status = 'atualizando';
 
-  return { data, status, error, atualizadoEm, motivo, refetch };
+  return { data, filtrosDados, status, error, atualizadoEm, motivo, refetch };
 }
 
 export default useDashboardData;

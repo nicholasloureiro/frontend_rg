@@ -1,5 +1,6 @@
 import { rotuloCategoria, nomeCompleto } from "./nomes";
 import { normalizarFormasPagamento } from "./dados";
+import { rotuloPeriodo } from "./periodo";
 
 const lista = (v) => (Array.isArray(v) ? v : []);
 
@@ -21,3 +22,22 @@ export const CAMPOS = [
   ["canalOrigem", "Canal de origem", "canais"],
 ];
 
+
+const vazio = (v) => v === null || v === undefined || v === "";
+
+export function mesmaSelecao(a, b) {
+  if (!a || !b) return false;
+  if (a.dataInicio !== b.dataInicio || a.dataFim !== b.dataFim) return false;
+  return CAMPOS.every(([chave]) => (vazio(a[chave]) && vazio(b[chave])) || a[chave] === b[chave]);
+}
+
+// Plain-words version of the chips, for the banner that says which selection
+// the numbers on screen belong to.
+export function descreverSelecao(filtros, hoje, disponiveis) {
+  const opcoes = opcoesDosFiltros(disponiveis);
+  const partes = CAMPOS.filter(([chave]) => !vazio(filtros[chave])).map(([chave, rotulo, grupo]) => {
+    const op = opcoes[grupo].find((o) => o.valor === String(filtros[chave]));
+    return `${rotulo}: ${op ? op.rotulo : String(filtros[chave])}`;
+  });
+  return [rotuloPeriodo(filtros, hoje), ...(partes.length ? partes : ["sem filtros"])].join(", ");
+}

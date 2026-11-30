@@ -10,7 +10,7 @@ import "../../styles/Painel.css";
 const hora = (d) => (d ? formatTimeBR(d.toISOString()) : null);
 
 export function PainelView({ filtros, alterar, hoje, painel, mostrarFinanceiro = false }) {
-  const { data, status, error, atualizadoEm, motivo, refetch } = painel;
+  const { data, filtrosDados, status, error, atualizadoEm, motivo, refetch } = painel;
   const carregando = status === "carregando";
   const atualizando = status === "atualizando";
   const estadoResultados = carregando ? "carregando" : atualizando ? "atualizando" : "pronto";
@@ -39,6 +39,7 @@ export function PainelView({ filtros, alterar, hoje, painel, mostrarFinanceiro =
           data={data}
           estado={estadoResultados}
           filtros={filtros}
+          filtrosDados={filtrosDados}
           hoje={hoje}
           alterar={alterar}
           erro={semDados}

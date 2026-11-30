@@ -37,4 +37,40 @@ describe("Painel", () => {
     expect(screen.getAllByText("Não foi possível carregar o painel.")).toHaveLength(2);
     expect(screen.queryByText(/R\$\s0,00/)).toBeNull();
   });
+  it("erro após trocar o filtro rotula os números com a seleção que os gerou", () => {
+    const mes = { ...filtros, dataInicio: "2026-11-01", atendente: "7" };
+    render(
+      <MemoryRouter>
+        <PainelView
+          filtros={mes}
+          alterar={() => {}}
+          hoje={HOJE}
+          painel={{
+            data: { ...data, comparativo: { tipo: "media_mesmo_dia_semana", dias_base: 4, kpis: { total_recebido: 2741 } } },
+            filtrosDados: filtros,
+            status: "pronto",
+            error: new Error("500"),
+            motivo: "filtro",
+            refetch: () => {},
+            atualizadoEm: new Date(),
+          }}
+        />
+      </MemoryRouter>,
+    );
+    const alerta = screen.getByRole("alert");
+    expect(alerta).toHaveTextContent(/Os números abaixo são de Hoje, sem filtros/);
+    // Label and comparison come from the selection that produced the data (Hoje, a Monday).
+    expect(screen.queryByText(/Recebido · Este mês/)).toBeNull();
+    expect(screen.getByText(/vs média das últimas 4 segundas/)).toBeInTheDocument();
+  });
+  it("blocos parciais da agenda e das OS não viram zeros", () => {
+    montar({
+      data: { ...data, status: { em_atraso: {}, hoje: {}, proximos_10_dias: {} }, os_do_dia: {} },
+      status: "pronto",
+    });
+    expect(screen.queryByText("Nada em atraso")).toBeNull();
+    expect(screen.queryByText(/Próximos 10 dias/)).toBeNull();
+    expect(screen.queryByText("Nenhuma OS aberta hoje")).toBeNull();
+    expect(screen.getByText("OS de hoje indisponíveis")).toBeInTheDocument();
+  });
 });

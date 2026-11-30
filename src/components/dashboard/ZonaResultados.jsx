@@ -11,6 +11,7 @@ import MotivosNaoFechamento from "./MotivosNaoFechamento";
 import MotivosCancelamento from "./MotivosCancelamento";
 import CanalOrigem from "./CanalOrigem";
 import TipoCliente from "./TipoCliente";
+import { descreverSelecao, mesmaSelecao } from "./lib/filtros";
 
 /**
  * Zone 2: everything here follows the filters. Self-contained so it can be
@@ -20,6 +21,7 @@ export default function ZonaResultados({
   data,
   estado,
   filtros,
+  filtrosDados,
   hoje,
   alterar,
   erro,
@@ -28,7 +30,12 @@ export default function ZonaResultados({
   onTentar,
   mostrarFinanceiro,
 }) {
-  const kpiProps = { kpis: data?.kpis, comparativo: data?.comparativo, filtros, estado };
+  // Labels follow the selection that produced `data`, not the one on the
+  // filter row: after a failed filter change they differ, and real numbers
+  // must never carry another period's or filter's name.
+  const filtrosRotulo = filtrosDados || filtros;
+  const outraSelecao = Boolean(filtrosDados) && !mesmaSelecao(filtrosDados, filtros);
+  const kpiProps = { kpis: data?.kpis, comparativo: data?.comparativo, filtros: filtrosRotulo, estado };
   return (
     <section className="dash__zona" aria-labelledby="zona-resultados">
       <h2 id="zona-resultados" className="dash__zona-titulo">
@@ -44,7 +51,11 @@ export default function ZonaResultados({
       {erroComDados && (
         <EstadoErro
           alerta
-          mensagem={`Não foi possível atualizar. Mostrando dados das ${atualizadoEm}.`}
+          mensagem={
+            outraSelecao
+              ? `Não foi possível carregar a nova seleção. Os números abaixo são de ${descreverSelecao(filtrosDados, hoje, data?.filtros_disponiveis)} (dados das ${atualizadoEm}).`
+              : `Não foi possível atualizar. Mostrando dados das ${atualizadoEm}.`
+          }
           onTentar={onTentar}
         />
       )}
@@ -67,7 +78,7 @@ export default function ZonaResultados({
             vendido={data?.atendentes_total_vendido}
             conversao={data?.atendentes_taxa_conversao}
             kpis={data?.kpis}
-            filtros={filtros}
+            filtros={filtrosRotulo}
             alterar={alterar}
             estado={estado}
           />
