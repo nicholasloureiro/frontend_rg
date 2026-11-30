@@ -74,7 +74,8 @@ function CancelOrderBody({ orderId, clientName, fallbackPaid, isAdmin, onClose, 
 
   if (!defaults || !form) {
     return (
-      <OsbDialog title={`Cancelar OS #${orderId}`} onClose={onClose}>
+      // Distinct keys: the form must mount a new dialog so focus reaches the first field.
+      <OsbDialog key="loading" title={`Cancelar OS #${orderId}`} onClose={onClose}>
         <p className="osb-muted" role="status">
           Calculando valores da cláusula 3…
         </p>
@@ -138,6 +139,7 @@ function CancelOrderBody({ orderId, clientName, fallbackPaid, isAdmin, onClose, 
 
   return (
     <OsbDialog
+      key="form"
       title={`Cancelar OS #${orderId}${clientName ? ` · ${clientName}` : ""}`}
       onClose={onClose}
       busy={submitting}

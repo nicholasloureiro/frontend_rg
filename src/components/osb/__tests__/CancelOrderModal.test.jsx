@@ -58,6 +58,15 @@ describe("CancelOrderModal", () => {
     expect(screen.getByRole("dialog", { name: "Cancelar OS #12 · Maria Souza" })).toBeInTheDocument();
   });
 
+  it("focus moves from the loading state into the form", async () => {
+    setup();
+    await screen.findByLabelText("Valor do voucher");
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).not.toHaveFocus();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(["SELECT", "TEXTAREA", "INPUT"]).toContain(document.activeElement.tagName);
+  });
+
   it("attendant: voucher and estorno disabled with the reason, confirm states the outcome", async () => {
     const { user, onCancelled } = setup();
     const voucher = await screen.findByLabelText("Valor do voucher");

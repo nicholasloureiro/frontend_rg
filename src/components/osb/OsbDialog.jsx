@@ -4,10 +4,22 @@ import "./osb.css";
 // Small dialog shell for the osb components. The shared Modal.jsx is being
 // reworked on another branch (Esc, focus, labels — AM-15), so these dialogs
 // carry the same behaviour themselves: Esc closes without losing input, focus
-// goes to the first field, and the close button is labelled in pt-BR.
+// goes to the first field, Tab stays inside, focus returns to the opener on
+// close, and the close button is labelled in pt-BR.
+const FOCUSABLE =
+  "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex=\"-1\"])";
+
 export default function OsbDialog({ title, onClose, children, footer, size = "md", busy = false }) {
   const titleId = useId();
   const panelRef = useRef(null);
+
+  // Remember who opened the dialog so focus goes back there on close.
+  useEffect(() => {
+    const opener = document.activeElement;
+    return () => {
+      if (opener && typeof opener.focus === "function" && document.contains(opener)) opener.focus();
+    };
+  }, []);
 
   useEffect(() => {
     const panel = panelRef.current;
@@ -20,7 +32,28 @@ export default function OsbDialog({ title, onClose, children, footer, size = "md
 
   useEffect(() => {
     const onKey = (event) => {
-      if (event.key === "Escape" && !busy) onClose?.();
+      // A combobox inside the dialog handles its own Esc (closes its list)
+      // and calls preventDefault; the dialog must not close on top of that.
+      if (event.key === "Escape" && !busy && !event.defaultPrevented) {
+        onClose?.();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      // Keep Tab inside the modal (aria-modal is a promise, not a trap).
+      const panel = panelRef.current;
+      if (!panel) return;
+      const focusables = [...panel.querySelectorAll(FOCUSABLE)];
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || !panel.contains(active) || active === panel)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || !panel.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);

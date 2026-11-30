@@ -65,7 +65,18 @@ export default function GlobalOrderSearch({ onSelect, onGoToTab, search, debounc
   else if (status === "ok" && !pending && results.length === 0) message = `Nenhuma OS encontrada para "${term}".`;
 
   return (
-    <div className="osb-search" role="search">
+    <div
+      className="osb-search"
+      role="search"
+      onBlur={(e) => {
+        // Close when focus leaves the whole search (Tab or a click elsewhere);
+        // moving to the retry or tab buttons inside keeps it open.
+        if (!e.currentTarget.contains(e.relatedTarget)) {
+          setOpen(false);
+          setActive(-1);
+        }
+      }}
+    >
       <label htmlFor={`${id}-input`} className="osb-visually-hidden">
         Buscar OS
       </label>

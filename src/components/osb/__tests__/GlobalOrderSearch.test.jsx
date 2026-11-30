@@ -62,6 +62,19 @@ describe("GlobalOrderSearch", () => {
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
+  it("closes when focus leaves the search; a click on a result still selects", async () => {
+    const { user, input, onSelect } = setup();
+    await user.type(input, "silva");
+    await act(async () => vi.advanceTimersByTime(400));
+    await user.click(screen.getAllByRole("option")[0]);
+    expect(onSelect).toHaveBeenCalledWith(results[0]);
+    await user.type(input, "x");
+    await act(async () => vi.advanceTimersByTime(400));
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    await user.click(document.body);
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
   it("phase chips go to the tab", async () => {
     const { user, input, onGoToTab } = setup();
     await user.type(input, "silva");
