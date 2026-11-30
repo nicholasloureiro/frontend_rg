@@ -1,0 +1,59 @@
+.contract-text {
+  color: inherit;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.contract-text-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  text-align: center;
+  margin: 0 0 12px;
+  letter-spacing: 0.02em;
+}
+
+.contract-text-clause {
+  margin-bottom: 10px;
+  break-inside: avoid;
+}
+
+.contract-text-clause-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  margin: 0 0 2px;
+}
+
+/* pre-line keeps the stored "\n" between items (I, II / a, b) while still
+   wrapping long lines to the page width. */
+.contract-text-body {
+  white-space: pre-line;
+  margin: 0;
+  text-align: justify;
+  overflow-wrap: anywhere;
+}
+
+.contract-text-declarations {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.contract-text-declaration {
+  break-inside: avoid;
+}
+
+.contract-text-signature {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  margin: 18px 0 0;
+}
+
+.contract-text-line {
+  display: inline-block;
+  flex: 1 1 auto;
+  max-width: 360px;
+  border-bottom: 1px solid currentColor;
+  height: 1em;
+}
