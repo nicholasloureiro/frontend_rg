@@ -1,61 +1,85 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { dashboardService } from '../services/dashboardService';
 
-export const useDashboard = (period = 'mes', customDate = null, customType = null, atendente = null, tipoCliente = null, formaPagamento = null, canalOrigem = null, dataInicio = null, dataFim = null) => {
-  const [dashboardData, setDashboardData] = useState(null);
-  const [loading, setLoading] = useState(true);
+const CINCO_MINUTOS = 5 * 60 * 1000;
 
-  const fetchDashboardData = async (
-    selectedPeriod = period, 
-    selectedCustomDate = customDate, 
-    selectedCustomType = customType,
-    selectedAtendente = atendente,
-    selectedTipoCliente = tipoCliente,
-    selectedFormaPagamento = formaPagamento,
-    selectedCanalOrigem = canalOrigem,
-    selectedDataInicio = dataInicio,
-    selectedDataFim = dataFim
-  ) => {
+const foiCancelada = (err) =>
+  err?.name === 'CanceledError' || err?.name === 'AbortError' || err?.code === 'ERR_CANCELED';
+
+/**
+ * Painel data with stale-while-refresh: the previous response stays on screen
+ * while a new one loads, so a filter change never unmounts the page and a
+ * failed request never turns real numbers into zeros.
+ *
+ * status: 'carregando' (no data yet) | 'atualizando' | 'pronto' | 'erro' (no data at all)
+ * motivo: why the current request runs — 'filtro' | 'manual' | 'auto'
+ */
+export function useDashboardData(filtros, { carregar = dashboardService.getDashboardData } = {}) {
+  const [data, setData] = useState(null);
+  const [carregando, setCarregando] = useState(true);
+  const [error, setError] = useState(null);
+  const [atualizadoEm, setAtualizadoEm] = useState(null);
+  const [motivo, setMotivo] = useState('filtro');
+
+  // A slow old response must not overwrite a newer one: only the latest
+  // sequence number may commit, and the previous request is aborted.
+  const seq = useRef(0);
+  const controller = useRef(null);
+  const filtrosRef = useRef(filtros);
+  filtrosRef.current = filtros;
+  const carregarRef = useRef(carregar);
+  carregarRef.current = carregar;
+
+  const buscar = useCallback(async (porque) => {
+    const meu = ++seq.current;
+    controller.current?.abort();
+    const ctrl = new AbortController();
+    controller.current = ctrl;
+    setMotivo(porque);
+    setCarregando(true);
     try {
-      setLoading(true);
-      const response = await dashboardService.getDashboardData(
-        selectedPeriod, 
-        selectedCustomDate, 
-        selectedCustomType,
-        selectedAtendente,
-        selectedTipoCliente,
-        selectedFormaPagamento,
-        selectedCanalOrigem,
-        selectedDataInicio,
-        selectedDataFim
-      );
-
-      if (response && response.data) {
-        setDashboardData(response.data);
-      } else {
-        setDashboardData(response || {});
-      }
+      const resposta = await carregarRef.current(filtrosRef.current, { signal: ctrl.signal });
+      if (meu !== seq.current) return;
+      setData(resposta && typeof resposta === 'object' ? resposta : null);
+      setError(null);
+      setAtualizadoEm(new Date());
     } catch (err) {
-      console.error('Erro ao buscar dados do dashboard:', err);
-      setDashboardData(null);
+      if (meu !== seq.current || foiCancelada(err)) return;
+      setError(err || new Error('Falha ao carregar o painel'));
     } finally {
-      setLoading(false);
+      if (meu === seq.current) setCarregando(false);
     }
-  };
-
-  useEffect(() => {
-    fetchDashboardData();
   }, []);
 
-  const changePeriod = (newPeriod, newCustomDate = null, newCustomType = null, newAtendente = null, newTipoCliente = null, newFormaPagamento = null, newCanalOrigem = null, newDataInicio = null, newDataFim = null) => {
-    fetchDashboardData(newPeriod, newCustomDate, newCustomType, newAtendente, newTipoCliente, newFormaPagamento, newCanalOrigem, newDataInicio, newDataFim);
-  };
+  const chave = JSON.stringify(filtros);
+  useEffect(() => {
+    buscar('filtro');
+  }, [chave, buscar]);
 
-  return {
-    dashboardData,
-    loading,
-    changePeriod,
-  };
-};
+  useEffect(() => () => controller.current?.abort(), []);
 
-export default useDashboard; 
+  useEffect(() => {
+    const aoVoltar = () => {
+      if (document.visibilityState === 'visible') buscar('auto');
+    };
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') buscar('auto');
+    }, CINCO_MINUTOS);
+    document.addEventListener('visibilitychange', aoVoltar);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', aoVoltar);
+    };
+  }, [buscar]);
+
+  const refetch = useCallback(() => buscar('manual'), [buscar]);
+
+  let status = 'pronto';
+  if (!data && carregando) status = 'carregando';
+  else if (!data && error) status = 'erro';
+  else if (carregando) status = 'atualizando';
+
+  return { data, status, error, atualizadoEm, motivo, refetch };
+}
+
+export default useDashboardData;
