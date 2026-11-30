@@ -72,10 +72,20 @@ export function serializeOrderListParams(params) {
   return out.toString();
 }
 
+// Phones are stored as bare digits ("5534900000101"), so "(34) 90000-0101"
+// or a pasted CPF found nothing; anything that is only digits and phone/CPF
+// punctuation is sent as digits. "#12" becomes the OS number.
+export function normalizeSearch(text) {
+  const s = String(text ?? "").trim();
+  if (/\d/.test(s) && /^[\d\s().+\-#/]+$/.test(s)) return s.replace(/\D/g, "");
+  return s;
+}
+
 export function toApiFilters(params) {
   const p = { ...DEFAULT_PARAMS, ...params };
   const filters = { page: p.pagina, page_size: p.tam, ordering: p.ordem };
-  if (p.busca) filters.search = p.busca;
+  const search = normalizeSearch(p.busca);
+  if (search) filters.search = search;
   if (p.data) filters.filter_date = p.data;
   if (p.de) filters.initial_date = p.de;
   if (p.ate) filters.end_date = p.ate;

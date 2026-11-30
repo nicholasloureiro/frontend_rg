@@ -9,6 +9,7 @@ import {
   withFilters,
   safeReturnSearch,
   scrollKey,
+  normalizeSearch,
 } from '../orderListParams'
 
 describe('parseOrderListParams', () => {
@@ -141,5 +142,30 @@ describe('scrollKey', () => {
   it('cada combinação de filtros guarda a própria rolagem', () => {
     expect(scrollKey('?aba=FINALIZADO')).not.toBe(scrollKey('?aba=PENDENTE'))
     expect(scrollKey('')).toBe(scrollKey('?'))
+  })
+})
+
+describe('normalizeSearch', () => {
+  it('telefone, CPF e nº da OS viram só dígitos', () => {
+    expect(normalizeSearch('(34) 90000-0101')).toBe('34900000101')
+    expect(normalizeSearch('+55 34 9 0000-0101')).toBe('5534900000101')
+    expect(normalizeSearch('900.000.101-38')).toBe('90000010138')
+    expect(normalizeSearch('#12')).toBe('12')
+    expect(normalizeSearch(' 12 ')).toBe('12')
+  })
+
+  it('texto fica como foi digitado, sem espaços nas pontas', () => {
+    expect(normalizeSearch('  João Silva ')).toBe('João Silva')
+    expect(normalizeSearch('formatura 2026')).toBe('formatura 2026')
+  })
+
+  it('pontuação sem dígito não vira busca vazia por engano', () => {
+    expect(normalizeSearch('-')).toBe('-')
+    expect(normalizeSearch('')).toBe('')
+    expect(normalizeSearch(undefined)).toBe('')
+  })
+
+  it('a API recebe a busca normalizada', () => {
+    expect(toApiFilters({ busca: '(34) 90000-0101' }).search).toBe('34900000101')
   })
 })

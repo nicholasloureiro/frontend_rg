@@ -27,6 +27,8 @@ import InputDate from "./InputDate";
 import CustomSelect from "./CustomSelect";
 import OrderCard from "./orders/OrderCard";
 import OrderRowActions from "./orders/OrderRowActions";
+import OrderSearchBox from "./orders/OrderSearchBox";
+import OrderPeriodFilter from "./orders/OrderPeriodFilter";
 import RefusalModal from "./orders/RefusalModal";
 import PickupModal from "./orders/PickupModal";
 import AddPaymentModal from "./orders/AddPaymentModal";
@@ -100,9 +102,7 @@ const ServiceOrderList = ({ error }) => {
   const [dialog, setDialog] = useState(null);
   const [printingId, setPrintingId] = useState(null);
   const [viewMode, setViewMode] = useState(readView);
-  const [showSearchPanel, setShowSearchPanel] = useState(Boolean(params.busca || params.de || params.ate));
-  const [searchDraft, setSearchDraft] = useState(params.busca);
-  const [periodDraft, setPeriodDraft] = useState({ de: params.de, ate: params.ate });
+  const [showPeriod, setShowPeriod] = useState(Boolean(params.de || params.ate));
 
   const tabsContainerRef = useRef(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -125,12 +125,6 @@ const ServiceOrderList = ({ error }) => {
     window.addEventListener("resize", checkTabsScroll);
     return () => window.removeEventListener("resize", checkTabsScroll);
   }, []);
-
-  // Back/forward changes the URL under us; the drafts follow it.
-  useEffect(() => {
-    setSearchDraft(params.busca);
-    setPeriodDraft({ de: params.de, ate: params.ate });
-  }, [params.busca, params.de, params.ate]);
 
   const setParamsRef = useRef(setParams);
   setParamsRef.current = setParams;
@@ -219,14 +213,12 @@ const ServiceOrderList = ({ error }) => {
   const goToPage = (page) => setParams({ ...params, pagina: page }, { replace: false });
   const applyFilters = (patch) => setParams(withFilters(params, patch));
 
-  const handleSearch = () =>
-    applyFilters({ busca: searchDraft.trim(), de: periodDraft.de, ate: periodDraft.ate });
-
-  const handleClearSearch = () => {
-    setSearchDraft("");
-    setPeriodDraft({ de: null, ate: null });
-    applyFilters({ busca: "", de: null, ate: null });
-  };
+  // Stable handlers so the memoised search box and period filter never
+  // re-render with the list.
+  const paramsRef = useRef(params);
+  paramsRef.current = params;
+  const onSearch = useCallback((busca) => setParams(withFilters(paramsRef.current, { busca })), [setParams]);
+  const onPeriod = useCallback(({ de, ate }) => setParams(withFilters(paramsRef.current, { de, ate })), [setParams]);
 
   const openOrder = useCallback(
     (order) => {
@@ -582,6 +574,7 @@ const ServiceOrderList = ({ error }) => {
       </div>
 
       <div className="search-toggle-btn-container mb-3">
+        <OrderSearchBox value={params.busca} onSubmit={onSearch} />
         <div className="orders-toolbar">
           <div className="orders-toolbar-field">
             <label>Visualização</label>
@@ -614,53 +607,16 @@ const ServiceOrderList = ({ error }) => {
             />
           </div>
           <Button
-            variant="primary"
-            text={showSearchPanel ? "Ocultar busca" : "Buscar"}
-            iconName={showSearchPanel ? "x-circle" : "search"}
+            variant="light"
+            text={params.de || params.ate ? "Período (ativo)" : "Período"}
+            iconName="calendar-range"
             iconPosition="left"
-            onClick={() => setShowSearchPanel(!showSearchPanel)}
+            onClick={() => setShowPeriod(!showPeriod)}
             className="orders-toolbar-search-toggle"
+            aria-expanded={showPeriod}
           />
         </div>
-        {showSearchPanel && (
-          <div className="search-panel mt-3">
-            <div className="search-filters">
-              <div className="search-field">
-                <label htmlFor="search-text">Buscar</label>
-                <input
-                  id="search-text"
-                  type="search"
-                  placeholder="Nome, telefone, CPF, evento ou nº da OS"
-                  value={searchDraft}
-                  onChange={(e) => setSearchDraft(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-                />
-              </div>
-              <div className="date-filters">
-                <div className="date-field">
-                  <label>Data inicial</label>
-                  <InputDate
-                    selectedDate={parseLocalDate(periodDraft.de)}
-                    onDateChange={(date) => setPeriodDraft((d) => ({ ...d, de: toIsoDay(date) }))}
-                    placeholderText="Selecione a data inicial"
-                  />
-                </div>
-                <div className="date-field">
-                  <label>Data final</label>
-                  <InputDate
-                    selectedDate={parseLocalDate(periodDraft.ate)}
-                    onDateChange={(date) => setPeriodDraft((d) => ({ ...d, ate: toIsoDay(date) }))}
-                    placeholderText="Selecione a data final"
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="search-actions">
-              <Button variant="light" text="Limpar" iconName="x-circle" iconPosition="left" onClick={handleClearSearch} />
-              <Button variant="primary" text="Buscar" iconName="search" iconPosition="left" onClick={handleSearch} />
-            </div>
-          </div>
-        )}
+        {showPeriod && <OrderPeriodFilter de={params.de} ate={params.ate} onApply={onPeriod} />}
       </div>
 
       <div className="list-content" aria-busy={loading}>
