@@ -1,11 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import { orderToForm, buildOsPayload } from '../osMappers'
+import { orderToForm, orderToItems, buildOsPayload } from '../osMappers'
+import { itemsReducer } from '../osItems'
 import aluguelCompleto from './fixtures/aluguel-completo.json'
 import venda from './fixtures/venda.json'
 import aluguelVenda from './fixtures/aluguel-venda.json'
 import colete from './fixtures/colete.json'
 import crianca from './fixtures/crianca.json'
 import rascunho from './fixtures/rascunho.json'
+import doisTernos from './fixtures/dois-ternos.json'
 
 // Characterization: these expectations pin what OrdemServico.jsx did before
 // the loader and the two payload builders were extracted. Quirks are kept on
@@ -384,5 +386,203 @@ describe('rascunho vindo da triagem', () => {
       data_prova: null,
       data_devolucao: '',
     })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Array-aware mappers: every item of a type is loaded and sent.
+
+const itemsPayloadFor = (order, opts = {}) => {
+  const form = orderToForm(order)
+  return buildOsPayload({ form, items: orderToItems(order), sinalForms: form.sinalForms, ...opts })
+}
+const withoutConjunto = (list) =>
+  list.map((item) => {
+    const rest = { ...item }
+    delete rest.conjunto
+    return rest
+  })
+
+// What the backend hands back after saving `payload` (colete moves to itens
+// with its descrição in extras), so a save → reload cycle can be replayed.
+const echo = (order, payload) => ({
+  ...order,
+  ordem_servico: {
+    ...order.ordem_servico,
+    itens: [
+      ...payload.ordem_servico.itens.map((i) => ({ extensor: false, ...i })),
+      ...payload.ordem_servico.acessorios
+        .filter((a) => a.tipo === 'colete')
+        .map((a) => ({ tipo: 'colete', cor: a.cor, extras: a.descricao, venda: a.venda, marca: '' })),
+    ],
+    acessorios: payload.ordem_servico.acessorios.filter((a) => a.tipo !== 'colete'),
+  },
+})
+
+describe('orderToItems', () => {
+  it('carrega todas as peças de cada tipo na ordem da API', () => {
+    const items = orderToItems(doisTernos)
+    expect(items.map((i) => [i.tipo, i.conjunto])).toEqual([
+      ['paleto', 1],
+      ['paleto', 2],
+      ['camisa', 1],
+      ['calca', 1],
+      ['calca', 2],
+      ['gravata', 1],
+      ['cinto', 1],
+    ])
+    expect(items[1]).toMatchObject({
+      tipo: 'paleto',
+      numero: '52',
+      cor: 'Azul Marinho',
+      manga: '63',
+      marca: '4',
+      ajuste: '',
+      ajusteAtivo: false,
+      extras: 'traje da recepção',
+    })
+    expect(items[4]).toMatchObject({
+      tipo: 'calca',
+      numero: '46',
+      cintura: '92',
+      perna: '106',
+      ajusteCintura: '',
+      ajusteCinturaAtivo: false,
+      ajusteComprimento: '1',
+      ajusteComprimentoAtivo: true,
+      seguePaleto: false,
+    })
+    expect(items[6]).toMatchObject({ tipo: 'cinto', numero: '90', marca: '2', descricao: 'fivela prata' })
+  })
+
+  it('dá uid próprio a cada item', () => {
+    const uids = orderToItems(doisTernos).map((i) => i.uid)
+    expect(new Set(uids).size).toBe(uids.length)
+  })
+
+  it('lê o colete de itens com a descrição de extras', () => {
+    expect(orderToItems(colete)).toEqual([
+      expect.objectContaining({ tipo: 'colete', cor: 'Bege', descricao: 'abotoamento duplo' }),
+    ])
+  })
+
+  it('calça sem tamanho (null) vira texto vazio', () => {
+    const calca = orderToItems(aluguelVenda).find((i) => i.tipo === 'calca')
+    expect(calca.numero).toBe('')
+  })
+
+  it('calça vazia carregada acompanha o paletó; calça com cor não', () => {
+    const order = structuredClone(doisTernos)
+    order.ordem_servico.itens[3] = { ...order.ordem_servico.itens[3], cor: '', marca: '' }
+    const calcas = orderToItems(order).filter((i) => i.tipo === 'calca')
+    expect(calcas.map((c) => c.seguePaleto)).toEqual([true, false])
+  })
+
+  it('aceita o tipo "calça" com acento (produto do estoque)', () => {
+    const order = structuredClone(aluguelCompleto)
+    order.ordem_servico.itens[2].tipo = 'calça'
+    expect(orderToItems(order).map((i) => i.tipo)).toContain('calca')
+  })
+
+  it('traz a flag venda de cada item', () => {
+    const vendidos = orderToItems(aluguelVenda).filter((i) => i.venda).map((i) => i.tipo)
+    expect(vendidos).toEqual(['camisa', 'gravata'])
+  })
+
+  it('OS sem itens vira lista vazia', () => {
+    expect(orderToItems(rascunho)).toEqual([])
+  })
+})
+
+describe('buildOsPayload com lista de itens', () => {
+  it.each([
+    ['aluguel completo', aluguelCompleto],
+    ['venda', venda],
+    ['aluguel + venda', aluguelVenda],
+    ['colete', colete],
+    ['criança', crianca],
+    ['rascunho', rascunho],
+  ])('com um item de cada tipo, manda o mesmo que o formulário plano (%s)', (_n, order) => {
+    for (const draft of [false, true]) {
+      const flat = payloadFor(order, { draft })
+      const fromItems = itemsPayloadFor(order, { draft })
+      expect(withoutConjunto(fromItems.ordem_servico.itens)).toEqual(flat.ordem_servico.itens)
+      expect(fromItems.ordem_servico.acessorios).toEqual(flat.ordem_servico.acessorios)
+      expect({ ...fromItems.ordem_servico, itens: [] }).toEqual({ ...flat.ordem_servico, itens: [] })
+      expect(fromItems.cliente).toEqual(flat.cliente)
+    }
+  })
+
+  it('dois ternos: manda todas as peças com o conjunto de cada uma', () => {
+    const { itens } = itemsPayloadFor(doisTernos).ordem_servico
+    expect(itens.map((i) => [i.tipo, i.conjunto, i.cor])).toEqual([
+      ['paleto', 1, 'Preto'],
+      ['camisa', 1, 'Branca'],
+      ['calca', 1, 'Preto'],
+      ['paleto', 2, 'Azul Marinho'],
+      ['calca', 2, 'Azul Marinho'],
+    ])
+    expect(itens[4]).toEqual({
+      tipo: 'calca',
+      numero: '46',
+      cor: 'Azul Marinho',
+      cintura: '92',
+      perna: '106',
+      marca: '4',
+      ajuste_cintura: '',
+      ajuste_comprimento: '1',
+      extras: '',
+      venda: false,
+      conjunto: 2,
+    })
+  })
+
+  it('dois ternos: salvar e recarregar não perde nada', () => {
+    const first = itemsPayloadFor(doisTernos)
+    const reloaded = echo(doisTernos, first)
+    const second = itemsPayloadFor(reloaded)
+    expect(second.ordem_servico.itens).toEqual(first.ordem_servico.itens)
+    expect(second.ordem_servico.acessorios).toEqual(first.ordem_servico.acessorios)
+    const tipos = orderToItems(reloaded).map((i) => i.tipo)
+    expect(tipos.filter((t) => t === 'paleto')).toHaveLength(2)
+    expect(tipos.filter((t) => t === 'calca')).toHaveLength(2)
+  })
+
+  it('colete continua indo em acessórios e volta igual', () => {
+    const first = itemsPayloadFor(colete)
+    const second = itemsPayloadFor(echo(colete, first))
+    expect(second.ordem_servico.acessorios).toEqual(first.ordem_servico.acessorios)
+  })
+
+  it('aluguel + venda: a venda é por peça, não por tipo', () => {
+    const form = { ...orderToForm(doisTernos), tipoPagamento: 'Aluguel + Venda' }
+    let items = orderToItems(doisTernos)
+    const segundoPaleto = items.filter((i) => i.tipo === 'paleto')[1]
+    items = itemsReducer(items, { type: 'setSold', uids: [segundoPaleto.uid] })
+    const { itens } = buildOsPayload({ form, items, sinalForms: [] }).ordem_servico
+    expect(itens.filter((i) => i.tipo === 'paleto').map((i) => i.venda)).toEqual([false, true])
+  })
+
+  it('venda marca tudo como vendido; aluguel nada', () => {
+    const items = orderToItems(doisTernos).map((i) => ({ ...i, venda: true }))
+    const base = orderToForm(doisTernos)
+    const vendido = buildOsPayload({ form: { ...base, tipoPagamento: 'Venda' }, items: orderToItems(doisTernos) })
+    const alugado = buildOsPayload({ form: { ...base, tipoPagamento: 'Aluguel' }, items })
+    expect(vendido.ordem_servico.itens.every((i) => i.venda)).toBe(true)
+    expect(vendido.ordem_servico.acessorios.every((a) => a.venda)).toBe(true)
+    expect(alugado.ordem_servico.itens.some((i) => i.venda)).toBe(false)
+    expect(alugado.ordem_servico.acessorios.some((a) => a.venda)).toBe(false)
+  })
+
+  it('peça vazia não vai, a não ser que esteja vendida; acessório vazio vai', () => {
+    let items = itemsReducer([], { type: 'add', tipo: 'paleto' })
+    items = itemsReducer(items, { type: 'add', tipo: 'camisa' })
+    items = itemsReducer(items, { type: 'toggleType', tipo: 'lenco', on: true })
+    const camisa = items.find((i) => i.tipo === 'camisa')
+    items = itemsReducer(items, { type: 'setSold', uids: [camisa.uid] })
+    const form = { ...orderToForm(rascunho), tipoPagamento: 'Aluguel + Venda' }
+    const p = buildOsPayload({ form, items }).ordem_servico
+    expect(p.itens.map((i) => i.tipo)).toEqual(['camisa'])
+    expect(p.acessorios).toEqual([{ tipo: 'lenco', cor: '', descricao: '', venda: false }])
   })
 })
