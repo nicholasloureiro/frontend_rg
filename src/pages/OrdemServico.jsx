@@ -17,6 +17,7 @@ import { generateOsPdf } from "../utils/osPdf";
 import OsPrintPreview from "../components/os/OsPrintPreview";
 import { isReadOnly as isOrderReadOnly } from "../utils/orderPhase";
 import { safeReturnSearch } from "../utils/orderListParams";
+import { preselectAttendant } from "../utils/attendant";
 import ItemListStep from "../components/os/ItemListStep";
 import AcessoriosStep from "../components/os/AcessoriosStep";
 import { capitalizeText } from "../utils/capitalizeText";
@@ -47,6 +48,7 @@ const OrdemServico = () => {
   const [error, setError] = useState(null);
   const [validationErrors, setValidationErrors] = useState({});
   const [printing, setPrinting] = useState(false);
+  const [attendantPreselected, setAttendantPreselected] = useState(false);
   // Below 1200px the preview sits under the form, collapsed behind "Ver resumo".
   const [previewOpen, setPreviewOpen] = useState(false);
   const [formData, setFormData] = useState({
@@ -504,7 +506,9 @@ const OrdemServico = () => {
   // Função para selecionar uma ordem da lista
   const handleSelectOrder = (order) => {
     setSelectedOrder(order);
-    const mappedData = orderToForm(order);
+    const attendant = preselectAttendant(order.ordem_servico?.employee_id, user);
+    const mappedData = { ...orderToForm(order), employeeId: attendant.employeeId };
+    setAttendantPreselected(attendant.preselected);
     dispatchItems({ type: "hydrate", items: orderToItems(order) });
 
     setFormData(mappedData);
@@ -1379,6 +1383,13 @@ const OrdemServico = () => {
               aria-busy={printing}
             />
           </div>
+
+          {attendantPreselected && !isReadOnly && (
+            <p className="os-attendant-note" role="status">
+              Esta OS não tinha atendente: {capitalizeText(user?.person?.name || "você")} (você) fica como
+              atendente ao salvar. Para trocar, use &quot;Atendente&quot; na lista de pendentes.
+            </p>
+          )}
 
           {isReadOnly && (
             <p className="os-readonly-banner" role="status">

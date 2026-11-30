@@ -1,241 +1,207 @@
 import React, { useState } from "react";
 import PropTypes from "prop-types";
-import Swal from "sweetalert2";
 import Modal from "../Modal";
 import Button from "../Button";
 import CustomSelect from "../CustomSelect";
 import { showToast } from "../../utils/swal";
 import { serviceOrderService } from "../../services/serviceOrderService";
+import { formatCurrency } from "../../utils/format";
+import { toNumber } from "../../utils/money";
+import { apiErrorMessage } from "../../utils/apiError";
+import { paymentMethodLabel, paymentMethodOptions } from "../../utils/paymentMethods";
+import { initialPickupForms, pickupSummary, validatePickup } from "../../utils/pickupPayment";
 
-const currencyFormatter = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
-const formatCurrency = (value) => currencyFormatter.format(value || 0);
+const METHOD_OPTIONS = [{ value: "", label: "Selecione" }, ...paymentMethodOptions()];
 
-const parseCurrencyValue = (rawStr) => {
-  const numStr = rawStr.replace(/[^0-9,]/g, "").replace(",", ".");
-  return parseFloat(numStr) || 0;
-};
-
-const computeRemainingTotal = (forms) => forms.reduce((sum, f) => sum + parseCurrencyValue(f.amount), 0);
-
-const METHOD_OPTIONS = [
-  { value: "", label: "Selecione" },
-  { value: "credito", label: "Crédito" },
-  { value: "debito", label: "Débito" },
-  { value: "pix", label: "PIX" },
-  { value: "dinheiro", label: "Dinheiro" },
-  { value: "voucher", label: "Voucher" },
-];
-
+// Opens with the remaining amount already filled, keeps the arithmetic on
+// screen and only closes once the API accepted the pickup; on any error the
+// typed payments stay and the message sits next to the field to fix.
 const PickupModal = ({ order, onClose, onDone }) => {
-  const [receiveRemainingPayment] = useState(order.remaining_payment > 0);
+  const remaining = toNumber(order.remaining_payment);
+  const owes = remaining > 0;
+  const [forms, setForms] = useState(() => initialPickupForms(remaining));
+  const [errors, setErrors] = useState({ rows: [] });
+  const [apiError, setApiError] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
-  const [forms, setForms] = useState([{ amount: "", forma_pagamento: "" }]);
 
-  const toggleSecondForm = () => {
-    setForms(forms.length === 1 ? [...forms, { amount: "", forma_pagamento: "" }] : [forms[0]]);
-  };
+  const summary = pickupSummary(forms, remaining);
 
   const updateForm = (index, field, value) => {
-    const updated = [...forms];
-    if (field === "amount") {
-      const numericValue = value.replace(/\D/g, "");
-      updated[index] = {
-        ...updated[index],
-        amount: (Number(numericValue) / 100).toLocaleString("pt-BR", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        }),
-      };
-    } else {
-      updated[index] = { ...updated[index], [field]: value };
-    }
-    setForms(updated);
+    setForms((current) => current.map((f, i) => (i === index ? { ...f, [field]: value } : f)));
+    setErrors((current) => ({
+      ...current,
+      total: undefined,
+      rows: current.rows.map((r, i) => (i === index ? { ...r, [field]: undefined } : r)),
+    }));
+  };
+
+  const toggleSecondForm = () => {
+    setForms((current) =>
+      current.length === 1
+        ? // The second method starts with whatever is still missing.
+          [...current, initialPickupForms(summary.missing)[0]]
+        : [current[0]]
+    );
+    setErrors({ rows: [] });
   };
 
   const handleSubmit = async () => {
-    setIsProcessing(true);
-    try {
-      onClose();
-      if (order.remaining_payment > 0 && receiveRemainingPayment) {
-        const formsWithData = forms.filter((f) => f.amount || f.forma_pagamento);
-        if (formsWithData.length === 0) {
-          await Swal.fire({
-            title: "Pagamento obrigatório",
-            text: "Por favor, informe o valor e a forma de pagamento.",
-            icon: "warning",
-            confirmButtonColor: "#CBA135",
-          });
-          return;
-        }
-        if (formsWithData.some((f) => !f.amount || !f.forma_pagamento)) {
-          await Swal.fire({
-            title: "Dados incompletos",
-            text: "Por favor, preencha o valor e a forma de pagamento para todas as formas adicionadas.",
-            icon: "warning",
-            confirmButtonColor: "#CBA135",
-          });
-          return;
-        }
-        const totalPaid = computeRemainingTotal(formsWithData);
-        const remainingValue = parseFloat(order.remaining_payment);
-        if (Math.abs(totalPaid - remainingValue) > 0.01) {
-          await Swal.fire({
-            title: "Valor incorreto",
-            text: `O total informado (${formatCurrency(totalPaid)}) não corresponde ao valor restante (${formatCurrency(
-              remainingValue
-            )}).`,
-            icon: "warning",
-            confirmButtonColor: "#CBA135",
-          });
-          return;
-        }
+    if (isProcessing) return;
+    let paymentData = null;
+    if (owes) {
+      const result = validatePickup(forms, remaining);
+      if (!result.ok) {
+        setErrors(result.errors);
+        return;
       }
+      paymentData = {
+        receiveRemainingPayment: true,
+        paymentForms: result.payments,
+        remainingAmount: order.remaining_payment,
+      };
+    }
 
-      const paymentData =
-        order.remaining_payment > 0 && receiveRemainingPayment
-          ? {
-              receiveRemainingPayment: true,
-              paymentForms: forms
-                .filter((f) => f.amount && f.forma_pagamento)
-                .map((f) => ({ amount: parseCurrencyValue(f.amount), forma_pagamento: f.forma_pagamento })),
-              remainingAmount: order.remaining_payment,
-            }
-          : null;
-
+    setIsProcessing(true);
+    setApiError("");
+    try {
       await serviceOrderService.pickUpServiceOrder(order.id, paymentData);
-
+      onClose();
       showToast(
         paymentData
-          ? `OS #${order.id} retirada · ${formatCurrency(computeRemainingTotal(forms))} recebido`
+          ? `OS #${order.id} retirada · ${formatCurrency(summary.informed)} recebido`
           : `OS #${order.id} marcada como retirada`
       );
       onDone();
     } catch (error) {
       console.error("Erro ao marcar como retirada:", error);
-      await Swal.fire({
-        title: "Erro!",
-        text: "Não foi possível marcar a ordem como retirada. Tente novamente.",
-        icon: "error",
-        confirmButtonColor: "#f44336",
-      });
-    } finally {
+      setApiError(apiErrorMessage(error) || "Não foi possível registrar a retirada. Tente novamente.");
       setIsProcessing(false);
     }
   };
 
-  const total = computeRemainingTotal(forms);
+  const confirmLabel = isProcessing
+    ? "Registrando..."
+    : owes
+    ? `Confirmar retirada e receber ${formatCurrency(remaining)}`
+    : "Confirmar retirada";
 
   return (
     <Modal
       show
-      onClose={onClose}
-      onCloseX={onClose}
-      title="Confirmar Retirada"
+      onClose={isProcessing ? undefined : onClose}
+      onCloseX={isProcessing ? undefined : onClose}
+      title={`Retirada da OS #${order.id}`}
       bodyContent={
-        <div>
-          {order.remaining_payment > 0 && (
-            <div
-              style={{
-                border: "2px solid #cba135",
-                borderRadius: "8px",
-                padding: "16px",
-                marginBottom: "20px",
-                backgroundColor: "var(--color-bg-secondary)",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", marginBottom: "12px", color: "#cba135" }}>
-                <strong>Valor Restante para Receber</strong>
-              </div>
-              <div style={{ fontSize: "20px", fontWeight: "bold", color: "#f44336", marginBottom: "16px" }}>
-                {formatCurrency(order.remaining_payment)}
+        // Not a <form>: Enter inside a select's search box would submit it.
+        <div className="pickup-form">
+          {owes ? (
+            <>
+              <div className="pickup-summary" aria-live="polite">
+                <span>
+                  Restante <strong>{formatCurrency(summary.remaining)}</strong>
+                </span>
+                <span>
+                  Informado <strong>{formatCurrency(summary.informed)}</strong>
+                </span>
+                {summary.missing > 0 && (
+                  <span className="pickup-summary-missing">
+                    Falta <strong>{formatCurrency(summary.missing)}</strong>
+                  </span>
+                )}
+                {summary.over > 0 && (
+                  <span className="pickup-summary-missing">
+                    Passou <strong>{formatCurrency(summary.over)}</strong>
+                  </span>
+                )}
               </div>
 
-              {receiveRemainingPayment && (
-                <div>
-                  {forms.map((form, index) => (
-                    <div key={index} style={{ marginBottom: "16px" }}>
-                      <label className="form-label" style={{ margin: "0 0 8px" }}>
-                        Forma de Pagamento {forms.length > 1 ? `#${index + 1}` : ""}
-                        <span style={{ color: "#f44336" }}> *</span>
-                      </label>
-                      <div style={{ display: "flex", gap: "12px", marginBottom: "8px" }}>
-                        <div style={{ flex: 1 }}>
-                          <input
-                            type="text"
-                            placeholder="R$ 0,00"
-                            value={form.amount}
-                            onChange={(e) => updateForm(index, "amount", e.target.value)}
-                            className="form-control"
-                          />
-                        </div>
-                        <div style={{ flex: 1 }}>
-                          <CustomSelect
-                            value={form.forma_pagamento}
-                            onChange={(value) => updateForm(index, "forma_pagamento", value)}
-                            options={METHOD_OPTIONS}
-                            placeholder="Forma de pagamento"
-                          />
-                        </div>
+              {forms.map((form, index) => {
+                const rowError = errors.rows[index] || {};
+                const amountId = `pickup-amount-${index}`;
+                const amountErrorId = `${amountId}-erro`;
+                const methodErrorId = `pickup-method-${index}-erro`;
+                return (
+                  <fieldset key={index} className="pickup-row">
+                    <legend>{forms.length > 1 ? `Pagamento ${index + 1}` : "Pagamento"}</legend>
+                    <div className="pickup-row-fields">
+                      <div className="pickup-field">
+                        <label htmlFor={amountId}>Valor (R$)</label>
+                        <input
+                          id={amountId}
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          placeholder="0,00"
+                          value={form.amount}
+                          onChange={(e) => updateForm(index, "amount", e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              handleSubmit();
+                            }
+                          }}
+                          className={`form-control ${rowError.amount ? "is-invalid" : ""}`}
+                          aria-invalid={Boolean(rowError.amount)}
+                          aria-describedby={rowError.amount ? amountErrorId : undefined}
+                        />
+                        {rowError.amount && (
+                          <small id={amountErrorId} className="field-error">
+                            {rowError.amount}
+                          </small>
+                        )}
+                      </div>
+                      <div className="pickup-field">
+                        <label>Forma de pagamento</label>
+                        <CustomSelect
+                          value={form.forma_pagamento}
+                          onChange={(value) => updateForm(index, "forma_pagamento", value)}
+                          options={METHOD_OPTIONS}
+                          placeholder="Forma de pagamento"
+                          error={rowError.forma_pagamento}
+                        />
+                        {rowError.forma_pagamento && (
+                          <small id={methodErrorId} className="field-error">
+                            {rowError.forma_pagamento}
+                          </small>
+                        )}
                       </div>
                     </div>
-                  ))}
+                  </fieldset>
+                );
+              })}
 
-                  <div style={{ justifyContent: "flex-end", display: "flex" }}>
-                    <small onClick={toggleSecondForm} style={{ cursor: "pointer", color: "var(--color-accent)" }}>
-                      {forms.length === 1 ? "+ Adicionar 2ª forma" : "- Remover 2ª forma"}
-                    </small>
-                  </div>
+              <button type="button" className="pickup-toggle-second" onClick={toggleSecondForm}>
+                {forms.length === 1 ? "+ Pagar com 2 formas" : "Remover a 2ª forma"}
+              </button>
 
-                  <div
-                    style={{
-                      marginTop: "16px",
-                      padding: "12px",
-                      backgroundColor: "var(--color-bg-tertiary)",
-                      borderRadius: "6px",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                    }}
-                  >
-                    <span style={{ fontWeight: "500", color: "var(--color-text-secondary)" }}>Total informado:</span>
-                    <span
-                      style={{
-                        fontSize: "18px",
-                        fontWeight: "bold",
-                        color: Math.abs(total - order.remaining_payment) < 0.01 ? "#4caf50" : "#f44336",
-                      }}
-                    >
-                      {formatCurrency(total)}
-                    </span>
-                  </div>
-                </div>
+              {errors.total && (
+                <p className="field-error pickup-total-error" role="alert">
+                  {errors.total}
+                </p>
               )}
-            </div>
+            </>
+          ) : (
+            <p className="pickup-paid">Nada a receber: a OS já está paga.</p>
           )}
 
-          <div
-            style={{
-              background: "var(--color-bg-secondary)",
-              padding: "12px",
-              borderRadius: "6px",
-              marginBottom: "20px",
-              fontSize: "14px",
-              color: "var(--color-text-primary)",
-            }}
-          >
-            <strong>Confirmação:</strong> Ao confirmar, a ordem será marcada como retirada
-            {order.remaining_payment > 0 && receiveRemainingPayment && " e o pagamento restante será registrado"}.
-          </div>
+          {apiError && (
+            <p className="field-error pickup-api-error" role="alert">
+              {apiError}
+            </p>
+          )}
+
+          {owes && forms.some((f) => f.forma_pagamento) && (
+            <p className="pickup-note">
+              {forms
+                .filter((f) => f.forma_pagamento && toNumber(f.amount) > 0)
+                .map((f) => `${formatCurrency(toNumber(f.amount))} em ${paymentMethodLabel(f.forma_pagamento)}`)
+                .join(" + ")}
+            </p>
+          )}
 
           <div className="form-actions">
-            <Button variant="light" text="Cancelar" onClick={onClose} disabled={isProcessing} />
-            <Button
-              variant="primary"
-              text={isProcessing ? "Processando..." : "Confirmar Retirada"}
-              onClick={handleSubmit}
-              disabled={isProcessing}
-              style={{ background: "#CBA135", border: "none" }}
-            />
+            <Button variant="light" text="Voltar" onClick={onClose} disabled={isProcessing} />
+            <Button variant="primary" text={confirmLabel} onClick={handleSubmit} disabled={isProcessing} aria-busy={isProcessing} />
           </div>
         </div>
       }

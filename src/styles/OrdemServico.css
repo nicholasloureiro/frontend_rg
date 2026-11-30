@@ -32,7 +32,8 @@
   flex-wrap: wrap;
 }
 
-.os-readonly-banner {
+.os-readonly-banner,
+.os-attendant-note {
   max-width: 960px;
   margin: 0 auto 16px;
   padding: 10px 14px;

@@ -1052,3 +1052,90 @@
     padding: 12px;
   }
 }
+
+/* Pickup dialog: the arithmetic stays visible while typing. */
+.pickup-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--color-bg-secondary);
+  color: var(--color-text-primary);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pickup-summary-missing {
+  color: #c62828;
+}
+
+.pickup-row {
+  margin: 0 0 12px;
+  padding: 0;
+  border: none;
+}
+
+.pickup-row legend {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 6px;
+  color: var(--color-text-primary);
+}
+
+.pickup-row-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.pickup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pickup-field label {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.pickup-field input.is-invalid {
+  border-color: #c62828 !important;
+}
+
+.field-error {
+  color: #c62828;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.pickup-toggle-second {
+  border: none;
+  background: transparent;
+  color: var(--color-accent);
+  font-weight: 600;
+  padding: 4px 0;
+  margin-bottom: 8px;
+  text-decoration: underline;
+}
+
+.pickup-total-error,
+.pickup-api-error {
+  margin: 8px 0;
+}
+
+.pickup-note,
+.pickup-paid {
+  font-size: 14px;
+  color: var(--color-text-secondary);
+  margin: 8px 0 16px;
+}
+
+@media (max-width: 480px) {
+  .pickup-row-fields {
+    grid-template-columns: 1fr;
+  }
+}

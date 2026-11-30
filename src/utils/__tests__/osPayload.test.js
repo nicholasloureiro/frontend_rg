@@ -70,6 +70,18 @@ describe('buildServiceOrderPayload — rascunho x finalização', () => {
     const p = buildServiceOrderPayload(baseForm, { sinalForms })
     expect(p.ordem_servico.data_prova).toBe('')
     expect(p.ordem_servico.modalidade).toBe('Aluguel')
+  })})
+
+describe('buildServiceOrderPayload — atendente', () => {
+  it('atendente pré-selecionado vai no rascunho e na finalização', () => {
+    const form = { ...baseForm, employeeId: 41 }
+    expect(buildServiceOrderPayload(form, { sinalForms }).ordem_servico.employee_id).toBe(41)
+    expect(buildServiceOrderPayload(form, { sinalForms, draft: true }).ordem_servico.employee_id).toBe(41)
+  })
+
+  it('sem atendente o campo não vai, para não apagar o que está salvo', () => {
+    expect('employee_id' in buildServiceOrderPayload(baseForm, { sinalForms }).ordem_servico).toBe(false)
+    expect('employee_id' in buildServiceOrderPayload(baseForm, { sinalForms, draft: true }).ordem_servico).toBe(false)
   })
 })
 

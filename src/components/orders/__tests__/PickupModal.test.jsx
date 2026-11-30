@@ -1,0 +1,60 @@
+import React from 'react'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+
+vi.mock('../../../services/serviceOrderService', () => ({
+  serviceOrderService: { pickUpServiceOrder: vi.fn() },
+}))
+vi.mock('../../../utils/swal', () => ({ showToast: vi.fn() }))
+
+import PickupModal from '../PickupModal'
+import { serviceOrderService } from '../../../services/serviceOrderService'
+
+const order = { id: 12, remaining_payment: '404.50' }
+const nbsp = (s) => s.replace(/\u00a0/g, ' ')
+
+// Modal.jsx still marks the dialog aria-hidden (fixed in another track), so
+// role queries must include hidden elements.
+const H = { hidden: true }
+
+describe('PickupModal', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('abre com o restante já preenchido e o botão diz o valor', () => {
+    render(<PickupModal order={order} onClose={() => {}} onDone={() => {}} />)
+    expect(screen.getByLabelText('Valor (R$)')).toHaveValue('404,50')
+    expect(nbsp(screen.getByRole('button', { ...H, name: /Confirmar retirada/ }).textContent)).toBe(
+      'Confirmar retirada e receber R$ 404,50'
+    )
+  })
+
+  it('sem forma de pagamento não fecha: mostra o erro no campo e mantém o valor', () => {
+    const onClose = vi.fn()
+    render(<PickupModal order={order} onClose={onClose} onDone={() => {}} />)
+    fireEvent.change(screen.getByLabelText('Valor (R$)'), { target: { value: '300' } })
+    fireEvent.click(screen.getByRole('button', { ...H, name: /Confirmar retirada/ }))
+    expect(onClose).not.toHaveBeenCalled()
+    expect(serviceOrderService.pickUpServiceOrder).not.toHaveBeenCalled()
+    expect(screen.getByText('Escolha a forma de pagamento.')).toBeInTheDocument()
+    expect(nbsp(screen.getByRole('alert', H).textContent)).toBe('Faltam R$ 104,50 para fechar o restante.')
+    expect(screen.getByLabelText('Valor (R$)')).toHaveValue('300')
+  })
+
+  it('erro da API mantém o diálogo aberto com a mensagem do servidor', async () => {
+    serviceOrderService.pickUpServiceOrder.mockRejectedValue({ response: { data: { error: 'OS já retirada' } } })
+    const onClose = vi.fn()
+    render(<PickupModal order={{ id: 3, remaining_payment: 0 }} onClose={onClose} onDone={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { ...H, name: 'Confirmar retirada' }))
+    await waitFor(() => expect(screen.getByRole('alert', H)).toHaveTextContent('OS já retirada'))
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('OS paga confirma sem pedir pagamento', async () => {
+    serviceOrderService.pickUpServiceOrder.mockResolvedValue({})
+    const onDone = vi.fn()
+    render(<PickupModal order={{ id: 3, remaining_payment: '0.00' }} onClose={() => {}} onDone={onDone} />)
+    fireEvent.click(screen.getByRole('button', { ...H, name: 'Confirmar retirada' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalled())
+    expect(serviceOrderService.pickUpServiceOrder).toHaveBeenCalledWith(3, null)
+  })
+})

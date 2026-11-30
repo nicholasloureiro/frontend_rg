@@ -156,7 +156,7 @@ describe('buildOsPayload — aluguel com todos os itens', () => {
     expect(draft.ordem_servico.acessorios).toEqual(final.ordem_servico.acessorios)
     expect(draft.ordem_servico.pagamento).toEqual(final.ordem_servico.pagamento)
     expect(draft.cliente).toEqual(final.cliente)
-    expect(draft.ordem_servico).toHaveProperty('employee_id', undefined)
+    expect(draft.ordem_servico.employee_id).toBeUndefined()
   })
 })
 

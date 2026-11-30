@@ -11,7 +11,8 @@ import { orderHasPayment } from "../utils/orderHasPayment";
 import { formatDateBR, parseLocalDate } from "../utils/dateTime";
 import { formatCurrency } from "../utils/format";
 import { toNumber } from "../utils/money";
-import { TABS, tabByKey } from "../utils/orderPhase";
+import { TABS, tabByKey, isLateInPhase } from "../utils/orderPhase";
+import { canBeAttendant } from "../utils/attendant";
 import {
   ORDERING_OPTIONS,
   PAGE_SIZES,
@@ -232,18 +233,26 @@ const ServiceOrderList = ({ error }) => {
     [navigate, location.search]
   );
 
-  const handleEditOrder = (order) => {
-    if (!order.employee_name || order.employee_name.trim() === "") {
-      Swal.fire({
-        title: "Atendente não definido",
-        text: "Por favor, defina um atendente antes de editar esta ordem de serviço.",
-        icon: "warning",
-        confirmButtonColor: "#1F3B4D",
-        confirmButtonText: "Entendi",
-      });
+  // Card click, row click and "Editar" all go through here. An OS with no
+  // attendant opens with the logged-in user preselected (OrdemServico); only
+  // someone who cannot be the attendant is asked to choose one first.
+  const handleEditOrder = async (order) => {
+    const hasAttendant = Boolean(order.employee_name && order.employee_name.trim());
+    if (hasAttendant || canBeAttendant(user)) {
+      openOrder(order);
       return;
     }
-    openOrder(order);
+    const result = await Swal.fire({
+      title: "Atendente não definido",
+      text: `A OS #${order.id} ainda não tem atendente. Escolha quem atende antes de editar.`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Definir atendente",
+      cancelButtonText: "Agora não",
+      confirmButtonColor: "#1F3B4D",
+      reverseButtons: true,
+    });
+    if (result.isConfirmed) setDialog({ type: "atendente", order });
   };
 
   const confirmAndRun = async ({ confirm, run, success, failure }) => {
@@ -356,6 +365,12 @@ const ServiceOrderList = ({ error }) => {
 
   const closeDialog = () => setDialog(null);
 
+  // Only the date that is overdue in the phase on screen turns red.
+  const lateIn = useCallback(
+    (order, phase) => (rowsPhase || activeTab) === phase && isLateInPhase(order, phase),
+    [rowsPhase, activeTab]
+  );
+
   const columns = useMemo(
     () => [
       { accessorKey: "id", header: "OS", size: 70, Cell: ({ cell }) => `#${cell.getValue()}` },
@@ -395,10 +410,18 @@ const ServiceOrderList = ({ error }) => {
         header: "Retirada",
         size: 100,
         Cell: ({ cell, row }) => (
-          <span className={row.original.esta_atrasada ? "cell-late" : ""}>{cell.getValue()}</span>
+          <span className={lateIn(row.original, "AGUARDANDO_RETIRADA") ? "cell-late" : ""}>{cell.getValue()}</span>
         ),
       },
-      { accessorFn: (row) => formatDateBR(row.devolucao_date), id: "devolucao", header: "Devolução", size: 100 },
+      {
+        accessorFn: (row) => formatDateBR(row.devolucao_date),
+        id: "devolucao",
+        header: "Devolução",
+        size: 100,
+        Cell: ({ cell, row }) => (
+          <span className={lateIn(row.original, "AGUARDANDO_DEVOLUCAO") ? "cell-late" : ""}>{cell.getValue()}</span>
+        ),
+      },
       {
         accessorFn: (row) => (row.employee_name ? capitalizeText(row.employee_name) : "—"),
         id: "atendente",
@@ -430,7 +453,7 @@ const ServiceOrderList = ({ error }) => {
         ),
       },
     ],
-    [rowsPhase, activeTab, isAdministrator, printingId, onAction]
+    [rowsPhase, activeTab, isAdministrator, printingId, onAction, lateIn]
   );
 
   const showRows = rowsPhase === activeTab && orders.length > 0;
@@ -492,7 +515,7 @@ const ServiceOrderList = ({ error }) => {
             order={order}
             phase={rowsTab}
             isAdmin={isAdministrator}
-            late={!!order.esta_atrasada}
+            late={isLateInPhase(order, rowsTab)}
             busyAction={printingId === order.id ? "imprimir" : undefined}
             onOpen={onOpen}
             onAction={onAction}

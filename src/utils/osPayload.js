@@ -31,7 +31,9 @@ export function buildServiceOrderPayload(
       data_devolucao: header(f.dataDevolucao),
       ocasiao: header(f.ocasiao),
       modalidade: header(f.tipoPagamento),
-      ...(draft ? { employee_id: f.employeeId || undefined } : {}),
+      // Only sent when known: the list preselects whoever opens an OS with
+      // no attendant, and a blank value must not clear a saved one.
+      ...(f.employeeId ? { employee_id: f.employeeId } : {}),
       is_partnership: f.isPartnership || false,
       partnership_type: f.partnershipType || "",
       itens,
