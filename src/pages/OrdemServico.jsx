@@ -43,6 +43,7 @@ import { useAuth } from "../hooks/useAuth";
 import { sanitizeCpfInput, cpfError } from "../utils/cpf";
 import { mapClientLookup, fillEmptyFields } from "../utils/clientLookup";
 import { apiErrorMessage, isCpfErrorMessage } from "../utils/apiError";
+import { buildPdfClone, pdfFileName, PDF_TARGET_SELECTOR } from "../utils/pdfClone";
 
 const PALETO_OPTIONS = withPlaceholder(PALETO_NUMEROS, "Selecione o número");
 const CAMISA_OPTIONS = withPlaceholder(CAMISA_NUMEROS, "Selecione o número");
@@ -2776,29 +2777,7 @@ const OrdemServico = () => {
                 overflow: visible !important;
             `;
 
-      // Clonar o elemento do preview
-      const clonedPreview = previewElement.cloneNode(true);
-      clonedPreview.setAttribute("data-pdf-target", "true");
-      // Two elements with id="os-preview" made onclone style the on-screen
-      // preview instead of this copy.
-      clonedPreview.removeAttribute("id");
-      clonedPreview.style.cssText = `
-                width: 800px !important;
-                max-width: 800px !important;
-                height: auto !important;
-                background: white !important;
-                color: black !important;
-                transform: none !important;
-                overflow: visible !important;
-                position: relative !important;
-                top: 0 !important;
-                left: 0 !important;
-                margin: 0 !important;
-                padding: 20px !important;
-                box-shadow: none !important;
-                border: 1px solid #ddd !important;
-                border-radius: 0 !important;
-            `;
+      const clonedPreview = buildPdfClone(previewElement);
 
       // Adicionar ao container temporário
       tempContainer.appendChild(clonedPreview);
@@ -2825,7 +2804,7 @@ const OrdemServico = () => {
         height: clonedPreview.scrollHeight,
         onclone: (clonedDoc) => {
           // Garantir que o elemento clonado tenha fundo branco
-          const clonedElement = clonedDoc.querySelector('[data-pdf-target="true"]');
+          const clonedElement = clonedDoc.querySelector(PDF_TARGET_SELECTOR);
           if (clonedElement) {
             clonedElement.style.background = "white";
             clonedElement.style.color = "black";
@@ -2905,10 +2884,7 @@ const OrdemServico = () => {
       }
 
       // Salvar PDF
-      const fileName = `OS_${selectedOrder?.id || "Nova"}_${
-        new Date().toISOString().split("T")[0]
-      }.pdf`;
-      pdf.save(fileName);
+      pdf.save(pdfFileName(selectedOrder?.id));
       handleBackToList();
     } catch (error) {
       console.error("Erro ao gerar PDF:", error);
