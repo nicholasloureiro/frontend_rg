@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildServiceOrderPayload } from '../osPayload'
+import { buildServiceOrderPayload, sameSinal } from '../osPayload'
 
 const baseForm = {
   nome: 'Fulano',
@@ -129,5 +129,39 @@ describe('buildServiceOrderPayload — itens', () => {
     const p = buildServiceOrderPayload(baseForm, { sinalForms })
     expect(p.ordem_servico.itens).toEqual([])
     expect(p.ordem_servico.acessorios).toEqual([])
+  })
+})
+
+// The production backend rewrites every sinal entry (new id, date = now) when
+// pagamentos arrive, and the form loads the sinal as advance_payment, which
+// already includes later payments. Re-saving an untouched sinal must not send it.
+describe('sinal guardado', () => {
+  it('keepStoredSinal manda só o total, sem pagamentos', () => {
+    const p = buildServiceOrderPayload(baseForm, { sinalForms, keepStoredSinal: true })
+    expect(p.ordem_servico.pagamento.sinal).toEqual({ total: 50 })
+  })
+
+  it('sem a opção manda os pagamentos como antes', () => {
+    const p = buildServiceOrderPayload(baseForm, { sinalForms })
+    expect(p.ordem_servico.pagamento.sinal.pagamentos).toHaveLength(2)
+  })
+})
+
+describe('sameSinal', () => {
+  it('mesmo valor e forma, escritos de outro jeito, é o mesmo sinal', () => {
+    expect(sameSinal([{ amount: '150', forma_pagamento: 'PIX' }], [{ amount: '150.00', forma_pagamento: 'pix' }])).toBe(true)
+  })
+
+  it('linhas vazias não contam', () => {
+    expect(sameSinal([{ amount: '', forma_pagamento: '' }], [])).toBe(true)
+    expect(sameSinal([], [{ amount: '0', forma_pagamento: '' }])).toBe(true)
+  })
+
+  it('valor, forma ou número de linhas diferente é outro sinal', () => {
+    const loaded = [{ amount: '150', forma_pagamento: 'pix' }]
+    expect(sameSinal(loaded, [{ amount: '160', forma_pagamento: 'pix' }])).toBe(false)
+    expect(sameSinal(loaded, [{ amount: '150', forma_pagamento: 'dinheiro' }])).toBe(false)
+    expect(sameSinal(loaded, [{ amount: '100', forma_pagamento: 'pix' }, { amount: '50', forma_pagamento: 'dinheiro' }])).toBe(false)
+    expect(sameSinal(null, loaded)).toBe(false)
   })
 })

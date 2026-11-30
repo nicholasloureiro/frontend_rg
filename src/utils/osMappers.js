@@ -230,10 +230,11 @@ export function itemsToPayload(items, modalidade) {
 
 // Same payload for "Finalizar OS" and "Salvar Rascunho"; `draft` only hides
 // blank header fields so a draft never wipes what is already saved.
-export function buildOsPayload({ form, items = [], sinalForms = [], draft = false }) {
+export function buildOsPayload({ form, items = [], sinalForms = [], draft = false, keepStoredSinal = false }) {
   return buildServiceOrderPayload(form, {
     sinalForms,
     ...itemsToPayload(items, form.tipoPagamento),
     draft,
+    keepStoredSinal,
   });
 }

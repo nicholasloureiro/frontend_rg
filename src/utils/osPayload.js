@@ -1,4 +1,5 @@
 import { toNumber } from "./money";
+import { normalizePaymentMethod } from "./paymentMethods";
 
 // Finalize and "Salvar Rascunho" used two hand-copied payload builders that
 // drifted apart (the draft one divided every amount by 100). One builder keeps
@@ -12,7 +13,7 @@ const ADDRESS_KEYS = ["cep", "rua", "numero", "bairro", "complemento", "cidade"]
 // from the item list).
 export function buildServiceOrderPayload(
   formData,
-  { sinalForms = [], itens = [], acessorios = [], draft = false } = {}
+  { sinalForms = [], itens = [], acessorios = [], draft = false, keepStoredSinal = false } = {}
 ) {
   const f = formData;
   // A draft must not wipe fields the attendant has not filled yet.
@@ -40,7 +41,7 @@ export function buildServiceOrderPayload(
         total: toNumber(f.total),
         sinal: {
           total: round2(pagamentos.reduce((sum, p) => sum + p.amount, 0)),
-          pagamentos,
+          ...(keepStoredSinal ? {} : { pagamentos }),
         },
         restante: toNumber(f.restante),
       },
@@ -67,4 +68,20 @@ export function buildServiceOrderPayload(
         : [],
     },
   };
+}
+
+const sinalRows = (forms) =>
+  (Array.isArray(forms) ? forms : [])
+    .map((f) => ({ cents: Math.round(toNumber(f?.amount) * 100), forma: normalizePaymentMethod(f?.forma_pagamento) || "" }))
+    .filter((r) => r.cents !== 0 || r.forma !== "");
+
+// Did the attendant leave the sinal as it was loaded? Then the save must not
+// send `pagamentos`: the production backend replaces every sinal entry it
+// receives (new id, date = now), which moved old sinais to the day of the edit,
+// and the loaded amount is advance_payment, which already counts later payments.
+export function sameSinal(loaded, current) {
+  if (!Array.isArray(loaded)) return false;
+  const a = sinalRows(loaded);
+  const b = sinalRows(current);
+  return a.length === b.length && a.every((r, i) => r.cents === b[i].cents && r.forma === b[i].forma);
 }
