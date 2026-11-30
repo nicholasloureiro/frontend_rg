@@ -23,6 +23,7 @@ const EventoDetalhes = lazy(() => import('./pages/EventoDetalhes'))
 const ClienteHistorico = lazy(() => import('./pages/ClienteHistorico'))
 const Financeiro = lazy(() => import('./pages/Financeiro'))
 const Planilha = lazy(() => import('./pages/Planilha'))
+const Vouchers = lazy(() => import('./pages/Vouchers'))
 
 const PageFallback = () => (
   <div className="d-flex justify-content-center p-5">
@@ -178,6 +179,12 @@ function AppContent() {
           <Route path="/planilha" element={
             <ProtectedRoute>
               <Planilha />
+            </ProtectedRoute>
+          } />
+
+          <Route path="/vouchers" element={
+            <ProtectedRoute>
+              <Vouchers />
             </ProtectedRoute>
           } />
 

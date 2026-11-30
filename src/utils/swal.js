@@ -57,3 +57,10 @@ export const toastSuccess = (title) =>
 
 export const alertError = (title, text) =>
   appSwal.fire({ icon: "error", title, text, confirmButtonText: "Entendi" });
+
+// Swal `html` renders markup; names typed by staff must not become tags.
+export const escapeHtml = (value) =>
+  String(value ?? "").replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
+  );
