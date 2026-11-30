@@ -3,6 +3,8 @@ import Modal from './Modal';
 import Button from './Button';
 import InputDate from './InputDate';
 import eventService from '../services/eventService';
+import { isBeforeToday, toLocalIsoDate } from '../utils/dateTime';
+import { apiErrorMessage } from '../utils/apiError';
 
 const CreateEventModal = ({ show, onClose, onEventCreated }) => {
     const [formData, setFormData] = useState({
@@ -32,7 +34,7 @@ const CreateEventModal = ({ show, onClose, onEventCreated }) => {
 
     const handleDateChange = (date) => {
         setSelectedDate(date);
-        const isoDate = date ? date.toISOString().split('T')[0] : '';
+        const isoDate = toLocalIsoDate(date);
         setFormData(prev => ({
             ...prev,
             event_date: isoDate
@@ -55,14 +57,9 @@ const CreateEventModal = ({ show, onClose, onEventCreated }) => {
         }
         if (!formData.event_date) {
             newErrors.event_date = 'Data do evento é obrigatória';
-        } else {
-            const eventDate = new Date(formData.event_date);
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-            
-            if (eventDate < today) {
-                newErrors.event_date = 'A data do evento não pode ser no passado';
-            }
+        } else if (isBeforeToday(formData.event_date)) {
+            // Today is valid: a client may rent for an event tonight.
+            newErrors.event_date = 'A data do evento não pode ser no passado';
         }
 
         setErrors(newErrors);
@@ -96,7 +93,7 @@ const CreateEventModal = ({ show, onClose, onEventCreated }) => {
             }
         } catch (error) {
             console.error('Erro ao criar evento:', error);
-            setErrors({ submit: 'Erro ao criar evento. Tente novamente.' });
+            setErrors({ submit: apiErrorMessage(error, 'Não foi possível criar o evento. Tente novamente.') });
         } finally {
             setIsLoading(false);
         }

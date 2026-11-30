@@ -1,171 +1,148 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { Pagination } from '@mui/material';
 import '../styles/Eventos.css';
+import '../styles/EventStatus.css';
 import Header from '../components/Header';
 import eventService from '../services/eventService';
 import { capitalizeText } from '../utils/capitalizeText';
+import { formatDateBR } from '../utils/dateTime';
+import { eventStatusInfo } from '../utils/eventStatus';
 import Button from '../components/Button';
 import CreateEventModal from '../components/CreateEventModal';
 
+const PAGE_SIZE = 50;
+
+const formatServiceOrdersCount = (count) => {
+    if (!count) return 'Nenhuma OS';
+    if (count === 1) return '1 OS';
+    return `${count} OS`;
+};
+
+const isAbort = (error) => error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED' || error?.name === 'AbortError';
+
 const Eventos = () => {
     const [eventos, setEventos] = useState([]);
+    const [hasLoaded, setHasLoaded] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
+    const [showFinalized, setShowFinalized] = useState(false);
     const [showCreateModal, setShowCreateModal] = useState(false);
-    const navigate = useNavigate();
-    
-    // Estados de paginação
     const [currentPage, setCurrentPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
-    const pageSize = 50;
     const [totalCount, setTotalCount] = useState(0);
+    const abortRef = useRef(null);
 
-    const loadEventos = async (page = 1, search = '') => {
+    const loadEventos = useCallback(async (page, search, includeFinalized) => {
+        // A slow answer for "form" must not overwrite the one for "formatura".
+        abortRef.current?.abort();
+        const controller = new AbortController();
+        abortRef.current = controller;
         setIsLoading(true);
         setError(null);
         try {
-            const params = {
-                page,
-                page_size: pageSize,
-            };
-            if (search.trim()) {
-                params.search = search.trim();
-            }
-            
-            const data = await eventService.listarEventosAbertos(params);
-            
-            // Verifica se a resposta é paginada
+            const params = { page, page_size: PAGE_SIZE, include_finalized: includeFinalized };
+            if (search.trim()) params.search = search.trim();
+            const data = await eventService.listarEventosAbertos(params, { signal: controller.signal });
             if (data && typeof data === 'object' && Array.isArray(data.events)) {
                 setEventos(data.events);
                 setCurrentPage(data.page || page);
                 setTotalPages(data.total_pages || 1);
-                setTotalCount(data.count || 0);
+                setTotalCount(data.count ?? data.events.length);
             } else {
-                // Compatibilidade: se retornou array simples
-                setEventos(Array.isArray(data) ? data : []);
+                const list = Array.isArray(data) ? data : [];
+                setEventos(list);
                 setCurrentPage(1);
                 setTotalPages(1);
-                setTotalCount(Array.isArray(data) ? data.length : 0);
+                setTotalCount(list.length);
             }
-        } catch (error) {
-            console.error('Erro ao carregar eventos:', error);
-            setError('Não foi possível carregar a lista de eventos. Tente novamente.');
+            setHasLoaded(true);
+        } catch (err) {
+            if (isAbort(err)) return;
+            console.error('Erro ao carregar eventos:', err);
+            setError('Não foi possível carregar a lista de eventos.');
         } finally {
-            setIsLoading(false);
+            if (abortRef.current === controller) setIsLoading(false);
         }
-    };
+    }, []);
 
-    const handleEventoClick = (eventoId) => {
-        navigate(`/eventos/${eventoId}`);
-    };
+    useEffect(() => {
+        const timeoutId = setTimeout(() => {
+            loadEventos(1, searchTerm, showFinalized);
+        }, searchTerm === '' ? 0 : 400);
+        return () => clearTimeout(timeoutId);
+    }, [searchTerm, showFinalized, loadEventos]);
 
-    const handleCreateEvent = () => {
-        setShowCreateModal(true);
-    };
+    useEffect(() => () => abortRef.current?.abort(), []);
 
-    const handleCloseCreateModal = () => {
-        setShowCreateModal(false);
+    const handlePageChange = (_event, value) => {
+        setCurrentPage(value);
+        loadEventos(value, searchTerm, showFinalized);
     };
 
     const handleEventCreated = () => {
-        // Recarregar a lista de eventos após criar um novo
         setCurrentPage(1);
-        loadEventos(1, searchTerm);
+        loadEventos(1, searchTerm, showFinalized);
     };
 
-    const formatDate = (dateString) => {
-        if (!dateString) return '-';
-        const date = new Date(dateString);
-        return date.toLocaleDateString('pt-BR', {
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric'
-        });
-    };
-
-    const formatEventDate = (dateString) => {
-        if (!dateString) return '-';
-        const date = new Date(dateString);
-        return date.toLocaleDateString('pt-BR', {
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric'
-        });
-    };
-
-    const formatServiceOrdersCount = (count) => {
-        if (!count || count === 0) return 'Nenhuma ordem de serviço';
-        if (count === 1) return '1 ordem de serviço';
-        return `${count} ordens de serviço`;
-    };
-
-    const formatStatus = (status) => {
-        if (!status) return 'Status não definido';
-
-        // Mapear status do backend para classes CSS
-        const statusMap = {
-            'SEM DATA': 'sem-data',
-            'AGENDADO': 'agendado',
-            'CANCELADO': 'cancelado',
-            'FINALIZADO': 'finalizado',
-            'POSSUI PENDÊNCIAS': 'pendencias'
-        };
-
-        return statusMap[status] || 'unknown';
-    };
-
-    // Carregamento inicial e busca com debounce
-    useEffect(() => {
-        const timeoutId = setTimeout(() => {
-            loadEventos(1, searchTerm);
-        }, searchTerm === '' ? 0 : 500);
-        
-        return () => clearTimeout(timeoutId);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [searchTerm]);
-
-    // Handler para mudança de página
-    const handlePageChange = (event, value) => {
-        setCurrentPage(value);
-        loadEventos(value, searchTerm);
-    };
+    const showSkeleton = isLoading && !hasLoaded;
 
     return (
         <>
             <Header nomeHeader="Eventos" />
             <div className="eventos-container">
-                {/* Header da Lista */}
                 <div className="list-section">
                     <div className="list-header">
                         <div className="search-container">
+                            {/* Never disabled: disabling it on each request stole focus mid-typing. */}
                             <input
-                                type="text"
-                                placeholder="Buscar eventos..."
+                                type="search"
+                                placeholder="Buscar evento por nome"
+                                aria-label="Buscar evento por nome"
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
                                 className="search-input"
-                                disabled={isLoading}
                             />
-                            <i className="bi bi-search search-icon"></i>
+                            <i className="bi bi-search search-icon" aria-hidden="true"></i>
                         </div>
-                        
+
+                        <label className="eventos-toggle">
+                            <input
+                                type="checkbox"
+                                checked={showFinalized}
+                                onChange={(e) => setShowFinalized(e.target.checked)}
+                            />
+                            <span>Mostrar finalizados</span>
+                        </label>
+
                         <div className="btn-container">
                             <Button
-                                text="Criar Evento"
+                                text="Criar evento"
                                 variant="primary"
                                 iconName="plus"
                                 iconPosition="left"
-                                onClick={handleCreateEvent}
+                                onClick={() => setShowCreateModal(true)}
                             />
                         </div>
                     </div>
 
-                    {/* Lista de Eventos */}
-                    <div className={`eventos-list ${isLoading ? 'd-flex flex-wrap gap-3' : ''}`}>
-                        {isLoading ? (
-                            // Skeleton loading
+                    {error && hasLoaded && (
+                        <div className="eventos-error-banner" role="alert">
+                            <span>{error} Os eventos abaixo podem estar desatualizados.</span>
+                            <Button
+                                variant="primary"
+                                text="Tentar novamente"
+                                onClick={() => loadEventos(currentPage, searchTerm, showFinalized)}
+                            />
+                        </div>
+                    )}
+
+                    <div
+                        className={`eventos-list ${showSkeleton ? 'd-flex flex-wrap gap-3' : ''} ${isLoading && hasLoaded ? 'is-refreshing' : ''}`}
+                        aria-busy={isLoading}
+                    >
+                        {showSkeleton ? (
                             Array.from({ length: 12 }).map((_, index) => (
                                 <div key={index} className="evento-skeleton">
                                     <div className="skeleton-content">
@@ -178,9 +155,9 @@ const Eventos = () => {
                                     </div>
                                 </div>
                             ))
-                        ) : error ? (
+                        ) : error && !hasLoaded ? (
                             <div className="error-state">
-                                <i className="bi bi-exclamation-triangle"></i>
+                                <i className="bi bi-exclamation-triangle" aria-hidden="true"></i>
                                 <h3>Erro ao carregar eventos</h3>
                                 <p>{error}</p>
                                 <Button
@@ -188,25 +165,33 @@ const Eventos = () => {
                                     iconName="arrow-clockwise"
                                     iconPosition="left"
                                     text="Tentar novamente"
-                                    onClick={() => loadEventos(currentPage, searchTerm)}
-                                    disabled={isLoading}
+                                    onClick={() => loadEventos(currentPage, searchTerm, showFinalized)}
                                 />
                             </div>
                         ) : eventos.length === 0 ? (
                             <div className="no-results">
-                                <i className="bi bi-calendar-event" style={{ color: 'var(--color-accent)' }}></i>
-                                <p>Nenhum evento encontrado</p>
+                                <i className="bi bi-calendar-event" style={{ color: 'var(--color-accent)' }} aria-hidden="true"></i>
+                                <p>
+                                    {searchTerm.trim()
+                                        ? `Nenhum evento encontrado para "${searchTerm.trim()}".`
+                                        : 'Nenhum evento encontrado.'}
+                                </p>
+                                {!showFinalized && (
+                                    <button type="button" className="eventos-link-button" onClick={() => setShowFinalized(true)}>
+                                        Procurar também nos finalizados
+                                    </button>
+                                )}
                             </div>
                         ) : (
                             <>
-                            <div className="eventos-grid">
-                                {eventos.map(evento => (
-                                    <>
-                                        {evento.event_date && (
-                                            <div
+                                <div className="eventos-grid">
+                                    {eventos.map((evento) => {
+                                        const status = eventStatusInfo(evento.status);
+                                        return (
+                                            <Link
                                                 key={evento.id}
+                                                to={`/eventos/${evento.id}`}
                                                 className="evento-card"
-                                                onClick={() => handleEventoClick(evento.id)}
                                             >
                                                 <div className="evento-card-header">
                                                     <h3 className="evento-title">
@@ -215,17 +200,17 @@ const Eventos = () => {
                                                 </div>
 
                                                 <div className="evento-card-body">
-                                                    <p className="evento-description">
-                                                        {evento.description || 'Sem descrição disponível'}
+                                                    <p className="evento-description evento-description--clamp">
+                                                        {evento.description || 'Sem descrição'}
                                                     </p>
 
                                                     <div className="evento-details">
                                                         <div className="evento-detail">
-                                                            <i className="bi bi-calendar-event"></i>
-                                                            <span>{formatEventDate(evento.event_date)}</span>
+                                                            <i className="bi bi-calendar-event" aria-hidden="true"></i>
+                                                            <span>{evento.event_date ? formatDateBR(evento.event_date) : 'Sem data'}</span>
                                                         </div>
                                                         <div className="evento-detail">
-                                                            <i className="bi bi-clipboard-check"></i>
+                                                            <i className="bi bi-clipboard-check" aria-hidden="true"></i>
                                                             <span>{formatServiceOrdersCount(evento.service_orders_count)}</span>
                                                         </div>
                                                     </div>
@@ -233,47 +218,44 @@ const Eventos = () => {
 
                                                 <div className="evento-card-footer">
                                                     <div className="evento-status">
-                                                        <span className={`status-badge status-${formatStatus(evento.status)}`}>
-                                                            {evento.status || 'Status não definido'}
+                                                        <span className={`status-badge event-status ${status.className}`}>
+                                                            {status.label}
                                                         </span>
                                                     </div>
-                                                    <div className="evento-arrow">
+                                                    <div className="evento-arrow" aria-hidden="true">
                                                         <i className="bi bi-arrow-right"></i>
                                                     </div>
                                                 </div>
-                                            </div>
-                                        )}
-                                    </>
-                                ))}
-                            </div>
-                            
-                            {/* Paginação */}
-                            {totalPages > 1 && (
-                                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '16px', marginTop: '24px', flexWrap: 'wrap' }}>
-                                    <Pagination
-                                        count={totalPages}
-                                        page={currentPage}
-                                        onChange={handlePageChange}
-                                        color="primary"
-                                        disabled={isLoading}
-                                        showFirstButton
-                                        showLastButton
-                                    />
-                                    <span style={{ color: 'var(--color-text-secondary)', fontSize: '14px' }}>
-                                        {totalCount} evento{totalCount !== 1 ? 's' : ''} encontrado{totalCount !== 1 ? 's' : ''}
-                                    </span>
+                                            </Link>
+                                        );
+                                    })}
                                 </div>
-                            )}
+
+                                {totalPages > 1 && (
+                                    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '16px', marginTop: '24px', flexWrap: 'wrap' }}>
+                                        <Pagination
+                                            count={totalPages}
+                                            page={currentPage}
+                                            onChange={handlePageChange}
+                                            color="primary"
+                                            disabled={isLoading}
+                                            showFirstButton
+                                            showLastButton
+                                        />
+                                        <span style={{ color: 'var(--color-text-secondary)', fontSize: '14px' }}>
+                                            {totalCount} evento{totalCount !== 1 ? 's' : ''} encontrado{totalCount !== 1 ? 's' : ''}
+                                        </span>
+                                    </div>
+                                )}
                             </>
                         )}
                     </div>
                 </div>
             </div>
 
-            {/* Modal para criar evento */}
             <CreateEventModal
                 show={showCreateModal}
-                onClose={handleCloseCreateModal}
+                onClose={() => setShowCreateModal(false)}
                 onEventCreated={handleEventCreated}
             />
         </>

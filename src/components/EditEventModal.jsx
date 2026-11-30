@@ -3,6 +3,8 @@ import Modal from './Modal';
 import Button from './Button';
 import InputDate from './InputDate';
 import eventService from '../services/eventService';
+import { parseLocalDate, toLocalIsoDate } from '../utils/dateTime';
+import { apiErrorMessage } from '../utils/apiError';
 
 const EditEventModal = ({ show, onClose, eventData, onEventUpdated }) => {
     const [formData, setFormData] = useState({
@@ -24,12 +26,7 @@ const EditEventModal = ({ show, onClose, eventData, onEventUpdated }) => {
             });
             
             // Configurar data selecionada
-            if (eventData.event_date) {
-                const eventDate = new Date(eventData.event_date);
-                setSelectedDate(eventDate);
-            } else {
-                setSelectedDate(null);
-            }
+            setSelectedDate(parseLocalDate(eventData.event_date));
             
             // Limpar erros
             setErrors({});
@@ -54,7 +51,7 @@ const EditEventModal = ({ show, onClose, eventData, onEventUpdated }) => {
 
     const handleDateChange = (date) => {
         setSelectedDate(date);
-        const isoDate = date ? date.toISOString().split('T')[0] : '';
+        const isoDate = toLocalIsoDate(date);
         setFormData(prev => ({
             ...prev,
             event_date: isoDate
@@ -74,10 +71,6 @@ const EditEventModal = ({ show, onClose, eventData, onEventUpdated }) => {
 
         if (!formData.name.trim()) {
             newErrors.name = 'Nome do evento é obrigatório';
-        }
-
-        if (!formData.description.trim()) {
-            newErrors.description = 'Descrição é obrigatória';
         }
 
         if (!formData.event_date) {
@@ -106,7 +99,7 @@ const EditEventModal = ({ show, onClose, eventData, onEventUpdated }) => {
             }
         } catch (error) {
             console.error('Erro ao atualizar evento:', error);
-            setErrors({ submit: 'Erro ao atualizar evento. Tente novamente.' });
+            setErrors({ submit: apiErrorMessage(error, 'Não foi possível salvar o evento. Tente novamente.') });
         } finally {
             setIsLoading(false);
         }
@@ -140,7 +133,7 @@ const EditEventModal = ({ show, onClose, eventData, onEventUpdated }) => {
 
             <div className="form-group">
                 <label htmlFor="description" className="form-label">
-                    Descrição *
+                    Descrição (opcional)
                 </label>
                 <textarea
                     id="description"

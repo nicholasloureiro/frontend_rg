@@ -110,7 +110,10 @@
 }
 
 .evento-description p {
-  font-size: 12px;
+  /* Keep the line breaks typed in the description. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
   line-height: 1.6;
   color: var(--color-text-secondary);
   margin: 0;
@@ -203,7 +206,59 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
+
+.evento-os-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.evento-back-link {
+  background: none;
+  border: none;
+  padding: 8px 0;
+  min-height: 44px;
+  color: var(--color-accent);
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.ordem-link {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+.ordem-link:hover .ordem-numero-id { text-decoration: underline; }
+
+.ordem-numero-id { font-weight: 700; }
+.ordem-total, .ordem-criado { font-size: 13px; color: var(--color-text-secondary); }
+
+.ordem-unlink {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid #b91c1c;
+  background-color: transparent;
+  color: #b91c1c;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ordem-unlink:disabled { opacity: 0.6; cursor: wait; }
 
 .ordem-item {
   display: flex;
@@ -454,6 +509,11 @@
     flex-direction: column;
     align-items: center;
   }
+
+  .ordem-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 @media (max-width: 480px) {
@@ -469,3 +529,6 @@
     justify-content: space-between;
   }
 }
+
+/* .card-header i paints icons in the accent colour, which vanished on the dark button. */
+.evento-os-header .custom-btn i { color: inherit; }
