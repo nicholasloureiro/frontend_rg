@@ -7,9 +7,26 @@ import { toNumber } from "./money";
 const round2 = (n) => Math.round(n * 100) / 100;
 const digits = (value) => String(value ?? "").replace(/\D/g, "");
 
+// No item field is mandatory any more, so an included paletó/camisa/calça may
+// carry nothing at all; sending it would create a blank product row.
+const ITEM_CONTENT_FIELDS = [
+  "numero",
+  "cor",
+  "manga",
+  "marca",
+  "ajuste",
+  "extras",
+  "cintura",
+  "perna",
+  "ajuste_cintura",
+  "ajuste_comprimento",
+];
+const hasContent = (item) =>
+  ITEM_CONTENT_FIELDS.some((k) => String(item[k] ?? "").trim() !== "");
+
 function buildItens(f, vendidos) {
   const venda = (tipo) => vendidos.includes(tipo);
-  return [
+  const itens = [
     ...(f.incluirPaleto
       ? [
           {
@@ -56,13 +73,21 @@ function buildItens(f, vendidos) {
         ]
       : []),
   ];
+  return itens.filter(hasContent);
 }
 
 function buildAcessorios(f, vendidos) {
   const venda = (tipo) => vendidos.includes(tipo);
   return [
     ...(f.suspensorio
-      ? [{ tipo: "suspensorio", cor: f.suspensorioCor, venda: venda("suspensorio") }]
+      ? [
+          {
+            tipo: "suspensorio",
+            cor: f.suspensorioCor,
+            descricao: f.suspensorioDescricao,
+            venda: venda("suspensorio"),
+          },
+        ]
       : []),
     ...(f.passante
       ? [
@@ -70,11 +95,21 @@ function buildAcessorios(f, vendidos) {
             tipo: "passante",
             cor: f.passanteCor,
             extensor: f.passanteExtensor,
+            descricao: f.passanteDescricao,
             venda: venda("passante"),
           },
         ]
       : []),
-    ...(f.lenco ? [{ tipo: "lenco", cor: f.lencoCor, venda: venda("lenco") }] : []),
+    ...(f.lenco
+      ? [
+          {
+            tipo: "lenco",
+            cor: f.lencoCor,
+            descricao: f.lencoDescricao,
+            venda: venda("lenco"),
+          },
+        ]
+      : []),
     ...(f.gravata
       ? [
           {
@@ -92,6 +127,7 @@ function buildAcessorios(f, vendidos) {
             cor: f.cintoCor,
             numero: f.cintoComprimento,
             marca: f.cintoMarca,
+            descricao: f.cintoDescricao,
             venda: venda("cinto"),
           },
         ]
@@ -105,6 +141,16 @@ function buildAcessorios(f, vendidos) {
             marca: f.sapatoMarca,
             numero: f.sapatoNumero,
             venda: venda("sapato"),
+          },
+        ]
+      : []),
+    ...(f.meia
+      ? [
+          {
+            tipo: "meia",
+            cor: f.meiaCor,
+            descricao: f.meiaDescricao,
+            venda: venda("meia"),
           },
         ]
       : []),

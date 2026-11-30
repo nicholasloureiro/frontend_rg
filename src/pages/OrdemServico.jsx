@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import Button from "../components/Button";
 import StepProgressBar from "../components/StepProgressBar";
@@ -15,6 +15,20 @@ import {
 } from "../utils/Mascaras";
 import { buildServiceOrderPayload } from "../utils/osPayload";
 import { shouldSkipEnterAdvance } from "../utils/formKeyboard";
+import {
+  PALETO_NUMEROS,
+  CAMISA_NUMEROS,
+  CALCA_NUMEROS,
+  MANGA_MEDIDAS,
+  CALCA_CINTURA,
+  CALCA_PERNA,
+  CALCA_AJUSTE_COS,
+  CALCA_AJUSTE_COMPRIMENTO,
+  CINTO_COMPRIMENTO,
+  SAPATO_NUMEROS,
+  withPlaceholder,
+} from "../utils/osSizes";
+import { ACCESSORIES, selectedAccessoryKeys, joinFilled } from "../utils/osItems";
 import { capitalizeText } from "../utils/capitalizeText";
 import PhoneInput from "react-phone-number-input";
 import "react-phone-number-input/style.css";
@@ -29,6 +43,20 @@ import { useAuth } from "../hooks/useAuth";
 import { sanitizeCpfInput, cpfError } from "../utils/cpf";
 import { mapClientLookup, fillEmptyFields } from "../utils/clientLookup";
 import { apiErrorMessage, isCpfErrorMessage } from "../utils/apiError";
+
+const PALETO_OPTIONS = withPlaceholder(PALETO_NUMEROS, "Selecione o número");
+const CAMISA_OPTIONS = withPlaceholder(CAMISA_NUMEROS, "Selecione o número");
+const CALCA_OPTIONS = withPlaceholder(CALCA_NUMEROS, "Selecione o número");
+const MANGA_OPTIONS = withPlaceholder(MANGA_MEDIDAS, "Selecione a medida da manga");
+const CINTURA_OPTIONS = withPlaceholder(CALCA_CINTURA, "Selecione o cós");
+const PERNA_OPTIONS = withPlaceholder(CALCA_PERNA, "Selecione o comprimento");
+const AJUSTE_COS_OPTIONS = withPlaceholder(CALCA_AJUSTE_COS, "Selecione o ajuste");
+const AJUSTE_COMPRIMENTO_OPTIONS = withPlaceholder(
+  CALCA_AJUSTE_COMPRIMENTO,
+  "Selecione o ajuste"
+);
+const CINTO_OPTIONS = withPlaceholder(CINTO_COMPRIMENTO, "Selecione o comprimento");
+const SAPATO_OPTIONS = withPlaceholder(SAPATO_NUMEROS, "Selecione o número");
 
 const OrdemServico = () => {
   const { id } = useParams();
@@ -95,26 +123,36 @@ const OrdemServico = () => {
     // Acessórios
     suspensorio: false,
     suspensorioCor: "",
+    suspensorioDescricao: "",
     passante: false,
     passanteCor: "",
     passanteExtensor: false,
+    passanteDescricao: "",
     lenco: false,
     lencoCor: "",
+    lencoDescricao: "",
     gravata: false,
     gravataNumero: "",
     gravataCor: "",
+    gravataDescricao: "",
     cinto: false,
     cintoNumero: "",
     cintoCor: "",
     cintoComprimento: "",
     cintoMarca: "",
+    cintoDescricao: "",
     sapato: false,
     sapatoNumero: "",
     sapatoCor: "",
     sapatoMarca: "",
+    sapatoDescricao: "",
+    meia: false,
+    meiaCor: "",
+    meiaDescricao: "",
     colete: false,
     coleteNumero: "",
     coleteCor: "",
+    coleteDescricao: "",
 
     // Pagamento
     dataPedido: "",
@@ -184,26 +222,36 @@ const OrdemServico = () => {
     // Acessórios
     suspensorio: false,
     suspensorioCor: "",
+    suspensorioDescricao: "",
     passante: false,
     passanteCor: "",
     passanteExtensor: false,
+    passanteDescricao: "",
     lenco: false,
     lencoCor: "",
+    lencoDescricao: "",
     gravata: false,
     gravataNumero: "",
     gravataCor: "",
+    gravataDescricao: "",
     cinto: false,
     cintoNumero: "",
     cintoCor: "",
     cintoComprimento: "",
     cintoMarca: "",
+    cintoDescricao: "",
     sapato: false,
     sapatoNumero: "",
     sapatoCor: "",
     sapatoMarca: "",
+    sapatoDescricao: "",
+    meia: false,
+    meiaCor: "",
+    meiaDescricao: "",
     colete: false,
     coleteNumero: "",
     coleteCor: "",
+    coleteDescricao: "",
 
     // Pagamento
     dataPedido: "",
@@ -239,6 +287,26 @@ const OrdemServico = () => {
 
   const { colors, loading: loadingColors } = useColors(showForm);
   const { brands, loading: loadingBrands } = useBrands(showForm);
+  const colorOptions = useMemo(
+    () => [
+      { value: "", label: "Selecione a cor" },
+      ...(Array.isArray(colors) ? colors : []).map((c) => ({
+        value: c.combined,
+        label: c.combined,
+      })),
+    ],
+    [colors]
+  );
+  const brandOptions = useMemo(
+    () => [
+      { value: "", label: "Selecione uma marca" },
+      ...(Array.isArray(brands) ? brands : []).map((brand) => ({
+        value: brand.id.toString(),
+        label: brand.description,
+      })),
+    ],
+    [brands]
+  );
 
   const handleInputChange = (field, value) => {
     // Para campos de moeda, tratar valor numérico
@@ -803,6 +871,8 @@ const OrdemServico = () => {
     const gravata = findAcessorio("gravata");
     const cinto = findAcessorio("cinto");
     const sapato = findAcessorio("sapato");
+    const meia = findAcessorio("meia");
+    const presentes = { suspensorio, passante, lenco, gravata, cinto, sapato, meia, colete };
 
     // Itens vendidos (quando modalidade for Aluguel + Venda)
     const modalidade = os.modalidade || "Aluguel";
@@ -817,13 +887,7 @@ const OrdemServico = () => {
             "paleto",
             "camisa",
             "calca",
-            ...(suspensorio.tipo ? ["suspensorio"] : []),
-            ...(passante.tipo ? ["passante"] : []),
-            ...(lenco.tipo ? ["lenco"] : []),
-            ...(gravata.tipo ? ["gravata"] : []),
-            ...(cinto.tipo ? ["cinto"] : []),
-            ...(sapato.tipo ? ["sapato"] : []),
-            ...(colete.tipo ? ["colete"] : []),
+            ...ACCESSORIES.filter((a) => presentes[a.key].tipo).map((a) => a.key),
           ]
         : [];
 
@@ -898,11 +962,14 @@ const OrdemServico = () => {
       // Acessórios
       suspensorio: !!suspensorio.tipo,
       suspensorioCor: suspensorio.cor || "",
+      suspensorioDescricao: suspensorio.descricao || "",
       passante: !!passante.tipo,
       passanteCor: passante.cor || "",
       passanteExtensor: !!passante.extensor,
+      passanteDescricao: passante.descricao || "",
       lenco: !!lenco.tipo,
       lencoCor: lenco.cor || "",
+      lencoDescricao: lenco.descricao || "",
       gravata: !!gravata.tipo,
       gravataDescricao: gravata.descricao || "",
       gravataCor: gravata.cor || "",
@@ -910,11 +977,15 @@ const OrdemServico = () => {
       cintoCor: cinto.cor || "",
       cintoComprimento: cinto.numero || cinto.comprimento || "",
       cintoMarca: cinto.marca ? String(cinto.marca) : "",
+      cintoDescricao: cinto.descricao || "",
       sapato: !!sapato.tipo,
       sapatoDescricao: sapato.descricao || "",
       sapatoCor: sapato.cor || "",
       sapatoNumero: sapato.numero || "",
       sapatoMarca: sapato.marca ? String(sapato.marca) : "",
+      meia: !!meia.tipo,
+      meiaCor: meia.cor || "",
+      meiaDescricao: meia.descricao || "",
       colete: !!colete.tipo,
       coleteNumero: colete.numero || "",
       coleteCor: colete.cor || "",
@@ -1090,127 +1161,6 @@ const OrdemServico = () => {
     }
   };
 
-  // Função para validar se todos os campos do step atual estão preenchidos
-  const validateCurrentStep = () => {
-    switch (currentStep) {
-      case 0: // Cliente
-        return (
-          inputValues.nome.trim() !== "" &&
-          inputValues.telefone.trim() !== "" &&
-          // CPF deve ser válido (ou ausente quando criança)
-          (inputValues.isInfant ||
-            (inputValues.cpf.trim() !== "" && !cpfError(inputValues.cpf))) &&
-          inputValues.rua.trim() !== "" &&
-          inputValues.numero.trim() !== "" &&
-          inputValues.bairro.trim() !== "" &&
-          inputValues.cidade.trim() !== ""
-        );
-
-      case 1: // Paletó
-        // Se não incluir paletó, step é válido
-        if (!inputValues.incluirPaleto) return true;
-
-        const paletoBaseValid =
-          inputValues.paletoNumero.trim() !== "" &&
-          inputValues.paletoCor.trim() !== "" &&
-          inputValues.paletoManga.trim() !== "";
-        const paletoAjusteValid =
-          !inputValues.paletoAjuste ||
-          inputValues.paletoAjusteValor.trim() !== "";
-        return paletoBaseValid && paletoAjusteValid;
-
-      case 2: // Camisa
-        // Se não incluir camisa, step é válido
-        if (!inputValues.incluirCamisa) return true;
-
-        const camisaBaseValid =
-          inputValues.camisaNumero.trim() !== "" &&
-          inputValues.camisaCor.trim() !== "" &&
-          inputValues.camisaManga.trim() !== "";
-        return camisaBaseValid;
-
-      case 3: // Calça
-        // Se não incluir calça, step é válido
-        if (!inputValues.incluirCalca) return true;
-
-        const calcaBaseValid =
-          inputValues.calcaNumero.trim() !== "" &&
-          inputValues.calcaCor.trim() !== "" &&
-          inputValues.calcaCintura.trim() !== "" &&
-          inputValues.calcaPerna.trim() !== "";
-
-        // Validar ajustes apenas se os checkboxes estiverem marcados
-        const calcaAjusteCosValid =
-          !inputValues.calcaAjusteCos ||
-          inputValues.calcaAjusteCosValor.trim() !== "";
-        const calcaAjusteComprimentoValid =
-          !inputValues.calcaAjusteComprimento ||
-          inputValues.calcaAjusteComprimentoValor.trim() !== "";
-
-        return (
-          calcaBaseValid && calcaAjusteCosValid && calcaAjusteComprimentoValid
-        );
-
-      case 4: // Acessórios
-        // Acessórios não são obrigatórios por padrão
-        // Se um checkbox estiver marcado, os campos correspondentes se tornam obrigatórios
-        const suspensorioValid =
-          !inputValues.suspensorio || inputValues.suspensorioCor.trim() !== "";
-        const passanteValid =
-          !inputValues.passante || inputValues.passanteCor.trim() !== "";
-        const lencoValid =
-          !inputValues.lenco || inputValues.lencoCor.trim() !== "";
-        const gravataValid =
-          !inputValues.gravata || inputValues.gravataCor.trim() !== "";
-        const cintoValid =
-          !inputValues.cinto || inputValues.cintoCor.trim() !== "";
-        const sapatoValid =
-          !inputValues.sapato ||
-          (inputValues.sapatoCor.trim() !== "" &&
-            inputValues.sapatoNumero.trim() !== "");
-        const coleteValid =
-          !inputValues.colete || inputValues.coleteCor.trim() !== "";
-
-        const acessoriosValid =
-          suspensorioValid &&
-          passanteValid &&
-          lencoValid &&
-          gravataValid &&
-          cintoValid &&
-          sapatoValid &&
-          coleteValid;
-
-        return acessoriosValid;
-
-      case 5: // Pagamento
-        const pagamentoBaseValid =
-          inputValues.dataPedido.trim() !== "" &&
-          inputValues.dataEvento.trim() !== "" &&
-          inputValues.dataRetirada.trim() !== "" &&
-          inputValues.dataDevolucao.trim() !== "" &&
-          parseFloat(inputValues.total) > 0;
-
-        // Validar que a data de retirada não pode ser maior que a data do evento
-        let datasValid = true;
-        if (inputValues.dataEvento.trim() && inputValues.dataRetirada.trim()) {
-          const dataEvento = new Date(inputValues.dataEvento + "T00:00:00");
-          const dataRetirada = new Date(inputValues.dataRetirada + "T00:00:00");
-          datasValid = dataRetirada <= dataEvento;
-        }
-
-        // Validar itens vendidos apenas se modalidade for Aluguel + Venda
-        const itensVendidosValid =
-          inputValues.tipoPagamento === "Aluguel + Venda"
-            ? inputValues.itensVendidos.length > 0
-            : true;
-
-        return pagamentoBaseValid && datasValid && itensVendidosValid;
-
-      default:
-        return true;
-    }
-  };
-
   // Função para validar campos específicos e retornar erros
   const validateFields = () => {
     const errors = {};
@@ -1229,107 +1179,6 @@ const OrdemServico = () => {
         if (!inputValues.numero.trim()) errors.numero = "Número é obrigatório";
         if (!inputValues.bairro.trim()) errors.bairro = "Bairro é obrigatório";
         if (!inputValues.cidade.trim()) errors.cidade = "Cidade é obrigatória";
-        break;
-
-      case 1: // Paletó
-        // Só validar se incluir paletó estiver marcado
-        if (inputValues.incluirPaleto) {
-          if (!inputValues.paletoNumero.trim())
-            errors.paletoNumero = "Número é obrigatório";
-          if (!inputValues.paletoCor.trim())
-            errors.paletoCor = "Cor é obrigatória";
-          if (!inputValues.paletoManga.trim())
-            errors.paletoManga = "Manga é obrigatória";
-          if (
-            inputValues.paletoAjuste &&
-            !inputValues.paletoAjusteValor.trim()
-          ) {
-            errors.paletoAjusteValor = "Ajuste é obrigatório quando marcado";
-          }
-          if (!inputValues.paletoMarca.trim())
-            errors.paletoMarca = "Marca é obrigatória";
-        }
-        break;
-
-      case 2: // Camisa
-        // Só validar se incluir camisa estiver marcado
-        if (inputValues.incluirCamisa) {
-          if (!inputValues.camisaNumero.trim())
-            errors.camisaNumero = "Número é obrigatório";
-          if (!inputValues.camisaCor.trim())
-            errors.camisaCor = "Cor é obrigatória";
-          if (!inputValues.camisaManga.trim())
-            errors.camisaManga = "Manga é obrigatória";
-          if (!inputValues.camisaMarca.trim())
-            errors.camisaMarca = "Marca é obrigatória";
-        }
-        break;
-
-      case 3: // Calça
-        // Só validar se incluir calça estiver marcado
-        if (inputValues.incluirCalca) {
-          if (!inputValues.calcaNumero.trim())
-            errors.calcaNumero = "Número é obrigatório";
-          if (!inputValues.calcaCor.trim())
-            errors.calcaCor = "Cor é obrigatória";
-          if (!inputValues.calcaCintura.trim())
-            errors.calcaCintura = "Cós é obrigatório";
-          if (!inputValues.calcaPerna.trim())
-            errors.calcaPerna = "Comprimento é obrigatório";
-          if (
-            inputValues.calcaAjusteCos &&
-            !inputValues.calcaAjusteCosValor.trim()
-          ) {
-            errors.calcaAjusteCosValor =
-              "Ajuste do cós é obrigatório quando marcado";
-          }
-          if (
-            inputValues.calcaAjusteComprimento &&
-            !inputValues.calcaAjusteComprimentoValor.trim()
-          ) {
-            errors.calcaAjusteComprimentoValor =
-              "Ajuste do comprimento é obrigatório quando marcado";
-          }
-          if (!inputValues.calcaMarca.trim())
-            errors.calcaMarca = "Marca é obrigatória";
-        }
-        break;
-
-      case 4: // Acessórios
-        if (inputValues.suspensorio && !inputValues.suspensorioCor.trim()) {
-          errors.suspensorioCor =
-            "Cor do suspensório é obrigatória quando marcado";
-        }
-        if (inputValues.passante && !inputValues.passanteCor.trim()) {
-          errors.passanteCor = "Cor do passante é obrigatória quando marcado";
-        }
-        if (inputValues.lenco && !inputValues.lencoCor.trim()) {
-          errors.lencoCor = "Cor do lenço é obrigatória quando marcado";
-        }
-        if (inputValues.gravata) {
-          if (!inputValues.gravataCor.trim())
-            errors.gravataCor = "Cor da gravata é obrigatória";
-        }
-        if (inputValues.cinto) {
-          if (!inputValues.cintoCor.trim())
-            errors.cintoCor = "Cor do cinto é obrigatória";
-          if (!inputValues.cintoComprimento.trim())
-            errors.cintoComprimento = "Comprimento do cinto é obrigatório";
-        }
-        if (inputValues.sapato) {
-          if (!inputValues.sapatoCor.trim())
-            errors.sapatoCor = "Cor do sapato é obrigatória";
-          if (!inputValues.sapatoNumero.trim())
-            errors.sapatoNumero = "Número do sapato é obrigatório";
-        }
-        if (inputValues.colete) {
-          if (!inputValues.coleteCor.trim())
-            errors.coleteCor = "Cor do colete é obrigatória";
-        }
-        if (inputValues.cinto && !inputValues.cintoMarca.trim())
-          errors.cintoMarca = "Marca do cinto é obrigatória";
-        if (inputValues.sapato && !inputValues.sapatoMarca.trim())
-          errors.sapatoMarca = "Marca do sapato é obrigatória";
         break;
 
       case 5: // Pagamento
@@ -1673,7 +1522,7 @@ const OrdemServico = () => {
             <div className="form-grid">
               <div className="form-group">
                 <label>
-                  Número <span style={{ color: "red" }}>*</span>
+                  Número
                 </label>
                 <CustomSelect
                   value={inputValues.paletoNumero}
@@ -1681,49 +1530,7 @@ const OrdemServico = () => {
                     handleSelectChange("paletoNumero", value)
                   }
                   disabled={!inputValues.incluirPaleto}
-                  options={[
-                    { value: "", label: "Selecione o número" },
-                    { value: "1", label: "1" },
-                    { value: "2", label: "2" },
-                    { value: "4", label: "4" },
-                    { value: "6", label: "6" },
-                    { value: "8", label: "8" },
-                    { value: "10", label: "10" },
-                    { value: "12", label: "12" },
-                    { value: "14", label: "14" },
-                    { value: "16", label: "16" },
-                    { value: "40", label: "40" },
-                    { value: "42", label: "42" },
-                    { value: "44", label: "44" },
-                    { value: "46", label: "46" },
-                    { value: "48", label: "48" },
-                    { value: "50", label: "50" },
-                    { value: "52", label: "52" },
-                    { value: "54", label: "54" },
-                    { value: "56", label: "56" },
-                    { value: "58", label: "58" },
-                    { value: "60", label: "60" },
-                    { value: "62", label: "62" },
-                    { value: "64", label: "64" },
-                    { value: "66", label: "66" },
-                    { value: "68", label: "68" },
-                    { value: "70", label: "70" },
-                    { value: "72", label: "72" },
-                    { value: "74", label: "74" },
-                    { value: "76", label: "76" },
-                    { value: "78", label: "78" },
-                    { value: "80", label: "80" },
-                    { value: "82", label: "82" },
-                    { value: "84", label: "84" },
-                    { value: "86", label: "86" },
-                    { value: "88", label: "88" },
-                    { value: "90", label: "90" },
-                    { value: "92", label: "92" },
-                    { value: "94", label: "94" },
-                    { value: "96", label: "96" },
-                    { value: "98", label: "98" },
-                    { value: "100", label: "100" },
-                  ]}
+                  options={PALETO_OPTIONS}
                   placeholder="Selecione o número"
                   error={!!validationErrors.paletoNumero}
                 />
@@ -1735,18 +1542,12 @@ const OrdemServico = () => {
               </div>
               <div className="form-group">
                 <label>
-                  Cor <span style={{ color: "red" }}>*</span>
+                  Cor
                 </label>
                 <CustomSelect
                   value={inputValues.paletoCor}
                   onChange={(value) => handleSelectChange("paletoCor", value)}
-                  options={[
-                    { value: "", label: "Selecione a cor" },
-                    ...colors.map((c, idx) => ({
-                      value: c.combined,
-                      label: c.combined,
-                    })),
-                  ]}
+                  options={colorOptions}
                   placeholder="Selecione a cor"
                   disabled={loadingColors || !inputValues.incluirPaleto}
                   error={!!validationErrors.paletoCor}
@@ -1759,75 +1560,12 @@ const OrdemServico = () => {
               </div>
               <div className="form-group">
                 <label>
-                  Manga <span style={{ color: "red" }}>*</span>
+                  Manga
                 </label>
                 <CustomSelect
                   value={inputValues.paletoManga}
                   onChange={(value) => handleSelectChange("paletoManga", value)}
-                  options={[
-                    { value: "", label: "Selecione a medida da manga" },
-                    { value: "20", label: "20" },
-                    { value: "21", label: "21" },
-                    { value: "22", label: "22" },
-                    { value: "23", label: "23" },
-                    { value: "24", label: "24" },
-                    { value: "25", label: "25" },
-                    { value: "26", label: "26" },
-                    { value: "27", label: "27" },
-                    { value: "28", label: "28" },
-                    { value: "29", label: "29" },
-                    { value: "30", label: "30" },
-                    { value: "31", label: "31" },
-                    { value: "32", label: "32" },
-                    { value: "33", label: "33" },
-                    { value: "34", label: "34" },
-                    { value: "35", label: "35" },
-                    { value: "36", label: "36" },
-                    { value: "37", label: "37" },
-                    { value: "38", label: "38" },
-                    { value: "39", label: "39" },
-                    { value: "40", label: "40" },
-                    { value: "41", label: "41" },
-                    { value: "42", label: "42" },
-                    { value: "43", label: "43" },
-                    { value: "44", label: "44" },
-                    { value: "45", label: "45" },
-                    { value: "46", label: "46" },
-                    { value: "47", label: "47" },
-                    { value: "48", label: "48" },
-                    { value: "49", label: "49" },
-                    { value: "50", label: "50" },
-                    { value: "51", label: "51" },
-                    { value: "52", label: "52" },
-                    { value: "53", label: "53" },
-                    { value: "54", label: "54" },
-                    { value: "55", label: "55" },
-                    { value: "56", label: "56" },
-                    { value: "57", label: "57" },
-                    { value: "58", label: "58" },
-                    { value: "59", label: "59" },
-                    { value: "60", label: "60" },
-                    { value: "61", label: "61" },
-                    { value: "62", label: "62" },
-                    { value: "63", label: "63" },
-                    { value: "64", label: "64" },
-                    { value: "65", label: "65" },
-                    { value: "66", label: "66" },
-                    { value: "67", label: "67" },
-                    { value: "68", label: "68" },
-                    { value: "69", label: "69" },
-                    { value: "70", label: "70" },
-                    { value: "71", label: "71" },
-                    { value: "72", label: "72" },
-                    { value: "73", label: "73" },
-                    { value: "74", label: "74" },
-                    { value: "75", label: "75" },
-                    { value: "76", label: "76" },
-                    { value: "77", label: "77" },
-                    { value: "78", label: "78" },
-                    { value: "79", label: "79" },
-                    { value: "80", label: "80" },
-                  ]}
+                  options={MANGA_OPTIONS}
                   placeholder="Selecione a medida da manga"
                   disabled={!inputValues.incluirPaleto}
                   error={!!validationErrors.paletoManga}
@@ -1874,18 +1612,12 @@ const OrdemServico = () => {
               </div>
               <div className="form-group">
                 <label>
-                  Marca <span style={{ color: "red" }}>*</span>
+                  Marca
                 </label>
                 <CustomSelect
                   value={inputValues.paletoMarca}
                   onChange={(value) => handleSelectChange("paletoMarca", value)}
-                  options={[
-                    { value: "", label: "Selecione uma marca" },
-                    ...(Array.isArray(brands) ? brands : []).map((brand) => ({
-                      value: brand.id.toString(),
-                      label: brand.description,
-                    })),
-                  ]}
+                  options={brandOptions}
                   placeholder="Selecione uma marca"
                   disabled={loadingBrands || !inputValues.incluirPaleto}
                   error={!!validationErrors.paletoMarca}
@@ -1937,7 +1669,7 @@ const OrdemServico = () => {
             <div className="form-grid">
               <div className="form-group">
                 <label>
-                  Número <span style={{ color: "red" }}>*</span>
+                  Número
                 </label>
                 <CustomSelect
                   value={inputValues.camisaNumero}
@@ -1945,42 +1677,7 @@ const OrdemServico = () => {
                     handleSelectChange("camisaNumero", value)
                   }
                   disabled={!inputValues.incluirCamisa}
-                  options={[
-                    { value: "", label: "Selecione o número" },
-                    // Números de 1 ao 20
-                    { value: "1", label: "1" },
-                    { value: "2", label: "2" },
-                    { value: "3", label: "3" },
-                    { value: "4", label: "4" },
-                    { value: "5", label: "5" },
-                    { value: "6", label: "6" },
-                    { value: "7", label: "7" },
-                    { value: "8", label: "8" },
-                    { value: "9", label: "9" },
-                    { value: "10", label: "10" },
-                    { value: "11", label: "11" },
-                    { value: "12", label: "12" },
-                    { value: "13", label: "13" },
-                    { value: "14", label: "14" },
-                    { value: "15", label: "15" },
-                    { value: "16", label: "16" },
-                    { value: "17", label: "17" },
-                    { value: "18", label: "18" },
-                    { value: "19", label: "19" },
-                    { value: "20", label: "20" },
-                    // Letras
-                    { value: "S", label: "S" },
-                    { value: "M", label: "M" },
-                    { value: "L", label: "L" },
-                    { value: "XL", label: "XL" },
-                    { value: "XXL", label: "XXL" },
-                    { value: "3XL", label: "3XL" },
-                    { value: "P", label: "P" },
-                    { value: "G", label: "G" },
-                    { value: "XG", label: "XG" },
-                    { value: "XXG", label: "XXG" },
-                    { value: "EXG", label: "EXG" },
-                  ]}
+                  options={CAMISA_OPTIONS}
                   placeholder="Selecione o número"
                   error={!!validationErrors.camisaNumero}
                 />
@@ -1992,19 +1689,13 @@ const OrdemServico = () => {
               </div>
               <div className="form-group">
                 <label>
-                  Cor <span style={{ color: "red" }}>*</span>
+                  Cor
                 </label>
                 <CustomSelect
                   value={inputValues.camisaCor}
                   onChange={(value) => handleSelectChange("camisaCor", value)}
                   onBlur={(value) => handleInputBlur("camisaCor", value)}
-                  options={[
-                    { value: "", label: "Selecione a cor" },
-                    ...colors.map((c, idx) => ({
-                      value: c.combined,
-                      label: c.combined,
-                    })),
-                  ]}
+                  options={colorOptions}
                   placeholder="Selecione a cor"
                   disabled={loadingColors || !inputValues.incluirCamisa}
                   error={!!validationErrors.camisaCor}
@@ -2017,75 +1708,12 @@ const OrdemServico = () => {
               </div>
               <div className="form-group">
                 <label>
-                  Manga <span style={{ color: "red" }}>*</span>
+                  Manga
                 </label>
                 <CustomSelect
                   value={inputValues.camisaManga}
                   onChange={(value) => handleSelectChange("camisaManga", value)}
-                  options={[
-                    { value: "", label: "Selecione a medida da manga" },
-                    { value: "20", label: "20" },
-                    { value: "21", label: "21" },
-                    { value: "22", label: "22" },
-                    { value: "23", label: "23" },
-                    { value: "24", label: "24" },
-                    { value: "25", label: "25" },
-                    { value: "26", label: "26" },
-                    { value: "27", label: "27" },
-                    { value: "28", label: "28" },
-                    { value: "29", label: "29" },
-                    { value: "30", label: "30" },
-                    { value: "31", label: "31" },
-                    { value: "32", label: "32" },
-                    { value: "33", label: "33" },
-                    { value: "34", label: "34" },
-                    { value: "35", label: "35" },
-                    { value: "36", label: "36" },
-                    { value: "37", label: "37" },
-                    { value: "38", label: "38" },
-                    { value: "39", label: "39" },
-                    { value: "40", label: "40" },
-                    { value: "41", label: "41" },
-                    { value: "42", label: "42" },
-                    { value: "43", label: "43" },
-                    { value: "44", label: "44" },
-                    { value: "45", label: "45" },
-                    { value: "46", label: "46" },
-                    { value: "47", label: "47" },
-                    { value: "48", label: "48" },
-                    { value: "49", label: "49" },
-                    { value: "50", label: "50" },
-                    { value: "51", label: "51" },
-                    { value: "52", label: "52" },
-                    { value: "53", label: "53" },
-                    { value: "54", label: "54" },
-                    { value: "55", label: "55" },
-                    { value: "56", label: "56" },
-                    { value: "57", label: "57" },
-                    { value: "58", label: "58" },
-                    { value: "59", label: "59" },
-                    { value: "60", label: "60" },
-                    { value: "61", label: "61" },
-                    { value: "62", label: "62" },
-                    { value: "63", label: "63" },
-                    { value: "64", label: "64" },
-                    { value: "65", label: "65" },
-                    { value: "66", label: "66" },
-                    { value: "67", label: "67" },
-                    { value: "68", label: "68" },
-                    { value: "69", label: "69" },
-                    { value: "70", label: "70" },
-                    { value: "71", label: "71" },
-                    { value: "72", label: "72" },
-                    { value: "73", label: "73" },
-                    { value: "74", label: "74" },
-                    { value: "75", label: "75" },
-                    { value: "76", label: "76" },
-                    { value: "77", label: "77" },
-                    { value: "78", label: "78" },
-                    { value: "79", label: "79" },
-                    { value: "80", label: "80" },
-                  ]}
+                  options={MANGA_OPTIONS}
                   placeholder="Selecione a medida da manga"
                   disabled={!inputValues.incluirCamisa}
                   error={!!validationErrors.camisaManga}
@@ -2098,18 +1726,12 @@ const OrdemServico = () => {
               </div>
               <div className="form-group">
                 <label>
-                  Marca <span style={{ color: "red" }}>*</span>
+                  Marca
                 </label>
                 <CustomSelect
                   value={inputValues.camisaMarca}
                   onChange={(value) => handleSelectChange("camisaMarca", value)}
-                  options={[
-                    { value: "", label: "Selecione uma marca" },
-                    ...(Array.isArray(brands) ? brands : []).map((brand) => ({
-                      value: brand.id.toString(),
-                      label: brand.description,
-                    })),
-                  ]}
+                  options={brandOptions}
                   placeholder="Selecione uma marca"
                   disabled={loadingBrands || !inputValues.incluirCamisa}
                   error={!!validationErrors.camisaMarca}
@@ -2161,52 +1783,13 @@ const OrdemServico = () => {
             <div className="form-grid">
               <div className="form-group">
                 <label>
-                  Número <span style={{ color: "red" }}>*</span>
+                  Número
                 </label>
                 <CustomSelect
                   value={inputValues.calcaNumero}
                   onChange={(value) => handleSelectChange("calcaNumero", value)}
                   disabled={!inputValues.incluirCalca}
-                  options={[
-                    { value: "", label: "Selecione o número" },
-                    // Números de 1 ao 16 (de 2 em 2, com exceção do 1)
-                    { value: "1", label: "1" },
-                    { value: "2", label: "2" },
-                    { value: "4", label: "4" },
-                    { value: "6", label: "6" },
-                    { value: "8", label: "8" },
-                    { value: "10", label: "10" },
-                    { value: "12", label: "12" },
-                    { value: "14", label: "14" },
-                    { value: "16", label: "16" },
-                    // Números de 30 ao 80 (de 2 em 2)
-                    { value: "30", label: "30" },
-                    { value: "32", label: "32" },
-                    { value: "34", label: "34" },
-                    { value: "36", label: "36" },
-                    { value: "38", label: "38" },
-                    { value: "40", label: "40" },
-                    { value: "42", label: "42" },
-                    { value: "44", label: "44" },
-                    { value: "46", label: "46" },
-                    { value: "48", label: "48" },
-                    { value: "50", label: "50" },
-                    { value: "52", label: "52" },
-                    { value: "54", label: "54" },
-                    { value: "56", label: "56" },
-                    { value: "58", label: "58" },
-                    { value: "60", label: "60" },
-                    { value: "62", label: "62" },
-                    { value: "64", label: "64" },
-                    { value: "66", label: "66" },
-                    { value: "68", label: "68" },
-                    { value: "70", label: "70" },
-                    { value: "72", label: "72" },
-                    { value: "74", label: "74" },
-                    { value: "76", label: "76" },
-                    { value: "78", label: "78" },
-                    { value: "80", label: "80" },
-                  ]}
+                  options={CALCA_OPTIONS}
                   placeholder="Selecione o número"
                   error={!!validationErrors.calcaNumero}
                 />
@@ -2218,19 +1801,13 @@ const OrdemServico = () => {
               </div>
               <div className="form-group">
                 <label>
-                  Cor <span style={{ color: "red" }}>*</span>
+                  Cor
                 </label>
                 <CustomSelect
                   value={inputValues.calcaCor}
                   onChange={(value) => handleSelectChange("calcaCor", value)}
                   onBlur={(value) => handleInputBlur("calcaCor", value)}
-                  options={[
-                    { value: "", label: "Selecione a cor" },
-                    ...colors.map((c, idx) => ({
-                      value: c.combined,
-                      label: c.combined,
-                    })),
-                  ]}
+                  options={colorOptions}
                   placeholder="Selecione a cor"
                   searchPlaceholder="Pesquisar cor..."
                   disabled={loadingColors || !inputValues.incluirCalca}
@@ -2244,7 +1821,7 @@ const OrdemServico = () => {
               </div>
               <div className="form-group">
                 <label>
-                  Cós <span style={{ color: "red" }}>*</span>
+                  Cós
                 </label>
                 <CustomSelect
                   value={inputValues.calcaCintura}
@@ -2252,16 +1829,7 @@ const OrdemServico = () => {
                     handleSelectChange("calcaCintura", value)
                   }
                   onBlur={(value) => handleInputBlur("calcaCintura", value)}
-                  options={[
-                    { value: "", label: "Selecione o cós" },
-                    { value: "ajustavel", label: "Ajustável" },
-                    ...Array.from({ length: 71 }, (_, i) => i + 10).map(
-                      (num) => ({
-                        value: num.toString(),
-                        label: num.toString(),
-                      })
-                    ),
-                  ]}
+                  options={CINTURA_OPTIONS}
                   placeholder="Selecione o cós"
                   disabled={!inputValues.incluirCalca}
                   error={!!validationErrors.calcaCintura}
@@ -2294,21 +1862,7 @@ const OrdemServico = () => {
                   onBlur={(value) =>
                     handleInputBlur("calcaAjusteCosValor", value)
                   }
-                  options={[
-                    { value: "", label: "Selecione o ajuste" },
-                    ...Array.from({ length: 4 }, (_, i) => -4 + i).map(
-                      (num) => ({
-                        value: num.toString(),
-                        label: num.toString(),
-                      })
-                    ),
-                    ...Array.from({ length: 4 }, (_, i) => i + 1).map(
-                      (num) => ({
-                        value: num.toString(),
-                        label: `+${num}`,
-                      })
-                    ),
-                  ]}
+                  options={AJUSTE_COS_OPTIONS}
                   placeholder="Selecione o ajuste"
                   disabled={
                     !inputValues.calcaAjusteCos || !inputValues.incluirCalca
@@ -2323,21 +1877,13 @@ const OrdemServico = () => {
               </div>
               <div className="form-group">
                 <label>
-                  Comprimento <span style={{ color: "red" }}>*</span>
+                  Comprimento
                 </label>
                 <CustomSelect
                   value={inputValues.calcaPerna}
                   onChange={(value) => handleSelectChange("calcaPerna", value)}
                   onBlur={(value) => handleInputBlur("calcaPerna", value)}
-                  options={[
-                    { value: "", label: "Selecione o comprimento" },
-                    ...Array.from({ length: 111 }, (_, i) => i + 10).map(
-                      (num) => ({
-                        value: num.toString(),
-                        label: num.toString(),
-                      })
-                    ),
-                  ]}
+                  options={PERNA_OPTIONS}
                   placeholder="Selecione o comprimento"
                   disabled={!inputValues.incluirCalca}
                   error={!!validationErrors.calcaPerna}
@@ -2372,21 +1918,7 @@ const OrdemServico = () => {
                   onBlur={(value) =>
                     handleInputBlur("calcaAjusteComprimentoValor", value)
                   }
-                  options={[
-                    { value: "", label: "Selecione o ajuste" },
-                    ...Array.from({ length: 50 }, (_, i) => -50 + i).map(
-                      (num) => ({
-                        value: num.toString(),
-                        label: num.toString(),
-                      })
-                    ),
-                    ...Array.from({ length: 50 }, (_, i) => i + 1).map(
-                      (num) => ({
-                        value: num.toString(),
-                        label: `+${num}`,
-                      })
-                    ),
-                  ]}
+                  options={AJUSTE_COMPRIMENTO_OPTIONS}
                   placeholder="Selecione o ajuste"
                   disabled={
                     !inputValues.calcaAjusteComprimento ||
@@ -2402,18 +1934,12 @@ const OrdemServico = () => {
               </div>
               <div className="form-group">
                 <label>
-                  Marca <span style={{ color: "red" }}>*</span>
+                  Marca
                 </label>
                 <CustomSelect
                   value={inputValues.calcaMarca}
                   onChange={(value) => handleSelectChange("calcaMarca", value)}
-                  options={[
-                    { value: "", label: "Selecione uma marca" },
-                    ...(Array.isArray(brands) ? brands : []).map((brand) => ({
-                      value: brand.id.toString(),
-                      label: brand.description,
-                    })),
-                  ]}
+                  options={brandOptions}
                   placeholder="Selecione uma marca"
                   disabled={loadingBrands || !inputValues.incluirCalca}
                   error={!!validationErrors.calcaMarca}
@@ -2465,17 +1991,24 @@ const OrdemServico = () => {
                     handleSelectChange("suspensorioCor", value)
                   }
                   onBlur={(value) => handleInputBlur("suspensorioCor", value)}
-                  options={[
-                    { value: "", label: "Selecione a cor" },
-                    ...colors.map((c, idx) => ({
-                      value: c.combined,
-                      label: c.combined,
-                    })),
-                  ]}
+                  options={colorOptions}
                   placeholder="Selecione a cor"
                   searchPlaceholder="Pesquisar cor..."
                   disabled={!inputValues.suspensorio || loadingColors}
                   error={!!validationErrors.suspensorioCor}
+                />
+                <input
+                  type="text"
+                  value={inputValues.suspensorioDescricao}
+                  onChange={(e) =>
+                    handleInputChange("suspensorioDescricao", e.target.value)
+                  }
+                  onBlur={(e) =>
+                    handleInputBlur("suspensorioDescricao", e.target.value)
+                  }
+                  placeholder="Descrição"
+                  aria-label="Descrição do suspensório"
+                  disabled={!inputValues.suspensorio}
                 />
                 {validationErrors.suspensorioCor && (
                   <div className="error-message">
@@ -2519,17 +2052,24 @@ const OrdemServico = () => {
                   value={inputValues.passanteCor}
                   onChange={(value) => handleSelectChange("passanteCor", value)}
                   onBlur={(value) => handleInputBlur("passanteCor", value)}
-                  options={[
-                    { value: "", label: "Selecione a cor" },
-                    ...colors.map((c, idx) => ({
-                      value: c.combined,
-                      label: c.combined,
-                    })),
-                  ]}
+                  options={colorOptions}
                   placeholder="Selecione a cor"
                   searchPlaceholder="Pesquisar cor..."
                   disabled={!inputValues.passante || loadingColors}
                   error={!!validationErrors.passanteCor}
+                />
+                <input
+                  type="text"
+                  value={inputValues.passanteDescricao}
+                  onChange={(e) =>
+                    handleInputChange("passanteDescricao", e.target.value)
+                  }
+                  onBlur={(e) =>
+                    handleInputBlur("passanteDescricao", e.target.value)
+                  }
+                  placeholder="Descrição"
+                  aria-label="Descrição do passante"
+                  disabled={!inputValues.passante}
                 />
                 {validationErrors.passanteCor && (
                   <div className="error-message">
@@ -2556,17 +2096,24 @@ const OrdemServico = () => {
                   value={inputValues.lencoCor}
                   onChange={(value) => handleSelectChange("lencoCor", value)}
                   onBlur={(value) => handleInputBlur("lencoCor", value)}
-                  options={[
-                    { value: "", label: "Selecione a cor" },
-                    ...colors.map((c, idx) => ({
-                      value: c.combined,
-                      label: c.combined,
-                    })),
-                  ]}
+                  options={colorOptions}
                   placeholder="Selecione a cor"
                   searchPlaceholder="Pesquisar cor..."
                   disabled={!inputValues.lenco || loadingColors}
                   error={!!validationErrors.lencoCor}
+                />
+                <input
+                  type="text"
+                  value={inputValues.lencoDescricao}
+                  onChange={(e) =>
+                    handleInputChange("lencoDescricao", e.target.value)
+                  }
+                  onBlur={(e) =>
+                    handleInputBlur("lencoDescricao", e.target.value)
+                  }
+                  placeholder="Descrição"
+                  aria-label="Descrição do lenço"
+                  disabled={!inputValues.lenco}
                 />
                 {validationErrors.lencoCor && (
                   <div className="error-message">
@@ -2595,13 +2142,7 @@ const OrdemServico = () => {
                       handleSelectChange("gravataCor", value)
                     }
                     onBlur={(value) => handleInputBlur("gravataCor", value)}
-                    options={[
-                      { value: "", label: "Selecione a cor" },
-                      ...colors.map((c, idx) => ({
-                        value: c.combined,
-                        label: c.combined,
-                      })),
-                    ]}
+                    options={colorOptions}
                     placeholder="Selecione a cor"
                     searchPlaceholder="Pesquisar cor..."
                     disabled={!inputValues.gravata || loadingColors}
@@ -2618,6 +2159,7 @@ const OrdemServico = () => {
                     handleInputBlur("gravataDescricao", e.target.value)
                   }
                   placeholder="Descrição (lisa, riscada, etc.)"
+                  aria-label="Descrição da gravata"
                   disabled={!inputValues.gravata}
                 />
                 {validationErrors.gravataCor && (
@@ -2644,13 +2186,7 @@ const OrdemServico = () => {
                   <CustomSelect
                     value={inputValues.cintoCor}
                     onChange={(value) => handleSelectChange("cintoCor", value)}
-                    options={[
-                      { value: "", label: "Selecione a cor" },
-                      ...colors.map((c, idx) => ({
-                        value: c.combined,
-                        label: c.combined,
-                      })),
-                    ]}
+                    options={colorOptions}
                     placeholder="Selecione a cor"
                     disabled={!inputValues.cinto || loadingColors}
                     error={!!validationErrors.cintoCor}
@@ -2661,15 +2197,7 @@ const OrdemServico = () => {
                   onChange={(value) =>
                     handleSelectChange("cintoComprimento", value)
                   }
-                  options={[
-                    { value: "", label: "Selecione o comprimento" },
-                    ...Array.from({ length: 81 }, (_, i) => i + 70).map(
-                      (num) => ({
-                        value: num.toString(),
-                        label: num.toString(),
-                      })
-                    ),
-                  ]}
+                  options={CINTO_OPTIONS}
                   placeholder="Selecione o comprimento"
                   disabled={!inputValues.cinto}
                   error={!!validationErrors.cintoComprimento}
@@ -2677,16 +2205,23 @@ const OrdemServico = () => {
                 <CustomSelect
                   value={inputValues.cintoMarca}
                   onChange={(value) => handleSelectChange("cintoMarca", value)}
-                  options={[
-                    { value: "", label: "Selecione uma marca" },
-                    ...(Array.isArray(brands) ? brands : []).map((brand) => ({
-                      value: brand.id.toString(),
-                      label: brand.description,
-                    })),
-                  ]}
+                  options={brandOptions}
                   placeholder="Selecione uma marca"
                   disabled={!inputValues.cinto || loadingBrands}
                   error={!!validationErrors.cintoMarca}
+                />
+                <input
+                  type="text"
+                  value={inputValues.cintoDescricao}
+                  onChange={(e) =>
+                    handleInputChange("cintoDescricao", e.target.value)
+                  }
+                  onBlur={(e) =>
+                    handleInputBlur("cintoDescricao", e.target.value)
+                  }
+                  placeholder="Descrição"
+                  aria-label="Descrição do cinto"
+                  disabled={!inputValues.cinto}
                 />
                 {(validationErrors.cintoCor ||
                   validationErrors.cintoComprimento ||
@@ -2717,13 +2252,7 @@ const OrdemServico = () => {
                     value={inputValues.sapatoCor}
                     onChange={(value) => handleSelectChange("sapatoCor", value)}
                     onBlur={(value) => handleInputBlur("sapatoCor", value)}
-                    options={[
-                      { value: "", label: "Selecione a cor" },
-                      ...colors.map((c, idx) => ({
-                        value: c.combined,
-                        label: c.combined,
-                      })),
-                    ]}
+                    options={colorOptions}
                     placeholder="Selecione a cor"
                     searchPlaceholder="Pesquisar cor..."
                     disabled={!inputValues.sapato || loadingColors}
@@ -2733,13 +2262,7 @@ const OrdemServico = () => {
                 <CustomSelect
                   value={inputValues.sapatoMarca}
                   onChange={(value) => handleSelectChange("sapatoMarca", value)}
-                  options={[
-                    { value: "", label: "Selecione uma marca" },
-                    ...(Array.isArray(brands) ? brands : []).map((brand) => ({
-                      value: brand.id.toString(),
-                      label: brand.description,
-                    })),
-                  ]}
+                  options={brandOptions}
                   placeholder="Selecione uma marca"
                   disabled={!inputValues.sapato || loadingBrands}
                   error={!!validationErrors.sapatoMarca}
@@ -2749,13 +2272,7 @@ const OrdemServico = () => {
                   onChange={(value) =>
                     handleSelectChange("sapatoNumero", value)
                   }
-                  options={[
-                    { value: "", label: "Selecione o número" },
-                    ...Array.from({ length: 50 }, (_, i) => ({
-                      value: (i + 1).toString(),
-                      label: (i + 1).toString(),
-                    })),
-                  ]}
+                  options={SAPATO_OPTIONS}
                   placeholder="Selecione o número"
                   disabled={!inputValues.sapato}
                   error={!!validationErrors.sapatoNumero}
@@ -2770,6 +2287,7 @@ const OrdemServico = () => {
                     handleInputBlur("sapatoDescricao", e.target.value)
                   }
                   placeholder="Descrição do sapato"
+                  aria-label="Descrição do sapato"
                   disabled={!inputValues.sapato}
                 />
                 {(validationErrors.sapatoCor ||
@@ -2781,6 +2299,41 @@ const OrdemServico = () => {
                       validationErrors.sapatoNumero}
                   </div>
                 )}
+              </div>
+
+              {/* Meia */}
+              <div className="form-group">
+                <label style={{ display: "flex", alignItems: "center" }}>
+                  <input
+                    type="checkbox"
+                    checked={inputValues.meia}
+                    onChange={(e) =>
+                      handleCheckboxChange("meia", e.target.checked)
+                    }
+                    style={{ marginRight: "8px" }}
+                  />
+                  Meia
+                </label>
+                <CustomSelect
+                  value={inputValues.meiaCor}
+                  onChange={(value) => handleSelectChange("meiaCor", value)}
+                  options={colorOptions}
+                  placeholder="Selecione a cor"
+                  disabled={!inputValues.meia || loadingColors}
+                />
+                <input
+                  type="text"
+                  value={inputValues.meiaDescricao}
+                  onChange={(e) =>
+                    handleInputChange("meiaDescricao", e.target.value)
+                  }
+                  onBlur={(e) =>
+                    handleInputBlur("meiaDescricao", e.target.value)
+                  }
+                  placeholder="Descrição"
+                  aria-label="Descrição da meia"
+                  disabled={!inputValues.meia}
+                />
               </div>
 
               {/* Colete */}
@@ -2801,13 +2354,7 @@ const OrdemServico = () => {
                     value={inputValues.coleteCor}
                     onChange={(value) => handleSelectChange("coleteCor", value)}
                     onBlur={(value) => handleInputBlur("coleteCor", value)}
-                    options={[
-                      { value: "", label: "Selecione a cor" },
-                      ...colors.map((c, idx) => ({
-                        value: c.combined,
-                        label: c.combined,
-                      })),
-                    ]}
+                    options={colorOptions}
                     placeholder="Selecione a cor"
                     searchPlaceholder="Pesquisar cor..."
                     disabled={!inputValues.colete || loadingColors}
@@ -2824,6 +2371,7 @@ const OrdemServico = () => {
                     handleInputBlur("coleteDescricao", e.target.value)
                   }
                   placeholder="Descrição do colete"
+                  aria-label="Descrição do colete"
                   disabled={!inputValues.colete}
                 />
                 {validationErrors.coleteCor && (
@@ -3017,27 +2565,9 @@ const OrdemServico = () => {
                       { value: "camisa", label: "Camisa" },
                       { value: "calca", label: "Calça" },
                       // Acessórios apenas se selecionados
-                      ...(formData.suspensorio
-                        ? [{ value: "suspensorio", label: "Suspensório" }]
-                        : []),
-                      ...(formData.passante
-                        ? [{ value: "passante", label: "Passante" }]
-                        : []),
-                      ...(formData.lenco
-                        ? [{ value: "lenco", label: "Lenço" }]
-                        : []),
-                      ...(formData.gravata
-                        ? [{ value: "gravata", label: "Gravata" }]
-                        : []),
-                      ...(formData.cinto
-                        ? [{ value: "cinto", label: "Cinto" }]
-                        : []),
-                      ...(formData.sapato
-                        ? [{ value: "sapato", label: "Sapato" }]
-                        : []),
-                      ...(formData.colete
-                        ? [{ value: "colete", label: "Colete" }]
-                        : []),
+                      ...ACCESSORIES.filter((a) => formData[a.key]).map(
+                        (a) => ({ value: a.key, label: a.label })
+                      ),
                     ]}
                     placeholder="Selecione os itens vendidos"
                     searchPlaceholder="Pesquisar itens..."
@@ -3424,13 +2954,7 @@ const OrdemServico = () => {
       if (formData.incluirCalca) itensVendidos.push("calca");
 
       // Adicionar acessórios se selecionados
-      if (formData.suspensorio) itensVendidos.push("suspensorio");
-      if (formData.passante) itensVendidos.push("passante");
-      if (formData.lenco) itensVendidos.push("lenco");
-      if (formData.gravata) itensVendidos.push("gravata");
-      if (formData.cinto) itensVendidos.push("cinto");
-      if (formData.sapato) itensVendidos.push("sapato");
-      if (formData.colete) itensVendidos.push("colete");
+      itensVendidos.push(...selectedAccessoryKeys(formData));
 
       return itensVendidos;
     } else if (modalidade === "Aluguel") {
@@ -3820,7 +3344,7 @@ const OrdemServico = () => {
                       <div className="accessory-item">
                         <span className="accessory-label">Suspensório:</span>
                         <span className="accessory-value">
-                          {capitalizeText(formData.suspensorioCor)}
+                          {joinFilled([capitalizeText(formData.suspensorioCor), formData.suspensorioDescricao])}
                         </span>
                       </div>
                     )}
@@ -3828,7 +3352,7 @@ const OrdemServico = () => {
                       <div className="accessory-item">
                         <span className="accessory-label">Passante:</span>
                         <span className="accessory-value">
-                          {capitalizeText(formData.passanteCor)}
+                          {joinFilled([capitalizeText(formData.passanteCor), formData.passanteDescricao])}
                         </span>
                       </div>
                     )}
@@ -3842,7 +3366,7 @@ const OrdemServico = () => {
                       <div className="accessory-item">
                         <span className="accessory-label">Lenço:</span>
                         <span className="accessory-value">
-                          {capitalizeText(formData.lencoCor)}
+                          {joinFilled([capitalizeText(formData.lencoCor), formData.lencoDescricao])}
                         </span>
                       </div>
                     )}
@@ -3850,8 +3374,7 @@ const OrdemServico = () => {
                       <div className="accessory-item">
                         <span className="accessory-label">Gravata:</span>
                         <span className="accessory-value">
-                          {capitalizeText(formData.gravataCor)} -{" "}
-                          {formData.gravataDescricao}
+                          {joinFilled([capitalizeText(formData.gravataCor), formData.gravataDescricao])}
                         </span>
                       </div>
                     )}
@@ -3859,10 +3382,12 @@ const OrdemServico = () => {
                       <div className="accessory-item">
                         <span className="accessory-label">Cinto:</span>
                         <span className="accessory-value">
-                          {capitalizeText(formData.cintoCor)} -{" "}
-                          {formData.cintoComprimento}cm{" "}
-                          {formData.cintoMarca &&
-                            `(${getBrandName(formData.cintoMarca)})`}
+                          {joinFilled([
+                            capitalizeText(formData.cintoCor),
+                            formData.cintoComprimento && `${formData.cintoComprimento}cm`,
+                            formData.cintoDescricao,
+                          ])}
+                          {formData.cintoMarca && ` (${getBrandName(formData.cintoMarca)})`}
                         </span>
                       </div>
                     )}
@@ -3870,10 +3395,20 @@ const OrdemServico = () => {
                       <div className="accessory-item">
                         <span className="accessory-label">Sapato:</span>
                         <span className="accessory-value">
-                          {capitalizeText(formData.sapatoCor)} - Número{" "}
-                          {formData.sapatoNumero} - {formData.sapatoDescricao}{" "}
-                          {formData.sapatoMarca &&
-                            `(${getBrandName(formData.sapatoMarca)})`}
+                          {joinFilled([
+                            capitalizeText(formData.sapatoCor),
+                            formData.sapatoNumero && `Número ${formData.sapatoNumero}`,
+                            formData.sapatoDescricao,
+                          ])}
+                          {formData.sapatoMarca && ` (${getBrandName(formData.sapatoMarca)})`}
+                        </span>
+                      </div>
+                    )}
+                    {formData.meia && (
+                      <div className="accessory-item">
+                        <span className="accessory-label">Meia:</span>
+                        <span className="accessory-value">
+                          {joinFilled([capitalizeText(formData.meiaCor), formData.meiaDescricao])}
                         </span>
                       </div>
                     )}
@@ -3881,19 +3416,12 @@ const OrdemServico = () => {
                       <div className="accessory-item">
                         <span className="accessory-label">Colete:</span>
                         <span className="accessory-value">
-                          {capitalizeText(formData.coleteCor)} -{" "}
-                          {formData.coleteDescricao}
+                          {joinFilled([capitalizeText(formData.coleteCor), formData.coleteDescricao])}
                         </span>
                       </div>
                     )}
 
-                    {!formData.suspensorio &&
-                      !formData.passante &&
-                      !formData.lenco &&
-                      !formData.gravata &&
-                      !formData.cinto &&
-                      !formData.sapato &&
-                      !formData.colete && (
+                    {selectedAccessoryKeys(formData).length === 0 && (
                         <div
                           className="accessory-item full-width"
                           style={{

@@ -136,3 +136,104 @@ describe('buildServiceOrderPayload — itens', () => {
     ])
   })
 })
+
+describe('buildServiceOrderPayload — nenhum campo de item é obrigatório', () => {
+  const vazio = {
+    ...baseForm,
+    incluirPaleto: true,
+    paletoNumero: '',
+    paletoCor: '',
+    paletoManga: '',
+    paletoMarca: '',
+    paletoAjuste: false,
+    paletoExtras: '',
+    incluirCamisa: true,
+    incluirCalca: true,
+    gravata: false,
+  }
+
+  it('descarta paletó, camisa e calça marcados mas sem nenhum dado', () => {
+    const p = buildServiceOrderPayload(vazio, { sinalForms })
+    expect(p.ordem_servico.itens).toEqual([])
+  })
+
+  it('mantém item com qualquer campo preenchido', () => {
+    const p = buildServiceOrderPayload(
+      { ...vazio, camisaCor: 'Branca', calcaExtras: 'barra italiana' },
+      { sinalForms },
+    )
+    expect(p.ordem_servico.itens.map((i) => i.tipo)).toEqual(['camisa', 'calca'])
+  })
+
+  it('ajuste desmarcado não conta como dado', () => {
+    const p = buildServiceOrderPayload(
+      { ...vazio, incluirCamisa: false, incluirCalca: false, paletoAjusteValor: '3' },
+      { sinalForms },
+    )
+    expect(p.ordem_servico.itens).toEqual([])
+  })
+
+  it('mantém acessório marcado mesmo sem detalhes (a marcação já é a informação)', () => {
+    const p = buildServiceOrderPayload(
+      { ...vazio, incluirPaleto: false, incluirCamisa: false, incluirCalca: false, lenco: true },
+      { sinalForms },
+    )
+    expect(p.ordem_servico.acessorios).toEqual([
+      { tipo: 'lenco', cor: undefined, descricao: undefined, venda: false },
+    ])
+  })
+})
+
+describe('buildServiceOrderPayload — descrição e meia', () => {
+  it('todo acessório leva descrição livre', () => {
+    const p = buildServiceOrderPayload(
+      {
+        ...baseForm,
+        incluirPaleto: false,
+        gravata: false,
+        suspensorio: true,
+        suspensorioCor: 'Preto',
+        suspensorioDescricao: 'clip',
+        passante: true,
+        passanteCor: 'Preto',
+        passanteExtensor: true,
+        passanteDescricao: 'cetim',
+        lenco: true,
+        lencoCor: 'Vinho',
+        lencoDescricao: 'bordado',
+        cinto: true,
+        cintoCor: 'Marrom',
+        cintoComprimento: '90',
+        cintoMarca: '2',
+        cintoDescricao: 'fivela prata',
+      },
+      { sinalForms },
+    )
+    const porTipo = Object.fromEntries(p.ordem_servico.acessorios.map((a) => [a.tipo, a]))
+    expect(porTipo.suspensorio.descricao).toBe('clip')
+    expect(porTipo.passante).toMatchObject({ descricao: 'cetim', extensor: true })
+    expect(porTipo.lenco.descricao).toBe('bordado')
+    expect(porTipo.cinto).toMatchObject({
+      descricao: 'fivela prata',
+      numero: '90',
+      marca: '2',
+    })
+  })
+
+  it('envia meia com cor e descrição', () => {
+    const p = buildServiceOrderPayload(
+      {
+        ...baseForm,
+        incluirPaleto: false,
+        gravata: false,
+        meia: true,
+        meiaCor: 'Preto',
+        meiaDescricao: 'social',
+      },
+      { sinalForms, itensVendidos: ['meia'] },
+    )
+    expect(p.ordem_servico.acessorios).toEqual([
+      { tipo: 'meia', cor: 'Preto', descricao: 'social', venda: true },
+    ])
+  })
+})
