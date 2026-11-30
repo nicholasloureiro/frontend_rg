@@ -93,6 +93,29 @@ describe('buildServiceOrderPayload — cliente', () => {
   })
 })
 
+describe('buildServiceOrderPayload — endereço opcional', () => {
+  it('com endereço manda o endereço', () => {
+    const p = buildServiceOrderPayload(baseForm)
+    expect(p.cliente.enderecos).toEqual([
+      { cep: '38400-000', rua: 'Rua A', numero: '10', bairro: 'Centro', complemento: '', cidade: 'Uberlândia' },
+    ])
+  })
+
+  it.each([[true], [false]])(
+    'sem endereço nenhum manda lista vazia (draft=%s): o servidor não grava um endereço em branco',
+    (draft) => {
+      const semEndereco = { ...baseForm, cep: '', rua: '', numero: '', bairro: '', complemento: '', cidade: '' }
+      expect(buildServiceOrderPayload(semEndereco, { draft }).cliente.enderecos).toEqual([])
+    },
+  )
+
+  it('campos ausentes contam como vazios', () => {
+    const semCampos = { ...baseForm }
+    ;['cep', 'rua', 'numero', 'bairro', 'complemento', 'cidade'].forEach((k) => delete semCampos[k])
+    expect(buildServiceOrderPayload(semCampos).cliente.enderecos).toEqual([])
+  })
+})
+
 describe('buildServiceOrderPayload — itens', () => {
   it('repassa itens e acessórios prontos', () => {
     const itens = [{ tipo: 'paleto', numero: '50', venda: false, conjunto: 1 }]

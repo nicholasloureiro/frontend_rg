@@ -1,4 +1,6 @@
 import { capitalizeText } from "./capitalizeText";
+import { toNumber } from "./money";
+import { paymentMethodLabel } from "./paymentMethods";
 import {
   ITEM_LABELS,
   SUIT_TYPES,
@@ -112,3 +114,58 @@ export function soldItemOptions(items) {
   }));
 }
 
+
+const isFilled = (v) => v !== null && v !== undefined && String(v).trim() !== "";
+
+// The printed list is compact: a label with nothing after it is noise on paper.
+export const filledDetails = (details) => details.filter((d) => isFilled(d.value));
+
+// The Cliente step no longer requires the address, so the contract must read
+// well with any part missing instead of printing "Rua X, 100 -  - Centro".
+export function previewAddress(form = {}) {
+  const cap = (v) => capitalizeText(v || "");
+  const street = joinFilled([cap(form.rua), form.numero], ", ");
+  const place = joinFilled([cap(form.bairro), cap(form.cidade)], ", ");
+  return joinFilled([street, cap(form.complemento), place]) || "—";
+}
+
+const PAYMENT_KIND_LABELS = {
+  sinal: "Sinal",
+  restante: "Restante",
+  parcial: "Pagamento",
+  estorno: "Estorno",
+  indenizacao: "Indenização",
+  multa: "Multa",
+};
+
+const paymentKind = (tipo) => {
+  const key = String(tipo || "").toLowerCase();
+  return PAYMENT_KIND_LABELS[key] || capitalizeText(key.replace(/_/g, " ")) || "Pagamento";
+};
+
+const toRow = (key, tipo, entry) => ({
+  key,
+  kind: paymentKind(tipo),
+  method: paymentMethodLabel(entry.forma_pagamento, entry.parcelas),
+  amount: toNumber(entry.amount),
+});
+
+// Payment lines of the printed OS. While the OS is being edited the sinal is
+// whatever the attendant has typed (sinalForms); payments recorded later
+// (restante at pickup, estornos) only exist in payment_details. A read-only OS
+// prints what was recorded, falling back to the form for orders saved before
+// payment_details existed.
+export function previewPaymentRows({ sinalForms = [], paymentDetails, readOnly = false } = {}) {
+  const details = Array.isArray(paymentDetails) ? paymentDetails : [];
+  const recorded = details.map((entry, i) => toRow(`pd-${entry.id ?? i}-${i}`, entry.tipo, entry));
+  const fromForm = (sinalForms || []).map((entry, i) => toRow(`sinal-${i}`, "sinal", entry));
+
+  const rows =
+    readOnly && recorded.length > 0
+      ? recorded
+      : [
+          ...fromForm,
+          ...recorded.filter((_, i) => String(details[i].tipo || "").toLowerCase() !== "sinal"),
+        ];
+  return rows.filter((row) => row.amount !== 0);
+}

@@ -71,7 +71,7 @@ describe('OrdemServico com vários ternos', () => {
     // Uma camisa só: título sem número, como antes.
     expect(within(card).getByText('Camisa')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Próximo' }))
+    await user.click(screen.getByRole('button', { name: /^Próximo/ }))
     expect(screen.getByRole('heading', { name: 'Paletó 1' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Paletó 2' })).toBeInTheDocument()
     expect(screen.getByLabelText('Extras — Paletó 2')).toHaveValue('traje da recepção')
@@ -81,7 +81,7 @@ describe('OrdemServico com vários ternos', () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('ORDEM DE SERVIÇO')
-    await user.click(screen.getByRole('button', { name: 'Salvar Rascunho' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
     await waitFor(() => expect(mocks.updateServiceOrder).toHaveBeenCalled())
     const [id, payload, draft] = mocks.updateServiceOrder.mock.calls[0]
     expect(id).toBe(1207)
@@ -100,17 +100,17 @@ describe('OrdemServico com vários ternos', () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('ORDEM DE SERVIÇO')
-    await user.click(screen.getByRole('button', { name: 'Próximo' }))
+    await user.click(screen.getByRole('button', { name: /^Próximo/ }))
     await user.click(screen.getByRole('button', { name: 'Adicionar mais um paletó' }))
     const novo = screen.getByRole('region', { name: 'Paletó 3' })
     await user.click(within(novo).getAllByText('Selecione a cor')[0])
     const menu = document.querySelector('.custom-select-portal-wrapper')
     await user.click(within(menu).getByText('Branca'))
-    await user.click(screen.getByRole('button', { name: 'Próximo' }))
-    await user.click(screen.getByRole('button', { name: 'Próximo' }))
+    await user.click(screen.getByRole('button', { name: /^Próximo/ }))
+    await user.click(screen.getByRole('button', { name: /^Próximo/ }))
     await user.click(screen.getByRole('button', { name: 'Adicionar mais uma calça' }))
     expect(screen.getByText('Cor e marca acompanham o Paletó 3.')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Salvar Rascunho' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
     await waitFor(() => expect(mocks.updateServiceOrder).toHaveBeenCalled())
     const { itens } = mocks.updateServiceOrder.mock.calls[0][1].ordem_servico
     expect(itens.filter((i) => i.conjunto === 3).map((i) => [i.tipo, i.cor])).toEqual([

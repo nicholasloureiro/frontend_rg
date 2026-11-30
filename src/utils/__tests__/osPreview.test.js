@@ -5,6 +5,9 @@ import {
   suitPreviewCards,
   accessoryPreviewLines,
   soldItemOptions,
+  filledDetails,
+  previewAddress,
+  previewPaymentRows,
 } from '../osPreview'
 
 const hydrate = (items) => itemsReducer([], { type: 'hydrate', items })
@@ -148,5 +151,121 @@ describe('soldItemOptions', () => {
       { value: items[2].uid, label: 'Paletó 2' },
       { value: items[1].uid, label: 'Gravata' },
     ])
+  })
+})
+
+describe('filledDetails', () => {
+  it('tira as linhas vazias para a lista compacta não imprimir rótulo sem valor', () => {
+    const details = [
+      { label: 'Nº', value: '50' },
+      { label: 'Cor', value: '' },
+      { label: 'Marca', value: undefined },
+      { label: 'Extras', value: '  ' },
+      { label: 'Manga', value: '62' },
+    ]
+    expect(filledDetails(details)).toEqual([
+      { label: 'Nº', value: '50' },
+      { label: 'Manga', value: '62' },
+    ])
+  })
+})
+
+describe('previewAddress', () => {
+  it('junta só as partes preenchidas', () => {
+    expect(
+      previewAddress({ rua: 'rua das flores', numero: '100', complemento: '', bairro: 'centro', cidade: 'Uberlândia' }),
+    ).toBe('Rua Das Flores, 100 - Centro, Uberlândia')
+  })
+
+  it('com complemento', () => {
+    expect(
+      previewAddress({ rua: 'rua a', numero: '1', complemento: 'apto 2', bairro: 'centro', cidade: 'uberlândia' }),
+    ).toBe('Rua A, 1 - Apto 2 - Centro, Uberlândia')
+  })
+
+  it('sem endereço o contrato mostra um traço', () => {
+    expect(previewAddress({ rua: '', numero: '', complemento: '', bairro: '', cidade: '' })).toBe('—')
+    expect(previewAddress({})).toBe('—')
+  })
+})
+
+describe('previewPaymentRows', () => {
+  it('na OS em edição o sinal vem do formulário, uma linha por forma, com parcelas quando houver', () => {
+    const rows = previewPaymentRows({
+      sinalForms: [
+        { amount: '100.00', forma_pagamento: 'pix' },
+        { amount: '50.00', forma_pagamento: 'credito', parcelas: 3 },
+        { amount: '', forma_pagamento: '' },
+      ],
+      paymentDetails: [{ id: 'a1', tipo: 'sinal', amount: 150, forma_pagamento: 'pix' }],
+    })
+    expect(rows.map(({ kind, method, amount }) => [kind, method, amount])).toEqual([
+      ['Sinal', 'Pix', 100],
+      ['Sinal', 'Crédito 3x', 50],
+    ])
+  })
+
+  it('pagamentos já lançados depois do sinal (restante, estorno) entram junto', () => {
+    const rows = previewPaymentRows({
+      sinalForms: [{ amount: '150.00', forma_pagamento: 'PIX' }],
+      paymentDetails: [
+        { id: 'a1', tipo: 'sinal', amount: 150, forma_pagamento: 'pix' },
+        { id: 'a2', tipo: 'restante', amount: 300, forma_pagamento: 'CREDITO', parcelas: 2 },
+        { id: 'a3', tipo: 'estorno', amount: 20, forma_pagamento: 'dinheiro' },
+      ],
+    })
+    expect(rows.map(({ kind, method, amount }) => [kind, method, amount])).toEqual([
+      ['Sinal', 'Pix', 150],
+      ['Restante', 'Crédito 2x', 300],
+      ['Estorno', 'Dinheiro', 20],
+    ])
+  })
+
+  it('na OS somente leitura tudo vem do que foi lançado', () => {
+    const rows = previewPaymentRows({
+      readOnly: true,
+      sinalForms: [{ amount: '150.00', forma_pagamento: 'pix' }],
+      paymentDetails: [
+        { id: 'a1', tipo: 'sinal', amount: 100, forma_pagamento: 'pix' },
+        { id: 'a2', tipo: 'sinal', amount: 50, forma_pagamento: 'debito' },
+      ],
+    })
+    expect(rows.map(({ kind, method, amount }) => [kind, method, amount])).toEqual([
+      ['Sinal', 'Pix', 100],
+      ['Sinal', 'Débito', 50],
+    ])
+  })
+
+  it('somente leitura sem lançamentos (OS antiga) cai no sinal do formulário', () => {
+    const rows = previewPaymentRows({
+      readOnly: true,
+      sinalForms: [{ amount: '80.00', forma_pagamento: 'dinheiro' }],
+      paymentDetails: undefined,
+    })
+    expect(rows.map(({ kind, method, amount }) => [kind, method, amount])).toEqual([
+      ['Sinal', 'Dinheiro', 80],
+    ])
+  })
+
+  it('valor zero não vira linha e forma vazia aparece como Não informado', () => {
+    const rows = previewPaymentRows({
+      sinalForms: [{ amount: '40', forma_pagamento: '' }],
+      paymentDetails: [{ id: 'z', tipo: 'parcial', amount: 0, forma_pagamento: 'pix' }],
+    })
+    expect(rows.map(({ kind, method, amount }) => [kind, method, amount])).toEqual([
+      ['Sinal', 'Não informado', 40],
+    ])
+  })
+
+  it('cada linha tem chave única para o React', () => {
+    const rows = previewPaymentRows({
+      sinalForms: [
+        { amount: '10', forma_pagamento: 'pix' },
+        { amount: '10', forma_pagamento: 'pix' },
+      ],
+      paymentDetails: [{ tipo: 'indenizacao', amount: 5, forma_pagamento: 'pix' }],
+    })
+    expect(new Set(rows.map((r) => r.key)).size).toBe(3)
+    expect(rows[2].kind).toBe('Indenização')
   })
 })

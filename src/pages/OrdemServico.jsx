@@ -7,15 +7,14 @@ import Header from "../components/Header";
 import ServiceOrderList from "../components/ServiceOrderList";
 import { serviceOrderService } from "../services/serviceOrderService";
 import { clientService } from "../services/clientService";
-import {
-  mascaraCPF,
-  mascaraCEP,
-  formatarTelefoneParaExibicao,
-} from "../utils/Mascaras";
+import { mascaraCPF, mascaraCEP } from "../utils/Mascaras";
 import { orderToForm, orderToItems, buildOsPayload } from "../utils/osMappers";
 import { shouldSkipEnterAdvance } from "../utils/formKeyboard";
 import { itemsReducer } from "../utils/osItems";
-import { suitPreviewCards, accessoryPreviewLines, soldItemOptions } from "../utils/osPreview";
+import { soldItemOptions, previewPaymentRows } from "../utils/osPreview";
+import { validateOsStep, stepAfterJump } from "../utils/osValidation";
+import { generateOsPdf } from "../utils/osPdf";
+import OsPrintPreview from "../components/os/OsPrintPreview";
 import ItemListStep from "../components/os/ItemListStep";
 import AcessoriosStep from "../components/os/AcessoriosStep";
 import { capitalizeText } from "../utils/capitalizeText";
@@ -32,7 +31,6 @@ import { useAuth } from "../hooks/useAuth";
 import { sanitizeCpfInput, cpfError } from "../utils/cpf";
 import { mapClientLookup, fillEmptyFields } from "../utils/clientLookup";
 import { apiErrorMessage, isCpfErrorMessage } from "../utils/apiError";
-import { buildPdfClone, pdfFileName, PDF_TARGET_SELECTOR } from "../utils/pdfClone";
 
 const OrdemServico = () => {
   const { id } = useParams();
@@ -45,6 +43,9 @@ const OrdemServico = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [validationErrors, setValidationErrors] = useState({});
+  const [printing, setPrinting] = useState(false);
+  // Below 1200px the preview sits under the form, collapsed behind "Ver resumo".
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [formData, setFormData] = useState({
     // Cliente
     nome: "",
@@ -166,6 +167,9 @@ const OrdemServico = () => {
         ...prev,
         [field]: valor,
       }));
+      // Enter finalizes without a blur, so the payload (built from formData)
+      // must already hold what was typed.
+      setFormData((prev) => ({ ...prev, [field]: valor }));
       // Debounce para cálculo do restante
       if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
       debounceTimeout.current = setTimeout(() => {
@@ -574,7 +578,7 @@ const OrdemServico = () => {
         reverseButtons: true,
       }).then((result) => {
         if (result.isConfirmed) {
-          generatePDF();
+          handlePrint();
         }
       });
     } catch (error) {
@@ -617,90 +621,8 @@ const OrdemServico = () => {
     }
   };
 
-  // Função para validar campos específicos e retornar erros
-  const validateFields = () => {
-    const errors = {};
-
-    switch (currentStep) {
-      case 0: // Cliente
-        if (!inputValues.nome.trim()) errors.nome = "Nome é obrigatório";
-        if (!(inputValues.telefone || "").trim())
-          errors.telefone = "Telefone é obrigatório";
-        // CPF: obrigatório e algoritmicamente válido (exceto criança)
-        if (!inputValues.isInfant) {
-          const cpfMessage = cpfError(inputValues.cpf);
-          if (cpfMessage) errors.cpf = cpfMessage;
-        }
-        if (!inputValues.rua.trim()) errors.rua = "Endereço é obrigatório";
-        if (!inputValues.numero.trim()) errors.numero = "Número é obrigatório";
-        if (!inputValues.bairro.trim()) errors.bairro = "Bairro é obrigatório";
-        if (!inputValues.cidade.trim()) errors.cidade = "Cidade é obrigatória";
-        break;
-
-      case 5: { // Pagamento
-        if (!inputValues.dataPedido.trim())
-          errors.dataPedido = "Data do pedido é obrigatória";
-        // Event and Return date fields only required for non-Venda
-        if (inputValues.tipoPagamento !== "Venda") {
-          if (!inputValues.dataEvento.trim())
-            errors.dataEvento = "Data do evento é obrigatória";
-          if (!inputValues.dataDevolucao.trim())
-            errors.dataDevolucao = "Data da devolução é obrigatória";
-        }
-        if (!inputValues.dataRetirada.trim())
-          errors.dataRetirada = "Data da retirada é obrigatória";
-
-        // Validar que a data de retirada não pode ser maior que a data do evento (only for non-Venda)
-        if (
-          inputValues.tipoPagamento !== "Venda" &&
-          inputValues.dataEvento.trim() &&
-          inputValues.dataRetirada.trim()
-        ) {
-          const dataEvento = new Date(inputValues.dataEvento + "T00:00:00");
-          const dataRetirada = new Date(inputValues.dataRetirada + "T00:00:00");
-
-          if (dataRetirada > dataEvento) {
-            errors.dataRetirada =
-              "A data de retirada não pode ser maior que a data do evento";
-          }
-        }
-
-        if (!inputValues.tipoPagamento.trim())
-          errors.tipoPagamento = "Modalidade é obrigatória";
-
-        // Validar itens vendidos apenas se modalidade for Aluguel + Venda
-        if (
-          inputValues.tipoPagamento === "Aluguel + Venda" &&
-          !items.some((i) => i.venda)
-        ) {
-          errors.itensVendidos = "Selecione pelo menos um item vendido";
-        }
-
-        if (!inputValues.total.trim() || parseFloat(inputValues.total) <= 0)
-          errors.total = "Total deve ser maior que zero";
-        const sinalTotal = computeSinalTotal(sinalForms);
-        // Se houver valor de sinal (>0), então exigir forma para cada linha com valor > 0
-        if (sinalTotal > 0) {
-          if (sinalTotal > parseFloat(inputValues.total || 0)) {
-            errors.sinal = "Soma dos sinais não pode exceder o total";
-          }
-          (sinalForms || []).forEach((f, i) => {
-            const amt =
-              parseFloat(String(f.amount || "").replace(",", ".")) || 0;
-            if (
-              amt > 0 &&
-              (!f.forma_pagamento || String(f.forma_pagamento).trim() === "")
-            ) {
-              errors[`sinalForma_${i}`] = "Forma de pagamento é obrigatória";
-            }
-          });
-        }
-        break;
-      }
-    }
-
-    return errors;
-  };
+  const validateFields = () =>
+    validateOsStep(currentStep, inputValues, { items, sinalForms });
 
   const nextStep = () => {
     if (currentStep < steps.length - 1) {
@@ -719,6 +641,14 @@ const OrdemServico = () => {
       setValidationErrors({});
       setCurrentStep(currentStep - 1);
     }
+  };
+
+  const goToStep = (target) => {
+    if (target === currentStep) return;
+    const errors = target > currentStep ? validateFields() : {};
+    const next = stepAfterJump(currentStep, target, errors);
+    setValidationErrors(next === currentStep ? errors : {});
+    setCurrentStep(next);
   };
 
   // Enter on a normal input advances to the next step (or finalizes on the last
@@ -754,10 +684,11 @@ const OrdemServico = () => {
             <h3>Informações do Cliente</h3>
             <div className="form-grid">
               <div className="form-group">
-                <label>
+                <label htmlFor="os-nome">
                   Nome <span style={{ color: "red" }}>*</span>
                 </label>
                 <input
+                  id="os-nome"
                   type="text"
                   value={capitalizeText(inputValues.nome)}
                   onChange={(e) => handleInputChange("nome", e.target.value)}
@@ -793,10 +724,9 @@ const OrdemServico = () => {
                 )}
               </div>
               <div className="form-group">
-                <label>
-                  Email
-                </label>
+                <label htmlFor="os-email">Email</label>
                 <input
+                  id="os-email"
                   type="email"
                   value={inputValues.email}
                   onChange={(e) => handleInputChange("email", e.target.value)}
@@ -809,10 +739,11 @@ const OrdemServico = () => {
                 )}
               </div>
               <div className="form-group">
-                <label>
+                <label htmlFor="os-cpf">
                   CPF {!inputValues.isInfant && <span style={{ color: "red" }}>*</span>}
                 </label>
                 <input
+                  id="os-cpf"
                   type="text"
                   inputMode="numeric"
                   autoComplete="off"
@@ -862,10 +793,9 @@ const OrdemServico = () => {
                 </div>
               </div>
               <div className="form-group">
-                <label>
-                  CEP
-                </label>
+                <label htmlFor="os-cep">CEP</label>
                 <input
+                  id="os-cep"
                   type="text"
                   value={mascaraCEP(inputValues.cep)}
                   onChange={(e) => handleInputChange("cep", e.target.value)}
@@ -878,10 +808,9 @@ const OrdemServico = () => {
                 )}
               </div>
               <div className="form-group">
-                <label>
-                  Endereço <span style={{ color: "red" }}>*</span>
-                </label>
+                <label htmlFor="os-rua">Endereço</label>
                 <input
+                  id="os-rua"
                   type="text"
                   value={capitalizeText(inputValues.rua)}
                   onChange={(e) => handleInputChange("rua", e.target.value)}
@@ -894,10 +823,9 @@ const OrdemServico = () => {
                 )}
               </div>
               <div className="form-group">
-                <label>
-                  Número <span style={{ color: "red" }}>*</span>
-                </label>
+                <label htmlFor="os-numero">Número</label>
                 <input
+                  id="os-numero"
                   type="text"
                   value={inputValues.numero}
                   onChange={(e) => handleInputChange("numero", e.target.value)}
@@ -910,10 +838,9 @@ const OrdemServico = () => {
                 )}
               </div>
               <div className="form-group">
-                <label>
-                  Bairro <span style={{ color: "red" }}>*</span>
-                </label>
+                <label htmlFor="os-bairro">Bairro</label>
                 <input
+                  id="os-bairro"
                   type="text"
                   value={capitalizeText(inputValues.bairro)}
                   onChange={(e) => handleInputChange("bairro", e.target.value)}
@@ -926,8 +853,9 @@ const OrdemServico = () => {
                 )}
               </div>
               <div className="form-group">
-                <label>Complemento</label>
+                <label htmlFor="os-complemento">Complemento</label>
                 <input
+                  id="os-complemento"
                   type="text"
                   value={capitalizeText(inputValues.complemento)}
                   onChange={(e) =>
@@ -938,10 +866,9 @@ const OrdemServico = () => {
                 />
               </div>
               <div className="form-group">
-                <label>
-                  Cidade <span style={{ color: "red" }}>*</span>
-                </label>
+                <label htmlFor="os-cidade">Cidade</label>
                 <input
+                  id="os-cidade"
                   type="text"
                   value={capitalizeText(inputValues.cidade)}
                   onChange={(e) => handleInputChange("cidade", e.target.value)}
@@ -1234,11 +1161,13 @@ const OrdemServico = () => {
                 </div>
               )}
               <div className="form-group">
-                <label>
+                <label htmlFor="os-total">
                   Total {!formData.isPartnership && <span style={{ color: "red" }}>*</span>}
                 </label>
                 <input
+                  id="os-total"
                   type="text"
+                  inputMode="numeric"
                   value={
                     inputValues.total !== ""
                       ? formatCurrency(Number(inputValues.total))
@@ -1255,9 +1184,8 @@ const OrdemServico = () => {
               </div>
               <div className="form-group">
                 {(sinalForms || []).map((f, idx) => (
-                  <>
+                  <React.Fragment key={idx}>
                     <div
-                      key={idx}
                       style={{
                         display: "flex",
                         gap: "8px",
@@ -1309,7 +1237,7 @@ const OrdemServico = () => {
                         {validationErrors[`sinalForma_${idx}`]}
                       </div>
                     )}
-                  </>
+                  </React.Fragment>
                 ))}
 
                 <div
@@ -1364,145 +1292,15 @@ const OrdemServico = () => {
     }
   };
 
-  // Função para gerar PDF da OS
-  const generatePDF = async () => {
-    // Declared outside try so the finally block can always remove it.
-    let tempContainer = null;
+  // Prints whatever the preview shows; never leaves the page, so the
+  // attendant can print again or keep editing.
+  const handlePrint = async () => {
+    if (printing) return;
+    setPrinting(true);
     try {
-      // Pequeno delay para garantir que o DOM esteja renderizado
-      await new Promise((resolve) => setTimeout(resolve, 100));
-
-      const previewElement = document.getElementById("os-preview");
-      if (!previewElement) {
-        console.error("Elemento do preview não encontrado");
-        return;
-      }
-
-      // Criar um container temporário para o PDF com dimensões fixas
-      tempContainer = document.createElement("div");
-      tempContainer.style.cssText = `
-                position: fixed;
-                top: -9999px;
-                left: -9999px;
-                width: 800px;
-                height: auto;
-                background: white;
-                color: black;
-                font-family: Arial, sans-serif;
-                z-index: -1;
-                transform: none !important;
-                overflow: visible !important;
-            `;
-
-      const clonedPreview = buildPdfClone(previewElement);
-
-      // Adicionar ao container temporário
-      tempContainer.appendChild(clonedPreview);
-      document.body.appendChild(tempContainer);
-
-      // Forçar reflow
-      tempContainer.offsetHeight;
-
-      // Delay para garantir que os estilos sejam aplicados
-      await new Promise((resolve) => setTimeout(resolve, 500));
-
-      // Configurar o canvas com dimensões fixas
-      const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
-        import("html2canvas"),
-        import("jspdf"),
-      ]);
-      const canvas = await html2canvas(clonedPreview, {
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-        backgroundColor: "#ffffff",
-        logging: false,
-        width: 800,
-        height: clonedPreview.scrollHeight,
-        onclone: (clonedDoc) => {
-          // Garantir que o elemento clonado tenha fundo branco
-          const clonedElement = clonedDoc.querySelector(PDF_TARGET_SELECTOR);
-          if (clonedElement) {
-            clonedElement.style.background = "white";
-            clonedElement.style.color = "black";
-            clonedElement.style.width = "800px";
-            clonedElement.style.maxWidth = "800px";
-            clonedElement.style.transform = "none";
-            clonedElement.style.overflow = "visible";
-          }
-        },
+      await generateOsPdf(document.getElementById("os-preview"), {
+        orderId: selectedOrder?.id,
       });
-
-      // Criar PDF em modo paisagem
-      const imgData = canvas.toDataURL("image/png");
-      const pdf = new jsPDF("l", "mm", "a4"); // 'l' = landscape
-
-      // Calcular dimensões para paisagem
-      const pageWidth = 297; // A4 landscape width
-      const pageHeight = 210; // A4 landscape height
-      const margin = 10;
-      const availableWidth = pageWidth - 2 * margin;
-      const availableHeight = pageHeight - 2 * margin;
-
-      // Calcular dimensões para duas vias lado a lado
-      const halfWidth = (availableWidth - margin) / 2; // Metade da largura disponível
-      const imgWidth = halfWidth;
-      const imgHeight = (canvas.height * imgWidth) / canvas.width;
-
-      // Calcular quantas páginas precisamos
-      const pagesNeeded = Math.ceil(imgHeight / availableHeight);
-
-      // Gerar páginas com duas vias lado a lado
-      for (let page = 0; page < pagesNeeded; page++) {
-        if (page > 0) pdf.addPage();
-
-        const yPosition = -page * availableHeight;
-
-        // VIA DO CLIENTE (lado esquerdo)
-        pdf.addImage(
-          imgData,
-          "PNG",
-          margin,
-          margin + yPosition,
-          imgWidth,
-          imgHeight,
-          undefined,
-          "FAST"
-        );
-
-        // Título "VIA DO CLIENTE"
-        pdf.setFontSize(12);
-        pdf.setFont("helvetica", "bold");
-        pdf.setTextColor(0, 0, 0);
-        pdf.text("VIA DO CLIENTE", margin, 8);
-
-        // VIA DA LOJA (lado direito)
-        const rightX = margin + halfWidth + margin;
-        pdf.addImage(
-          imgData,
-          "PNG",
-          rightX,
-          margin + yPosition,
-          imgWidth,
-          imgHeight,
-          undefined,
-          "FAST"
-        );
-
-        // Título "VIA DA LOJA"
-        pdf.text("VIA DA LOJA", rightX, 8);
-
-        // Linha divisória vertical no meio
-        const middleX = margin + halfWidth + margin / 2;
-        pdf.setDrawColor(200, 200, 200);
-        pdf.setLineWidth(0.5);
-        pdf.line(middleX, margin, middleX, pageHeight - margin);
-        pdf.setLineWidth(0.1);
-      }
-
-      // Salvar PDF
-      pdf.save(pdfFileName(selectedOrder?.id));
-      handleBackToList();
     } catch (error) {
       console.error("Erro ao gerar PDF:", error);
       Swal.fire({
@@ -1513,44 +1311,44 @@ const OrdemServico = () => {
         showConfirmButton: false,
       });
     } finally {
-      tempContainer?.remove();
+      setPrinting(false);
     }
   };
 
-  // Função para buscar nome da marca pelo ID
+  // Without a brand the printed list leaves the line out instead of
+  // repeating "Marca: Não informada" on every piece.
   const getBrandName = (brandId) => {
-    if (!brandId || !brands || brands.length === 0) return "Não informada";
-
+    if (!brandId || !Array.isArray(brands)) return "";
     const brand = brands.find((b) => b.id.toString() === brandId.toString());
-    return brand ? capitalizeText(brand.description) : "Não informada";
+    return brand ? capitalizeText(brand.description) : "";
   };
 
-  const previewOptions = { modalidade: formData.tipoPagamento, brandName: getBrandName };
-  const previewSuitCards = suitPreviewCards(items, previewOptions);
-  const previewAccessories = accessoryPreviewLines(items, previewOptions);
-
-  // Componente para exibir mensagens de erro
-  const ValidationError = ({ errors }) => {
-    if (Object.keys(errors).length === 0) return null;
-
-    const errorMessages = Object.values(errors);
-
-    return (
-      <div className="validation-error">
-        <strong>Por favor, corrija os seguintes campos:</strong>
-        <ul style={{ margin: "8px 0 0 0", paddingLeft: "20px" }}>
-          {errorMessages.map((message, index) => (
-            <li key={index}>{message}</li>
-          ))}
-        </ul>
-      </div>
-    );
-  };
-
-
+  const isReadOnly = !!(selectedOrder?.data_finalizado || selectedOrder?.data_recusa);
+  const previewPayments = previewPaymentRows({
+    sinalForms,
+    paymentDetails: selectedOrder?.ordem_servico?.pagamento?.payment_details,
+    readOnly: isReadOnly,
+  });
+  const refusal = selectedOrder?.data_recusa
+    ? {
+        reason: selectedOrder.justification_reason || "",
+        justification: selectedOrder.justification_refusal || "",
+      }
+    : null;
+  const headerTitle =
+    showForm && selectedOrder?.id
+      ? [`OS #${selectedOrder.id}`, capitalizeText(formData.nome || "")].filter(Boolean).join(" · ")
+      : "Ordem de Serviço";
+  const nextStepLabel = steps[currentStep + 1]?.label;
+  const stepIssues = Object.keys(validationErrors).length
+    ? { [currentStep]: Object.keys(validationErrors).length }
+    : {};
+  const previewSummary = `Total ${formatCurrency(Number(formData.total) || 0)} · Restante ${formatCurrency(
+    Number(formData.restante) || 0
+  )}`;
   return (
     <>
-      <Header nomeHeader={"Ordem de Serviço"} />
+      <Header nomeHeader={headerTitle} />
       {!showForm && id && !error ? (
         <div className="d-flex justify-content-center p-5">
           <div className="spinner-border" role="status" aria-label="Carregando ordem de serviço"></div>
@@ -1564,459 +1362,113 @@ const OrdemServico = () => {
         <div className="ordem-servico-container">
           <div className="ordem-servico-header mb-3">
             <Button
-              text="Voltar à Lista"
+              text="Voltar à lista"
               onClick={handleBackToList}
-              variant="primary"
+              variant="light"
               className="action-btn1"
               disabled={loading}
               iconName="arrow-left"
-              style={{ width: "fit-content", padding: "5px 20px" }}
+            />
+            <Button
+              text={printing ? "Gerando PDF..." : "Imprimir OS"}
+              onClick={handlePrint}
+              variant="light"
+              className="action-btn1"
+              disabled={printing}
+              iconName="printer"
+              aria-busy={printing}
             />
           </div>
 
-          <div
-            className="ordem-servico-content"
-            style={{
-              display: "grid",
-              gridTemplateColumns: selectedOrder?.data_finalizado || selectedOrder?.data_recusa
-                ? "1fr"
-                : "50% 1fr",
-            }}
-          >
-            {!selectedOrder?.data_finalizado && !selectedOrder?.data_recusa && (
-              <div className="form-section">
-                {/* Steps Navigation */}
-                <div className="steps-navigation">
-                  <StepProgressBar steps={steps} currentStep={currentStep} />
-                </div>
-                {/* Informações do responsável removidas daqui — atribuição passa a ser feita na lista de ordens */}
+          {isReadOnly && (
+            <p className="os-readonly-banner" role="status">
+              {selectedOrder?.data_recusa ? "OS recusada" : "OS finalizada"} — somente leitura.
+              Use &quot;Imprimir OS&quot; para a segunda via.
+            </p>
+          )}
 
-                {/* Form Content */}
+          <div
+            className={`ordem-servico-content ${
+              isReadOnly ? "ordem-servico-content--leitura" : "ordem-servico-content--com-form"
+            }`}
+          >
+            {!isReadOnly && (
+              <div className="form-section">
+                <nav className="steps-navigation" aria-label="Etapas da OS">
+                  <StepProgressBar
+                    steps={steps}
+                    currentStep={currentStep}
+                    onStepClick={loading ? undefined : goToStep}
+                    issues={stepIssues}
+                  />
+                </nav>
+
                 <div className="form-content" ref={formContentRef} onKeyDown={handleFormKeyDown}>
                   {renderStepContent()}
-                  <ValidationError errors={validationErrors} />
 
                   <div className="form-actions">
                     {currentStep > 0 && (
                       <Button
                         text="Anterior"
                         onClick={prevStep}
-                        variant="disabled"
-                        className="action-btn1"
+                        variant="light"
+                        className="action-btn1 form-actions-back"
                         disabled={loading}
                       />
                     )}
-                    {/* Right-side buttons: draft (always when editing an existing,
-                        non-final OS) + either Próximo or Finalizar */}
-                    <div style={{ display: "flex", gap: "10px", marginLeft: "auto", alignItems: "center" }}>
-                      <small style={{ color: "#52525b", fontSize: "12px", display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                        ou pressione
-                        <kbd
-                          style={{
-                            padding: "3px 8px",
-                            background: "#ffffff",
-                            border: "1px solid #a1a1aa",
-                            borderBottomWidth: "2px",
-                            borderRadius: "4px",
-                            fontSize: "12px",
-                            fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-                            fontWeight: 600,
-                            color: "#18181b",
-                            lineHeight: 1,
-                            boxShadow: "0 1px 0 rgba(0,0,0,0.04)",
-                          }}
-                        >
-                          Enter
-                        </kbd>
-                      </small>
-                      {selectedOrder &&
-                        !selectedOrder?.data_finalizado &&
-                        !selectedOrder?.data_recusa && (
-                          <Button
-                            text={loading ? "Salvando..." : "Salvar Rascunho"}
-                            onClick={handleSaveDraft}
-                            variant="secondary"
-                            className="action-btn1"
-                            disabled={loading}
-                            style={{ width: "fit-content" }}
-                          />
-                        )}
-                      {currentStep < steps.length - 1 ? (
-                        <Button
-                          text="Próximo"
-                          onClick={nextStep}
-                          variant="primary"
-                          className="action-btn1"
-                          disabled={loading}
-                        />
-                      ) : (
-                        !selectedOrder?.data_finalizado &&
-                        !selectedOrder?.data_recusa && (
-                          <Button
-                            text={loading ? "Salvando..." : "Finalizar OS"}
-                            onClick={handleFinalizeOS}
-                            variant="primary"
-                            className="action-btn1"
-                            disabled={loading}
-                            style={{ width: "fit-content" }}
-                          />
-                        )
-                      )}
-                    </div>
+                    <small className="form-actions-hint">
+                      ou pressione <kbd>Enter</kbd>
+                    </small>
+                    <Button
+                      text={loading ? "Salvando..." : "Salvar rascunho"}
+                      onClick={handleSaveDraft}
+                      variant="light"
+                      className="action-btn1 form-actions-draft"
+                      disabled={loading}
+                    />
+                    {currentStep < steps.length - 1 ? (
+                      <Button
+                        text={`Próximo: ${nextStepLabel}`}
+                        onClick={nextStep}
+                        variant="primary"
+                        className="action-btn1 form-actions-primary"
+                        disabled={loading}
+                      />
+                    ) : (
+                      <Button
+                        text={loading ? "Salvando..." : "Finalizar OS"}
+                        onClick={handleFinalizeOS}
+                        variant="primary"
+                        className="action-btn1 form-actions-primary"
+                        disabled={loading}
+                      />
+                    )}
                   </div>
                 </div>
               </div>
             )}
 
-            {/* Preview Section */}
-            <div className="preview-section">
-              <div className="preview-card" id="os-preview">
-                <div className="preview-header">
-                  <h2>ORDEM DE SERVIÇO</h2>
-                  <div className="os-number">
-                    OS #{selectedOrder?.id || "Nova"}
-                  </div>
-                </div>
-
-                {/* Mostrar justificativa quando OS está recusada (item #11) */}
-                {selectedOrder?.data_recusa &&
-                  (selectedOrder?.justification_reason ||
-                    selectedOrder?.justification_refusal) && (
-                    <div
-                      className="preview-section-group"
-                      style={{
-                        background: "#ffebee",
-                        border: "1px solid #ffcdd2",
-                        borderRadius: 6,
-                        padding: "12px 16px",
-                      }}
-                    >
-                      <h4 style={{ color: "#c62828" }}>OS RECUSADA</h4>
-                      {selectedOrder.justification_reason && (
-                        <div className="info-item">
-                          <span className="label">Motivo:</span>
-                          <span className="value">
-                            {capitalizeText(selectedOrder.justification_reason)}
-                          </span>
-                        </div>
-                      )}
-                      {selectedOrder.justification_refusal && (
-                        <div className="info-item">
-                          <span className="label">Justificativa:</span>
-                          <span className="value">
-                            {capitalizeText(selectedOrder.justification_refusal)}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                <div className="preview-section-group">
-                  <h4 style={{ display: "flex", alignItems: "center" }}>
-                    <svg
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="currentColor"
-                      style={{ marginRight: "8px", verticalAlign: "middle" }}
-                    >
-                      <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-                    </svg>
-                    CLIENTE
-                  </h4>
-                  <div className="info-grid">
-                    <div className="info-item">
-                      <span className="label">Nome:</span>
-                      <span className="value" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        {capitalizeText(formData.nome)}
-                        {formData.isInfant && (
-                          <span className="badge-infant">Criança</span>
-                        )}
-                      </span>
-                    </div>
-                    <div className="info-item">
-                      <span className="label">Telefone:</span>
-                      <span className="value">
-                        {formatarTelefoneParaExibicao(formData.telefone)}
-                      </span>
-                    </div>
-                    <div className="info-item">
-                      <span className="label">Email:</span>
-                      <span className="value">{formData.email}</span>
-                    </div>
-                    <div className="info-item">
-                      <span className="label">CPF:</span>
-                      <span className="value">{formData.isInfant ? "Criança" : mascaraCPF(formData.cpf)}</span>
-                    </div>
-                    <div className="info-item">
-                      <span className="label">CEP:</span>
-                      <span className="value">{mascaraCEP(formData.cep)}</span>
-                    </div>
-                    <div className="info-item">
-                      <span className="label">Endereço:</span>
-                      <span className="value">
-                        {capitalizeText(formData.rua)}, {formData.numero} -{" "}
-                        {capitalizeText(formData.complemento)} -{" "}
-                        {capitalizeText(formData.bairro)},{" "}
-                        {capitalizeText(formData.cidade)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="preview-section-group">
-                  <h4 style={{ display: "flex", alignItems: "center" }}>
-                    <svg
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="currentColor"
-                      style={{ marginRight: "8px", verticalAlign: "middle" }}
-                    >
-                      <path d="M21.6 18.2L13 11.75v-.91c1.65-.49 2.8-2.17 2.43-4.05-.26-1.31-1.3-2.4-2.61-2.7C10.54 3.57 8.5 5.3 8.5 7.5h2c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5c0 .84-.69 1.52-1.53 1.5-.54-.01-.97.45-.97.99v1.76L2.4 18.2c-.77.58-.36 1.8.6 1.8h18c.96 0 1.37-1.22.6-1.8zM6 18l6-4.5 6 4.5H6z" />
-                    </svg>
-                    ITENS
-                  </h4>
-                  {previewSuitCards.length > 0 ? (
-                    <div className="os-preview-items">
-                      {previewSuitCards.map((card) => (
-                        <div className="item-card" key={card.uid}>
-                          <div className="item-header">
-                            <span className="item-title">{card.title}</span>
-                            {card.sold && <span className="item-sold">Vendido</span>}
-                          </div>
-                          <div className="item-details">
-                            {card.details.map((d) => (
-                              <span key={d.label}>
-                                <strong>{d.label}:</strong> {d.value}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="os-preview-empty">Nenhuma peça escolhida</p>
-                  )}
-                </div>
-
-                <div className="preview-section-group">
-                  <h4 style={{ display: "flex", alignItems: "center" }}>
-                    <svg
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="currentColor"
-                      style={{ marginRight: "8px", verticalAlign: "middle" }}
-                    >
-                      <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-                    </svg>
-                    ACESSÓRIOS
-                  </h4>
-                  <div className="accessories-grid">
-                    {previewAccessories.map((line) => (
-                      <div className="accessory-item" key={line.key}>
-                        <span className="accessory-label">
-                          {line.label}:
-                          {line.sold && formData.tipoPagamento === "Aluguel + Venda" && (
-                            <span className="item-sold">Vendido</span>
-                          )}
-                        </span>
-                        <span className="accessory-value">{line.value}</span>
-                      </div>
-                    ))}
-
-                    {previewAccessories.length === 0 && (
-                        <div
-                          className="accessory-item full-width"
-                          style={{
-                            textAlign: "center",
-                            color: "var(--color-text-muted)",
-                            fontStyle: "italic",
-                          }}
-                        >
-                          <span>Nenhum acessório escolhido</span>
-                        </div>
-                      )}
-                  </div>
-                </div>
-
-                <div className="preview-section-group">
-                  <h4 style={{ display: "flex", alignItems: "center" }}>
-                    <svg
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="currentColor"
-                      style={{ marginRight: "8px", verticalAlign: "middle" }}
-                    >
-                      <path d="M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4z" />
-                    </svg>
-                    PAGAMENTO
-                  </h4>
-                  <div className="payment-grid">
-                    <div className="payment-item">
-                      <span className="payment-label">Data Pedido:</span>
-                      <span className="payment-value">
-                        {formData.dataPedido
-                          ? new Date(
-                              formData.dataPedido + "T00:00:00"
-                            ).toLocaleDateString("pt-BR")
-                          : ""}
-                      </span>
-                    </div>
-                    <div className="payment-item">
-                      <span className="payment-label">Data Evento:</span>
-                      <span className="payment-value">
-                        {formData.dataEvento
-                          ? new Date(
-                              formData.dataEvento + "T00:00:00"
-                            ).toLocaleDateString("pt-BR")
-                          : ""}
-                      </span>
-                    </div>
-                    <div className="payment-item">
-                      <span className="payment-label">Data da Retirada:</span>
-                      <span className="payment-value">
-                        {formData.dataRetirada
-                          ? new Date(
-                              formData.dataRetirada + "T00:00:00"
-                            ).toLocaleDateString("pt-BR")
-                          : ""}
-                      </span>
-                    </div>
-                    <div className="payment-item">
-                      <span className="payment-label">Data da Prova:</span>
-                      <span className="payment-value">
-                        {formData.dataProva
-                          ? new Date(
-                              formData.dataProva + "T00:00:00"
-                            ).toLocaleDateString("pt-BR")
-                          : ""}
-                      </span>
-                    </div>
-                    <div className="payment-item">
-                      <span className="payment-label">Data da Devolução:</span>
-                      <span className="payment-value">
-                        {formData.dataDevolucao
-                          ? new Date(
-                              formData.dataDevolucao + "T00:00:00"
-                            ).toLocaleDateString("pt-BR")
-                          : ""}
-                      </span>
-                    </div>
-
-                    <div className="payment-item">
-                      <span className="payment-label">Tipo:</span>
-                      <span className="payment-value">
-                        {formData.tipoPagamento}
-                      </span>
-                    </div>
-                    {/* Forma de Pagamento removida — agora as formas são especificadas por linha no Sinal */}
-                    <div className="payment-item highlight total">
-                      <span className="payment-label">Total:</span>
-                      <span className="payment-value">
-                        {formatCurrency(Number(formData.total) || 0)}
-                      </span>
-                    </div>
-                    <div className="payment-item highlight sinal">
-                      <span className="payment-label">Sinal:</span>
-                      <span className="payment-value">
-                        {formatCurrency(Number(formData.sinal) || 0)}
-                      </span>
-                    </div>
-                    <div className="payment-item highlight restante">
-                      <span className="payment-label">Restante:</span>
-                      <span className="payment-value">
-                        {formatCurrency(Number(formData.restante) || 0)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Contrato de Locação */}
-                {!selectedOrder?.data_finalizado && !selectedOrder?.data_recusa && (
-                  <div className="preview-section-group contract-section">
-                    <h4
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        marginBottom: "15px",
-                      }}
-                    >
-                      <svg
-                        width="20"
-                        height="20"
-                        viewBox="0 0 24 24"
-                        fill="currentColor"
-                        style={{ marginRight: "8px", verticalAlign: "middle" }}
-                      >
-                        <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" />
-                      </svg>
-                      CONTRATO DE LOCAÇÃO
-                    </h4>
-                    <div className="contract-content">
-                      <p>
-                        <strong>Cláusula 1ª.</strong> É objeto do presente
-                        contrato a locação dos trajes e acessórios descritos
-                        acima.
-                      </p>
-
-                      <p>
-                        <strong>Cláusula 2ª.</strong> A LOCADORA se compromete a
-                        entregar os trajes e seus respectivos acessórios
-                        devidamente lavados e passados e em perfeito estado de
-                        conservação e uso, na data estabelecida no contrato.
-                      </p>
-
-                      <p>
-                        <strong>Cláusula 3ª.</strong> A desistência do aluguel,
-                        seja por qualquer motivo, acarretará em um crédito do
-                        valor integral pago para o locatário que poderá ser
-                        usado durante o período de 12 meses a partir da
-                        assinatura do mesmo. A desistência feita com
-                        antecedência menor de 30 dias da retirada, será cobrada
-                        uma taxa de 30% do valor da locação.
-                      </p>
-
-                      <p>
-                        <strong>Cláusula 4ª.</strong> Pedimos para NÃO PASSAR,
-                        NÃO LAVAR AS ROUPAS, se houver danos, perdas, sob pena
-                        da lei 8245 de 18/10/91 de arcar com todos prejuízos. Em
-                        caso de dano irreparável ou perda na devolução, a
-                        locatária deverá pagar 4 (quatro) vezes o valor do
-                        aluguel referente aos mesmos.
-                      </p>
-
-                      <p>
-                        <strong>Cláusula 5ª.</strong> Caso os trajes e/ou
-                        acessórios sejam devolvidos com excesso de sujeira ou
-                        manchas que não saiam facilmente, será cobrada uma taxa
-                        de 100 (cem) reais para a limpeza das peças.
-                      </p>
-
-                      <p>
-                        <strong>Cláusula 6ª.</strong> As não devoluções dos
-                        trajes e/ou acessórios na data estipulada serão cobradas
-                        20% do aluguel, por dia de atraso.
-                      </p>
-
-                      <p className="contract-declaration">
-                        Declaro que todos os itens da locação foram entregues em
-                        perfeito estado de uso e que devolverei os produtos
-                        locados em perfeita ordem na data estipulada:
-                      </p>
-
-                      <div className="signature-area">
-                        <div className="signature-line-contract">
-                          <span>Assinatura:</span>
-                          <div className="signature-box-contract"></div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
+            <div className={`preview-section ${previewOpen ? "is-open" : ""}`}>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  className="preview-toggle"
+                  aria-expanded={previewOpen}
+                  aria-controls="os-preview"
+                  onClick={() => setPreviewOpen((open) => !open)}
+                >
+                  <span>{previewOpen ? "Ocultar resumo" : "Ver resumo"}</span>
+                  <span className="preview-toggle-summary">{previewSummary}</span>
+                </button>
+              )}
+              <OsPrintPreview
+                orderId={selectedOrder?.id}
+                form={formData}
+                items={items}
+                payments={previewPayments}
+                brandName={getBrandName}
+                refusal={refusal}
+              />
             </div>
           </div>
         </div>
