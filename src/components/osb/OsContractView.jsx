@@ -175,7 +175,7 @@ export default function OsContractView({
       </section>
 
       {contract ? (
-        <ContractText title={contract.title} clauses={contract.clauses || []} declarations={contract.declarations || []} />
+        <ContractText contract={contract} />
       ) : current.status === "loading" ? (
         <p className="osb-muted" role="status">
           Carregando texto do contrato…
