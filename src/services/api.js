@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { store } from '../store';
 import { updateTokens, logout } from '../store/slices/userSlice';
+import { loginPathFor } from '../utils/authRedirect';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
@@ -54,7 +55,6 @@ api.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
     const errorStatus = error.response?.status;
-    const errorMessage = error.response?.data?.message || error.message;
 
 
     // Se o erro for 401 (não autorizado) e não for uma tentativa de refresh
@@ -106,9 +106,10 @@ api.interceptors.response.use(
         processQueue(refreshError, null);
         store.dispatch(logout());
         
-        // Redireciona para login se não estiver na página de login
+        // Back to login carrying the current page, so an expired session
+        // resumes where the user was (AM-13).
         if (window.location.pathname !== '/login') {
-          window.location.href = '/login';
+          window.location.href = loginPathFor(window.location);
         }
         
         return Promise.reject(refreshError);

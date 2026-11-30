@@ -598,3 +598,40 @@
     font-size: 14px;
   }
 } 
+.table-row--clickable { cursor: pointer; }
+.clientes-list.is-refreshing { opacity: 0.55; transition: opacity 0.2s ease; }
+
+/* Phones and tablets (OS-7): name and phone on two lines, actions beside them,
+   instead of a lone name with no way to edit or open the history. */
+@media (max-width: 768px) {
+  .clientes-table .table-header { display: none; }
+  .clientes-table .table-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "nome acoes" "fone acoes";
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 2px;
+  }
+  .clientes-table .table-row .table-cell:nth-child(1) { display: block; grid-area: nome; min-width: 0; }
+  .clientes-table .table-row .table-cell:nth-child(3) {
+    display: block;
+    grid-area: fone;
+    padding-left: 48px;
+    font-size: 13px;
+    color: var(--color-text-secondary);
+  }
+  .clientes-table .table-row .table-cell:nth-child(6) { display: block; grid-area: acoes; }
+  .clientes-table .cliente-info { justify-content: flex-start; min-width: 0; }
+  .clientes-table .cliente-info { flex-wrap: wrap; gap: 4px 12px; }
+  .clientes-table .cliente-nome { white-space: normal; overflow: visible; overflow-wrap: anywhere; flex: 1 1 120px; min-width: 0; }
+  .clientes-table .table-row .table-cell:nth-child(3) { overflow-wrap: anywhere; }
+  .clientes-table .cliente-actions button { min-width: 40px; min-height: 40px; }
+}
+
+@media (max-width: 480px) {
+  .clientes-table .cliente-actions { gap: 4px; }
+  .clientes-table .cliente-actions button { min-width: 36px; min-height: 40px; padding: 4px; }
+  /* The avatar wrapped above the name; on phones the initial adds nothing. */
+  .clientes-table .cliente-avatar { display: none; }
+  .clientes-table .table-row .table-cell:nth-child(3) { padding-left: 0; }
+}

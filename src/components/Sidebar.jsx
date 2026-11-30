@@ -59,9 +59,9 @@ const Sidebar = ({ setSideOpen }) => {
 
   // Links de navegação
   const allNavLinks = [
-    { to: "/dashboard", iconBoot: "graph-up", label: "Dashboard" },
+    { to: "/dashboard", iconBoot: "graph-up", label: "Painel" },
     { to: "/triagem", iconBoot: "clipboard-check", label: "Triagem" },
-    { to: "/ordens", iconBoot: "list-check", label: "Ordens de serviço" },
+    { to: "/ordens", iconBoot: "list-check", label: "Ordens de serviço", shortLabel: "Ordens" },
     { to: "/eventos", iconBoot: "calendar2-event", label: "Eventos" },
     { to: "/clientes", iconBoot: "people", label: "Clientes" },
     { to: "/funcionarios", iconBoot: "person-lines-fill", label: "Funcionários" },
@@ -79,17 +79,13 @@ const Sidebar = ({ setSideOpen }) => {
     return true;
   });
 
-  // Número de links visíveis em telas pequenas
-  const getVisibleLinksCount = () => {
-    if (window.innerWidth < 380) return 2;
-    if (window.innerWidth < 450) return 3;
-    if (window.innerWidth < 520) return 4;
-    if (window.innerWidth < 610) return 5;
-    if (window.innerWidth < 695) return 6;
-    return navLinks.length;
-  };
-
-  const [visibleLinksCount, setVisibleLinksCount] = useState(getVisibleLinksCount());
+  // The counter's three tasks plus the dashboard stay on the phone bar at any
+  // width (AM-12); the rest goes to "Mais", which lights up when it holds the
+  // current page so the bar still says where you are.
+  const MOBILE_FIXED = ["/dashboard", "/triagem", "/ordens", "/clientes"];
+  const mobileFixedLinks = navLinks.filter((link) => MOBILE_FIXED.includes(link.to));
+  const mobileMoreLinks = navLinks.filter((link) => !MOBILE_FIXED.includes(link.to));
+  const isInMore = mobileMoreLinks.some((link) => location.pathname.includes(link.to));
 
   // Detecta mudanças no tamanho da tela
   useEffect(() => {
@@ -98,7 +94,6 @@ const Sidebar = ({ setSideOpen }) => {
       const smallMobile = window.innerWidth < 695;
       setIsMobile(mobile);
       setIsSmallMobile(smallMobile);
-      setVisibleLinksCount(getVisibleLinksCount());
       if (mobile && isCollapsed) {
         setIsCollapsed(false);
       }
@@ -295,32 +290,34 @@ const Sidebar = ({ setSideOpen }) => {
         <div className={`nav sidebar-options ${isMobile ? 'flex-row' : 'flex-column'}`}>
           {isSmallMobile ? (
             <>
-              {navLinks.slice(0, visibleLinksCount).map((link) => (
+              {mobileFixedLinks.map((link) => (
                 <SidebarLink
                   key={link.to}
                   to={link.to}
                   iconBoot={link.iconBoot}
-                  label={link.label}
+                  label={link.shortLabel || link.label}
                   onClick={toggleSidebar}
                 />
               ))}
               
-              {visibleLinksCount < navLinks.length && (
+              {mobileMoreLinks.length > 0 && (
                 <div id="sidebar-more-dropdown" className="sidebar-more-container dropdown">
-                  <div
+                  <button
+                    type="button"
                     id="sidebar-more-toggle"
-                    className="sidebar-more-toggle dropdown-toggle"
+                    className={`sidebar-more-toggle dropdown-toggle ${isInMore ? 'active' : ''}`}
                     data-bs-toggle="dropdown"
                     aria-expanded="false"
+                    aria-label={isInMore ? 'Mais opções (página atual está aqui)' : 'Mais opções'}
                   >
                     <div className="sidebar-more-button">
-                      <i className="bi bi-three-dots"></i>
+                      <i className="bi bi-three-dots" aria-hidden="true"></i>
                       <span>Mais</span>
                     </div>
-                  </div>
+                  </button>
 
                   <ul id="sidebar-more-menu" className="sidebar-more-menu dropdown-menu dropdown-menu-end">
-                    {navLinks.slice(visibleLinksCount).map((link) => {
+                    {mobileMoreLinks.map((link) => {
                       const isActive = location.pathname.includes(link.to);
                       return (
                         <li 

@@ -387,3 +387,129 @@
   }
 }
 
+
+/* Method cards are filter buttons now. */
+button.method-card {
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  width: 100%;
+}
+button.method-card:hover:not(:disabled) { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08); }
+button.method-card:disabled { cursor: default; }
+button.method-card:focus-visible { outline: 3px solid #1f3b4d; outline-offset: 2px; }
+.method-card.is-active {
+  background: #1f3b4d;
+  border-color: #1f3b4d;
+}
+.method-card.is-active span,
+.method-card.is-active strong,
+.method-card.is-active small { color: #fff; }
+.method-card small { color: #4b5563; }
+
+.financeiro-clear-filter {
+  min-height: 40px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid #1f3b4d;
+  background: #fff;
+  color: #1f3b4d;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.financeiro-voucher {
+  margin-top: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 1px dashed #a855f7;
+  border-radius: 12px;
+  background: #faf5ff;
+  color: #581c87;
+}
+
+.financeiro-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.financeiro-retry {
+  min-height: 40px;
+  padding: 6px 16px;
+  border-radius: 8px;
+  border: 1px solid #b42318;
+  background: #fff;
+  color: #b42318;
+  font-weight: 600;
+  cursor: pointer;
+}
+.financeiro-info {
+  background: #eff6ff;
+  color: #1e3a8a;
+  border: 1px solid #bfdbfe;
+}
+.financeiro-empty-inline { color: var(--color-text-secondary); margin: 0 0 12px; }
+
+.transactions-table.is-refreshing { opacity: 0.55; }
+.transactions-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.transactions-table a { color: #1f3b4d; font-weight: 600; }
+
+.chip.voucher { background: #f3e8ff; color: #6b21a8; margin-left: 4px; }
+.chip.estorno { background: #fee2e2; color: #991b1b; }
+.chip.chip-cancelled { background: #e5e7eb; color: #1f2937; margin-left: 6px; text-transform: none; white-space: nowrap; }
+
+.tx-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.tx-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid #9ca3af;
+  background: #fff;
+  color: #1f2937;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tx-action--danger { border-color: #b91c1c; color: #b91c1c; }
+.tx-legacy-link { font-size: 13px; color: #1f3b4d; }
+
+/* Phones: each transaction becomes a stacked card instead of a cut-off table. */
+@media (max-width: 620px) {
+  .transactions-table thead { display: none; }
+  .transactions-table,
+  .transactions-table tbody,
+  .transactions-table tr,
+  .transactions-table td { display: block; width: 100%; }
+  .transactions-table tr {
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    padding: 8px 12px;
+    margin-bottom: 10px;
+  }
+  .transactions-table td {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    border-bottom: none;
+    text-align: right;
+  }
+  .transactions-table td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    text-align: left;
+  }
+  .transactions-table td.num { text-align: right; }
+  .tx-actions { justify-content: flex-end; }
+  .financeiro-controls.enhanced label { min-width: 0; }
+}

@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { mascaraCPF, mascaraTelefone, removerMascara, formatarTelefoneParaExibicao } from '../utils/Mascaras';
+import { mascaraCPF, removerMascara, formatarTelefoneParaExibicao } from '../utils/Mascaras';
 import { capitalizeText } from '../utils/capitalizeText';
 import PhoneInput from 'react-phone-number-input';
 import ptBR from 'react-phone-number-input/locale/pt-BR';
@@ -11,6 +11,8 @@ import Header from '../components/Header';
 import Button from '../components/Button';
 import { clientService } from '../services/clientService';
 import { useAuth } from '../hooks/useAuth';
+import { apiErrorMessage } from '../utils/apiError';
+import { appSwal, confirmDestructive } from '../utils/swal';
 
 const Clientes = () => {
   const navigate = useNavigate();
@@ -40,9 +42,15 @@ const Clientes = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const pageSize = 50;
-  const [totalCount, setTotalCount] = useState(0);
+
+  const [hasLoadedClientes, setHasLoadedClientes] = useState(false);
+  const abortRef = useRef(null);
 
   const loadClientes = async (page = 1, search = '') => {
+    // Abort the previous search so a slow "jo" answer never overwrites "joão".
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setIsLoadingClientes(true);
     setError(null);
     try {
@@ -54,28 +62,30 @@ const Clientes = () => {
         params.search = search.trim();
       }
       
-      const data = await clientService.listarTodos(params);
+      const data = await clientService.listarTodos(params, { signal: controller.signal });
       
       // Verifica se a resposta é paginada
       if (data && typeof data === 'object' && Array.isArray(data.clients)) {
         setClientes(data.clients);
         setCurrentPage(data.page || page);
         setTotalPages(data.total_pages || 1);
-        setTotalCount(data.count || 0);
       } else {
         // Compatibilidade: se retornou array simples
         setClientes(Array.isArray(data) ? data : []);
         setCurrentPage(1);
         setTotalPages(1);
-        setTotalCount(Array.isArray(data) ? data.length : 0);
       }
+      setHasLoadedClientes(true);
     } catch (error) {
+      if (error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') return;
       console.error('Erro ao carregar clientes:', error);
       setError('Não foi possível carregar a lista de clientes. Tente novamente.');
     } finally {
-      setIsLoadingClientes(false);
+      if (abortRef.current === controller) setIsLoadingClientes(false);
     }
   };
+
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -316,27 +326,23 @@ const Clientes = () => {
   };
 
   const handleDeleteClient = async (cliente) => {
-    const result = await Swal.fire({
-      title: 'Excluir Cliente',
-      text: `Tem certeza que deseja excluir "${cliente.name}"? As ordens de serviço vinculadas serão mantidas.`,
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonColor: '#d33',
-      cancelButtonColor: '#fff',
-      confirmButtonText: 'Sim, excluir',
-      cancelButtonText: 'Cancelar',
-      reverseButtons: true,
+    const confirmed = await confirmDestructive({
+      title: `Excluir ${capitalizeText(cliente.name || 'este cliente')}?`,
+      text: 'O cadastro sai da lista. As ordens de serviço dele continuam guardadas.',
+      confirmText: 'Excluir cliente',
     });
+    if (!confirmed) return;
 
-    if (result.isConfirmed) {
-      try {
-        await clientService.excluir(cliente.id);
-        Swal.fire({ title: 'Excluído!', text: 'Cliente excluído com sucesso.', icon: 'success', timer: 2000, showConfirmButton: false });
-        fetchClientes(currentPage);
-      } catch (error) {
-        Swal.fire({ title: 'Erro', text: error.response?.data?.error || 'Erro ao excluir cliente.', icon: 'error' });
-      }
+    try {
+      await clientService.excluir(cliente.id);
+    } catch (error) {
+      appSwal.fire({ title: 'Não foi possível excluir', text: apiErrorMessage(error, 'Tente novamente.'), icon: 'error', confirmButtonText: 'Entendi' });
+      return;
     }
+    // The reload used to call an undefined fetchClientes, so a successful
+    // delete ended in "Erro"; reload outside the try so that never recurs.
+    appSwal.fire({ title: 'Cliente excluído', icon: 'success', timer: 2000, showConfirmButton: false });
+    loadClientes(currentPage, searchTerm);
   };
 
   // Função para formatar o endereço
@@ -361,7 +367,6 @@ const Clientes = () => {
     }, searchTerm === '' ? 0 : 500);
     
     return () => clearTimeout(timeoutId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchTerm]);
 
   // Handler para mudança de página
@@ -594,19 +599,19 @@ const Clientes = () => {
             </h2>
             <div className="search-container">
               <input
-                type="text"
-                placeholder="Buscar clientes..."
+                type="search"
+                placeholder="Buscar por nome, CPF ou telefone"
+                aria-label="Buscar cliente por nome, CPF ou telefone"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="search-input"
-                disabled={isLoadingClientes}
               />
-              <i className="bi bi-search search-icon"></i>
+              <i className="bi bi-search search-icon" aria-hidden="true"></i>
             </div>
           </div>
 
-          <div className="clientes-list">
-            {isLoadingClientes ? (
+          <div className={`clientes-list ${isLoadingClientes && hasLoadedClientes ? 'is-refreshing' : ''}`} aria-busy={isLoadingClientes}>
+            {isLoadingClientes && !hasLoadedClientes ? (
               // Renderizar skeletons durante o carregamento
               Array.from({ length: 5 }).map((_, index) => (
                 <div key={index} className="cliente-skeleton">
@@ -641,12 +646,17 @@ const Clientes = () => {
                   <div className="header-cell">Telefone</div>
                   <div className="header-cell">E-mail</div>
                   <div className="header-cell">Endereço</div>
-                  <div className="header-cell">Editar/Histórico</div>
+                  <div className="header-cell">Ações</div>
                 </div>
                 {clientes.map(cliente => {
                   const isInfant = cliente?.is_infant === true || cliente?.cpf?.startsWith('CRIANCA-');
                   return (
-                  <div key={cliente.id} className="table-row">
+                  <div
+                    key={cliente.id}
+                    className="table-row table-row--clickable"
+                    // Whole row opens the history (OS-7); buttons inside keep their own action.
+                    onClick={(e) => { if (!e.target.closest('button')) handleShowHistory(cliente); }}
+                  >
                                          <div className="table-cell">
                        <div className="cliente-info">
                                                     <div className="cliente-avatar">
@@ -671,27 +681,33 @@ const Clientes = () => {
                     <div className="table-cell">
                       <div className="cliente-actions">
                         <button
+                          type="button"
                           onClick={() => handleEdit(cliente)}
                           className="btn-edit-profile"
-                          title="Editar"
+                          title="Editar cliente"
+                          aria-label={`Editar ${capitalizeText(cliente.name || 'cliente')}`}
                         >
-                          <i className="bi bi-pencil"></i>
+                          <i className="bi bi-pencil" aria-hidden="true"></i>
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleShowHistory(cliente)}
                           className="btn-details"
-                          title="Ver Histórico"
+                          title="Ver histórico"
+                          aria-label={`Ver histórico de ${capitalizeText(cliente.name || 'cliente')}`}
                         >
-                          <i className="bi bi-box-arrow-up-right"></i>
+                          <i className="bi bi-box-arrow-up-right" aria-hidden="true"></i>
                         </button>
                         {isAdministrator && (
                           <button
+                            type="button"
                             onClick={() => handleDeleteClient(cliente)}
                             className="btn-edit-profile"
                             title="Excluir cliente"
+                            aria-label={`Excluir ${capitalizeText(cliente.name || 'cliente')}`}
                             style={{ color: '#d33' }}
                           >
-                            <i className="bi bi-trash"></i>
+                            <i className="bi bi-trash" aria-hidden="true"></i>
                           </button>
                         )}
                       </div>

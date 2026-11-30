@@ -281,6 +281,11 @@
         grid-template-columns: 1fr;
         gap: 12px;
     }
+
+    /* The four-field row kept its fixed desktop columns and overflowed at 390px. */
+    .form-row-four-fields {
+        grid-template-columns: 1fr 1fr !important;
+    }
     
     .section-title {
         font-size: 15px;
@@ -389,4 +394,10 @@
 .triagem-form .date-picker-container .react-datepicker__input-container input::placeholder {
     font-size: 14px !important;
     color: var(--color-text-placeholder);
+}
+
+@media (max-width: 480px) {
+    .form-row-four-fields {
+        grid-template-columns: 1fr !important;
+    }
 }
