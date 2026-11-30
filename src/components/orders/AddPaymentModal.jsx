@@ -3,6 +3,7 @@ import PropTypes from "prop-types";
 import Swal from "sweetalert2";
 import Modal from "../Modal";
 import Button from "../Button";
+import { showToast } from "../../utils/swal";
 import { serviceOrderService } from "../../services/serviceOrderService";
 
 const AddPaymentModal = ({ order, onClose, onDone }) => {
@@ -25,7 +26,7 @@ const AddPaymentModal = ({ order, onClose, onDone }) => {
         valid.map((f) => ({ amount: parseFloat(f.amount), forma_pagamento: f.forma_pagamento }))
       );
       onClose();
-      Swal.fire({ title: "Pagamento registrado!", icon: "success", timer: 2000, showConfirmButton: false });
+      showToast(`Pagamento registrado na OS #${order.id}`);
       onDone();
     } catch (error) {
       Swal.fire({ title: "Erro", text: error.response?.data?.error || "Erro ao registrar pagamento.", icon: "error" });

@@ -3,6 +3,7 @@ import PropTypes from "prop-types";
 import Swal from "sweetalert2";
 import Modal from "../Modal";
 import Button from "../Button";
+import { showToast } from "../../utils/swal";
 import { serviceOrderService } from "../../services/serviceOrderService";
 
 const RefundModal = ({ order, onClose, onDone }) => {
@@ -24,7 +25,7 @@ const RefundModal = ({ order, onClose, onDone }) => {
         motivo,
       });
       onClose();
-      Swal.fire({ title: "Estorno lançado!", icon: "success", timer: 2000, showConfirmButton: false });
+      showToast(`Estorno lançado na OS #${order.id}`);
       onDone();
     } catch (error) {
       Swal.fire({ title: "Erro", text: error.response?.data?.error || "Erro ao lançar estorno.", icon: "error" });

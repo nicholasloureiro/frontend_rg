@@ -4,6 +4,7 @@ import Swal from "sweetalert2";
 import Modal from "../Modal";
 import Button from "../Button";
 import CustomSelect from "../CustomSelect";
+import { showToast } from "../../utils/swal";
 import { serviceOrderService } from "../../services/serviceOrderService";
 
 const currencyFormatter = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
@@ -103,17 +104,11 @@ const PickupModal = ({ order, onClose, onDone }) => {
 
       await serviceOrderService.pickUpServiceOrder(order.id, paymentData);
 
-      const paymentDetails =
-        paymentData?.paymentForms?.map((f) => `${formatCurrency(f.amount)} via ${f.forma_pagamento}`).join(" + ") ||
-        "";
-      await Swal.fire({
-        title: "Retirada confirmada!",
-        text: `Ordem #${order.id} marcada como retirada${
-          paymentDetails ? `. Pagamento recebido: ${paymentDetails}` : ""
-        }.`,
-        icon: "success",
-        confirmButtonColor: "#CBA135",
-      });
+      showToast(
+        paymentData
+          ? `OS #${order.id} retirada · ${formatCurrency(computeRemainingTotal(forms))} recebido`
+          : `OS #${order.id} marcada como retirada`
+      );
       onDone();
     } catch (error) {
       console.error("Erro ao marcar como retirada:", error);

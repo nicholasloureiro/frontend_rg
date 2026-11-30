@@ -197,3 +197,20 @@ html, body {
 * {
   transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
 }
+/* SweetAlert paints the cancel text white; with the white backgrounds the
+   screens passed, "Cancelar" vanished. The rule lived in Funcionarios.css,
+   which only loads after someone opens that screen. The popup itself is
+   always white, so the colours here are fixed, not theme tokens. */
+.swal2-popup .swal2-styled.swal2-cancel {
+  background: #ffffff !important;
+  color: #212529 !important;
+  border: 1px solid #adb5bd !important;
+}
+
+.swal2-popup .swal2-styled.swal2-cancel:hover {
+  background: #f1f3f5 !important;
+}
+
+.swal2-popup .swal2-styled.swal2-cancel:focus-visible {
+  box-shadow: 0 0 0 3px rgba(31, 59, 77, 0.35) !important;
+}

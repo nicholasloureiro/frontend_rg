@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useReducer } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import Button from "../components/Button";
 import StepProgressBar from "../components/StepProgressBar";
 import "../styles/OrdemServico.css";
@@ -16,6 +16,7 @@ import { validateOsStep, stepAfterJump } from "../utils/osValidation";
 import { generateOsPdf } from "../utils/osPdf";
 import OsPrintPreview from "../components/os/OsPrintPreview";
 import { isReadOnly as isOrderReadOnly } from "../utils/orderPhase";
+import { safeReturnSearch } from "../utils/orderListParams";
 import ItemListStep from "../components/os/ItemListStep";
 import AcessoriosStep from "../components/os/AcessoriosStep";
 import { capitalizeText } from "../utils/capitalizeText";
@@ -36,6 +37,7 @@ import { apiErrorMessage, isCpfErrorMessage } from "../utils/apiError";
 const OrdemServico = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
   const isAdministrator = user?.person?.person_type?.type === 'ADMINISTRADOR';
   const [currentStep, setCurrentStep] = useState(0);
@@ -527,7 +529,8 @@ const OrdemServico = () => {
     setShowForm(false);
     setSelectedOrder(null);
     setCurrentStep(0);
-    navigate("/ordens/");
+    // Back to the tab, page and filters the attendant opened this OS from.
+    navigate(`/ordens${safeReturnSearch(location.state?.from)}`);
   };
 
   // `loading` is React state, so Enter and a click in the same tick both see
@@ -575,7 +578,6 @@ const OrdemServico = () => {
         confirmButtonText: "Imprimir OS",
         cancelButtonText: "Fechar",
         confirmButtonColor: "#1F3B4D",
-        cancelButtonColor: "#ffff",
         reverseButtons: true,
       }).then((result) => {
         if (result.isConfirmed) {

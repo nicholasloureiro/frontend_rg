@@ -226,9 +226,6 @@
   opacity: 0.7;
   border-color: #dc2626;
 }
-.swal2-cancel{
-  color: #212529 !important;
-}
 .funcionario-card:hover {
   scale: 1.01;
   transition: scale 0.2s ease !important;

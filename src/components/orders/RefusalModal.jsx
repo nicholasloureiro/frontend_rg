@@ -4,6 +4,7 @@ import Swal from "sweetalert2";
 import Modal from "../Modal";
 import Button from "../Button";
 import CustomSelect from "../CustomSelect";
+import { showToast } from "../../utils/swal";
 import { serviceOrderService } from "../../services/serviceOrderService";
 
 const RefusalModal = ({ order, reasons, onClose, onDone }) => {
@@ -33,12 +34,7 @@ const RefusalModal = ({ order, reasons, onClose, onDone }) => {
         justification.trim() || null,
         parseInt(reasonId)
       );
-      await Swal.fire({
-        title: "Ordem cancelada!",
-        text: `A ordem de serviço #${order.id} foi cancelada com sucesso.`,
-        icon: "success",
-        confirmButtonColor: "#f44336",
-      });
+      showToast(`OS #${order.id} cancelada`);
       onDone();
     } catch (error) {
       console.error("Erro ao cancelar ordem:", error);

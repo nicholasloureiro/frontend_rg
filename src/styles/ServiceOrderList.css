@@ -417,14 +417,14 @@
 /* Orders Grid */
 .orders-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
-  gap: 24px;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 16px;
 }
 
 .order-card {
   background: var(--color-bg-primary) !important;
   border-radius: 12px;
-  padding: 24px;
+  padding: 16px;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
   transition: all 0.3s ease;
   cursor: pointer;
@@ -460,19 +460,26 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
-  padding-bottom: 16px;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
   border-bottom: 1px solid #e9ecef;
 }
 
 .order-id {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 600;
   color: var(--color-text-primary);
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 4px 10px;
   flex-wrap: wrap;
+}
+
+.order-attendance {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
 }
 
 .delayed-badge {
@@ -518,20 +525,21 @@
 .order-content {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 12px;
 }
 
 .order-info {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 2px;
 }
 
 .info-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 4px 0;
+  gap: 12px;
+  padding: 2px 0;
 }
 
 .info-row .label {
@@ -573,7 +581,7 @@
 
 .order-payment {
   background: var(--color-bg-secondary);
-  padding: 16px;
+  padding: 8px 12px;
   border-radius: 8px;
   border-left: 4px solid #6666ea;
 }
@@ -582,7 +590,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 4px 0;
+  padding: 2px 0;
 }
 
 .payment-row .label {
@@ -612,8 +620,8 @@
   gap: 10px;
   justify-content: space-between;
   align-items: center;
-  margin-top: 20px;
-  padding-top: 16px;
+  margin-top: 12px;
+  padding-top: 12px;
   border-top: 1px solid #e9ecef;
 }
 
@@ -627,6 +635,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+.order-footer .order-actions {
+  flex: 1;
 }
 
 .order-actions--table {
@@ -716,6 +728,115 @@
   gap: 16px;
   margin-top: 24px;
   flex-wrap: wrap;
+}
+
+/* Toolbar: one row on desktop, wraps on phones. */
+.orders-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.orders-toolbar-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+}
+
+.orders-toolbar-field--date {
+  width: 180px;
+}
+
+.orders-toolbar-search-toggle {
+  margin-left: auto;
+  width: fit-content;
+}
+
+/* Thin bar on top of the list while it refreshes; the rows stay put. */
+.list-content {
+  position: relative;
+}
+
+.list-progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 12px 12px 0 0;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.list-progress.is-active {
+  opacity: 1;
+}
+
+.list-progress.is-active::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -40%;
+  width: 40%;
+  height: 100%;
+  background: var(--color-accent);
+  animation: list-progress-slide 1.1s ease-in-out infinite;
+}
+
+@keyframes list-progress-slide {
+  from { left: -40%; }
+  to { left: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list-progress.is-active::after {
+    animation: none;
+    left: 0;
+    width: 100%;
+    opacity: 0.6;
+  }
+}
+
+.list-inline-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(198, 40, 40, 0.08);
+  color: var(--color-text-primary);
+  font-size: 14px;
+}
+
+.list-inline-error button {
+  border: 1px solid #c62828;
+  border-radius: 6px;
+  background: transparent;
+  color: #c62828;
+  padding: 2px 10px;
+  font-weight: 600;
+}
+
+.cell-truncate {
+  display: inline-block;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+.cell-late {
+  color: #c62828;
+  font-weight: 600;
+}
+
+.orders-table-container .MuiTableRow-root:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
 }
 
 /* Off-screen copy of the OS used when printing from the list. */
@@ -857,5 +978,21 @@
 
   .search-actions button {
     width: 100%;
+  }
+
+  .orders-toolbar-field,
+  .orders-toolbar-field--date {
+    flex: 1 1 calc(50% - 12px);
+    min-width: 0;
+    width: auto;
+  }
+
+  .orders-toolbar-search-toggle {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .list-content {
+    padding: 12px;
   }
 }

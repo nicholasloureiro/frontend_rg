@@ -36,6 +36,9 @@ const OrderCard = ({ order, phase, isAdmin, late, busyAction, onOpen, onAction }
       <div className="order-header">
         <div className="order-id">
           <span>OS #{order.id}</span>
+          {order.order_date && (
+            <span className="order-attendance">Atendimento {formatDateBR(order.order_date)}</span>
+          )}
           {late && (
             <span className="delayed-badge">
               <i className="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
@@ -99,7 +102,6 @@ const OrderCard = ({ order, phase, isAdmin, late, busyAction, onOpen, onAction }
       </div>
 
       <div className="order-footer">
-        <div className="order-date">Data OS: {formatDateBR(order.order_date)}</div>
         <OrderRowActions
           order={order}
           phase={phase}

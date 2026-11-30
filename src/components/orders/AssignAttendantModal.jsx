@@ -4,6 +4,7 @@ import Swal from "sweetalert2";
 import Modal from "../Modal";
 import Button from "../Button";
 import CustomSelect from "../CustomSelect";
+import { showToast } from "../../utils/swal";
 import { serviceOrderService } from "../../services/serviceOrderService";
 import { getEmployees } from "../../services/employeeService";
 
@@ -55,12 +56,7 @@ const AssignAttendantModal = ({ order, onClose, onDone }) => {
         ordem_servico: { employee_id: parseInt(selected) },
       });
       onClose();
-      await Swal.fire({
-        icon: "success",
-        title: "Sucesso!",
-        text: "Atendente atribuído com sucesso.",
-        confirmButtonColor: "#3085d6",
-      });
+      showToast(`Atendente definido na OS #${order.id}`);
       onDone();
     } catch (error) {
       console.error("Erro ao atribuir atendente:", error);

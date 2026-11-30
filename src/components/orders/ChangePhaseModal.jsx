@@ -3,6 +3,7 @@ import PropTypes from "prop-types";
 import Swal from "sweetalert2";
 import Modal from "../Modal";
 import Button from "../Button";
+import { showToast } from "../../utils/swal";
 import { serviceOrderService } from "../../services/serviceOrderService";
 import { tabByKey } from "../../utils/orderPhase";
 
@@ -28,7 +29,7 @@ const ChangePhaseModal = ({ order, phase, onClose, onDone }) => {
     try {
       await serviceOrderService.changePhase(order.id, target);
       onClose();
-      Swal.fire({ title: "Fase alterada!", icon: "success", timer: 2000, showConfirmButton: false });
+      showToast(`Fase da OS #${order.id} alterada`);
       onDone();
     } catch (error) {
       Swal.fire({ title: "Erro", text: error.response?.data?.error || "Erro ao alterar fase.", icon: "error" });
