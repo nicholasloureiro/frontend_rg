@@ -6,6 +6,7 @@ import EditingProfile from './EditingProfile';
 import { useAuth } from '../hooks/useAuth';
 import { logout as logoutService } from '../services/authService';
 import { capitalizeText } from '../utils/capitalizeText';
+import { getNavLinks } from '../utils/navLinks';
 import logo from '../assets/logo.png';
 
 import '../styles/Sidebar.css';
@@ -40,7 +41,7 @@ const Sidebar = ({ setSideOpen }) => {
   const [showModal, setShowModal] = useState(false);
   const [showModalPassword, setShowModalPassword] = useState(false);
   const [isMobile, setIsMobile] = useState();
-  const [isSmallMobile, setIsSmallMobile] = useState(window.innerWidth < 650);
+  const [isSmallMobile, setIsSmallMobile] = useState(window.innerWidth < 1000);
   const { user, logout, isLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -57,27 +58,8 @@ const Sidebar = ({ setSideOpen }) => {
     return null;
   };
 
-  // Links de navegação
-  const allNavLinks = [
-    { to: "/dashboard", iconBoot: "graph-up", label: "Dashboard" },
-    { to: "/triagem", iconBoot: "clipboard-check", label: "Triagem" },
-    { to: "/ordens", iconBoot: "list-check", label: "Ordens de serviço" },
-    { to: "/eventos", iconBoot: "calendar2-event", label: "Eventos" },
-    { to: "/clientes", iconBoot: "people", label: "Clientes" },
-    { to: "/funcionarios", iconBoot: "person-lines-fill", label: "Funcionários" },
-    { to: "/produtos", iconBoot: "box", label: "Produtos" },
-    { to: "/planilha", iconBoot: "table", label: "Planilha" },
-    { to: "/financeiro", iconBoot: "currency-dollar", label: "Financeiro" },
-  ];
-
-  // Filtra os links baseado na role do usuário
-  const navLinks = allNavLinks.filter(link => {
-    // Financeiro e Planilha só podem ser vistos por ADMINISTRADOR
-    if (link.to === "/financeiro" || link.to === "/planilha") {
-      return getPersonType() === 'ADMINISTRADOR';
-    }
-    return true;
-  });
+  // Links de navegação, filtrados pelo papel do usuário
+  const navLinks = getNavLinks(getPersonType());
 
   // Número de links visíveis em telas pequenas
   const getVisibleLinksCount = () => {
@@ -86,6 +68,9 @@ const Sidebar = ({ setSideOpen }) => {
     if (window.innerWidth < 520) return 4;
     if (window.innerWidth < 610) return 5;
     if (window.innerWidth < 695) return 6;
+    // With the admin pages the full list no longer fits one bottom-bar row on
+    // tablets, so the rest goes behind "Mais" there too.
+    if (window.innerWidth < 1000) return 8;
     return navLinks.length;
   };
 
@@ -95,7 +80,7 @@ const Sidebar = ({ setSideOpen }) => {
   useEffect(() => {
     const handleResize = () => {
       const mobile = window.innerWidth < 1000;
-      const smallMobile = window.innerWidth < 695;
+      const smallMobile = window.innerWidth < 1000;
       setIsMobile(mobile);
       setIsSmallMobile(smallMobile);
       setVisibleLinksCount(getVisibleLinksCount());
