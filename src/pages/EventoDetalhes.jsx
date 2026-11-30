@@ -5,6 +5,7 @@ import '../styles/EventStatus.css';
 import '../styles/PhaseChip.css';
 import Header from '../components/Header';
 import eventService from '../services/eventService';
+import { supportsOrderSearch } from '../services/backendCapabilities';
 import { capitalizeText } from '../utils/capitalizeText';
 import { parseLocalDate } from '../utils/dateTime';
 import { eventStatusInfo } from '../utils/eventStatus';
@@ -53,6 +54,15 @@ const EventoDetalhes = () => {
     const [showEditModal, setShowEditModal] = useState(false);
     const [showLinkModal, setShowLinkModal] = useState(false);
     const [unlinkingId, setUnlinkingId] = useState(null);
+    // Old backends have no OS search and reject event_id null; until the probe
+    // answers, neither "Adicionar OS" nor "Desvincular" is offered.
+    const [canManageOrders, setCanManageOrders] = useState(false);
+
+    useEffect(() => {
+        let alive = true;
+        supportsOrderSearch().then((ok) => { if (alive) setCanManageOrders(ok); });
+        return () => { alive = false; };
+    }, []);
 
     const loadEvento = useCallback(async ({ silent = false } = {}) => {
         if (!silent) setIsLoading(true);
@@ -204,13 +214,15 @@ const EventoDetalhes = () => {
                             <i className="bi bi-clipboard-check" aria-hidden="true"></i>
                             Ordens de serviço ({evento.service_orders_count ?? ordens.length})
                         </h2>
-                        <Button
-                            text="Adicionar OS"
-                            variant="primary"
-                            iconName="plus"
-                            iconPosition="left"
-                            onClick={() => setShowLinkModal(true)}
-                        />
+                        {canManageOrders && (
+                            <Button
+                                text="Adicionar OS"
+                                variant="primary"
+                                iconName="plus"
+                                iconPosition="left"
+                                onClick={() => setShowLinkModal(true)}
+                            />
+                        )}
                     </div>
 
                     <div className="ordens-servico-content">
@@ -230,15 +242,17 @@ const EventoDetalhes = () => {
                                             <span className="ordem-total">Total {formatCurrency(toNumber(ordem.total_value))}</span>
                                             <span className="ordem-criado">Criada em {formatDateTime(ordem.date_created)}</span>
                                         </Link>
-                                        <button
-                                            type="button"
-                                            className="ordem-unlink"
-                                            onClick={() => handleUnlink(ordem)}
-                                            disabled={unlinkingId === ordem.id}
-                                            aria-label={`Desvincular a OS #${ordem.id} deste evento`}
-                                        >
-                                            {unlinkingId === ordem.id ? 'Desvinculando…' : 'Desvincular'}
-                                        </button>
+                                        {canManageOrders && (
+                                            <button
+                                                type="button"
+                                                className="ordem-unlink"
+                                                onClick={() => handleUnlink(ordem)}
+                                                disabled={unlinkingId === ordem.id}
+                                                aria-label={`Desvincular a OS #${ordem.id} deste evento`}
+                                            >
+                                                {unlinkingId === ordem.id ? 'Desvinculando…' : 'Desvincular'}
+                                            </button>
+                                        )}
                                     </li>
                                 ))}
                             </ul>
@@ -254,7 +268,7 @@ const EventoDetalhes = () => {
                 onEventUpdated={() => loadEvento({ silent: true })}
             />
             <LinkServiceOrderModal
-                show={showLinkModal}
+                show={canManageOrders && showLinkModal}
                 onClose={() => setShowLinkModal(false)}
                 evento={evento}
                 linkedIds={ordens.map((o) => o.id)}

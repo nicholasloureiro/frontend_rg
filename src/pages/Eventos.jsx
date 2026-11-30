@@ -5,6 +5,7 @@ import '../styles/Eventos.css';
 import '../styles/EventStatus.css';
 import Header from '../components/Header';
 import eventService from '../services/eventService';
+import { supportsOrderSearch } from '../services/backendCapabilities';
 import { capitalizeText } from '../utils/capitalizeText';
 import { formatDateBR } from '../utils/dateTime';
 import { eventStatusInfo } from '../utils/eventStatus';
@@ -33,6 +34,15 @@ const Eventos = () => {
     const [totalPages, setTotalPages] = useState(1);
     const [totalCount, setTotalCount] = useState(0);
     const abortRef = useRef(null);
+    // Old backends ignore include_finalized and always list every event, so the
+    // toggle would do nothing; it appears only on a backend that honours it.
+    const [canFilterFinalized, setCanFilterFinalized] = useState(false);
+
+    useEffect(() => {
+        let alive = true;
+        supportsOrderSearch().then((ok) => { if (alive) setCanFilterFinalized(ok); });
+        return () => { alive = false; };
+    }, []);
 
     const loadEventos = useCallback(async (page, search, includeFinalized) => {
         // A slow answer for "form" must not overwrite the one for "formatura".
@@ -107,14 +117,16 @@ const Eventos = () => {
                             <i className="bi bi-search search-icon" aria-hidden="true"></i>
                         </div>
 
-                        <label className="eventos-toggle">
-                            <input
-                                type="checkbox"
-                                checked={showFinalized}
-                                onChange={(e) => setShowFinalized(e.target.checked)}
-                            />
-                            <span>Mostrar finalizados</span>
-                        </label>
+                        {canFilterFinalized && (
+                            <label className="eventos-toggle">
+                                <input
+                                    type="checkbox"
+                                    checked={showFinalized}
+                                    onChange={(e) => setShowFinalized(e.target.checked)}
+                                />
+                                <span>Mostrar finalizados</span>
+                            </label>
+                        )}
 
                         <div className="btn-container">
                             <Button
@@ -176,7 +188,7 @@ const Eventos = () => {
                                         ? `Nenhum evento encontrado para "${searchTerm.trim()}".`
                                         : 'Nenhum evento encontrado.'}
                                 </p>
-                                {!showFinalized && (
+                                {canFilterFinalized && !showFinalized && (
                                     <button type="button" className="eventos-link-button" onClick={() => setShowFinalized(true)}>
                                         Procurar também nos finalizados
                                     </button>
