@@ -8,11 +8,18 @@ export function toNumber(value) {
   let s = String(value).replace(/R\$/gi, "").replace(/\s/g, "");
   if (s === "") return 0;
 
-  if (s.includes(",")) {
-    // Comma present → pt-BR: dots are thousand separators.
-    s = s.replace(/\./g, "").replace(",", ".");
-  } else if ((s.match(/\./g) || []).length > 1) {
-    // "1.234.567" can only be thousands; a single dot stays decimal ("150.00").
+  const lastDot = s.lastIndexOf(".");
+  const lastComma = s.lastIndexOf(",");
+  if (lastDot !== -1 && lastComma !== -1) {
+    // Both separators: whichever comes last is the decimal one.
+    s = lastComma > lastDot
+      ? s.replace(/\./g, "").replace(",", ".")
+      : s.replace(/,/g, "");
+  } else if (lastComma !== -1) {
+    s = s.replace(",", ".");
+  } else if ((s.match(/\./g) || []).length > 1 || /^-?\d{1,3}\.\d{3}$/.test(s)) {
+    // "1.234.567" and "R$ 1.500" can only be thousands (money never has three
+    // decimals); otherwise a single dot is the API's decimal ("150.00").
     s = s.replace(/\./g, "");
   }
 

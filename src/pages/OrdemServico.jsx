@@ -7,7 +7,6 @@ import Header from "../components/Header";
 import ServiceOrderList from "../components/ServiceOrderList";
 import { serviceOrderService } from "../services/serviceOrderService";
 import { clientService } from "../services/clientService";
-import { getEmployees } from "../services/employeeService";
 import {
   mascaraCPF,
   mascaraCEP,
@@ -70,10 +69,6 @@ const OrdemServico = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [validationErrors, setValidationErrors] = useState({});
-  const [atendentes, setAtendentes] = useState([]);
-  const [loadingAtendentes, setLoadingAtendentes] = useState(false);
-  const [atualizandoAtendente, setAtualizandoAtendente] = useState(false);
-  const [atendenteSelecionado, setAtendenteSelecionado] = useState("");
   const [formData, setFormData] = useState({
     // Cliente
     nome: "",
@@ -569,10 +564,6 @@ const OrdemServico = () => {
     }));
   }, [sinalForms, inputValues.total]);
 
-  const addSinalForm = () => {
-    setSinalForms((prev) => [...prev, { amount: "", forma_pagamento: "" }]);
-  };
-
   // Toggle: se houver apenas 1 forma, adiciona segunda; se já houver 2, remove a segunda
   const toggleSecondSinalForm = () => {
     setSinalForms((prev) => {
@@ -617,15 +608,6 @@ const OrdemServico = () => {
         return copy;
       });
     }
-  };
-
-  const removeSinalForm = (index) => {
-    setSinalForms((prev) => {
-      const copy = [...prev];
-      if (copy.length <= 1) return copy;
-      copy.splice(index, 1);
-      return copy;
-    });
   };
 
   const handleCheckboxChange = (field, value) => {
@@ -737,75 +719,6 @@ const OrdemServico = () => {
     }
   };
 
-  // Função para carregar atendentes da API
-  const carregarAtendentes = async () => {
-    setLoadingAtendentes(true);
-    try {
-      const funcionarios = await getEmployees();
-      // Garante que funcionarios sempre será um array
-      const listaFuncionarios = Array.isArray(funcionarios) ? funcionarios : [];
-      // Filtrar apenas funcionários com role ATENDENTE ou ADMINISTRADOR e que estejam ativos
-      const atendentesFiltrados = listaFuncionarios.filter(
-        (func) =>
-          (func.role === "ATENDENTE" || func.role === "ADMINISTRADOR") &&
-          func.active === true
-      );
-      setAtendentes(atendentesFiltrados);
-    } catch (error) {
-      console.error("Erro ao carregar atendentes:", error);
-    } finally {
-      setLoadingAtendentes(false);
-    }
-  };
-
-  // Função para atualizar o atendente da ordem de serviço
-  const handleAtualizarAtendente = async (employeeId) => {
-    if (!selectedOrder?.id) {
-      return;
-    }
-
-    setAtualizandoAtendente(true);
-    try {
-      const payload = {
-        ordem_servico: {
-          employee_id: parseInt(employeeId),
-        },
-      };
-
-      await serviceOrderService.updateServiceOrder(selectedOrder.id, payload);
-
-      Swal.fire({
-        icon: "success",
-        title: "Sucesso!",
-        text: "Atendente atualizado com sucesso!",
-        confirmButtonText: "OK",
-        confirmButtonColor: "#3085d6",
-      });
-
-      // Atualizar o selectedOrder com o novo employee_id
-      setSelectedOrder((prev) => ({
-        ...prev,
-        ordem_servico: {
-          ...prev.ordem_servico,
-          employee_id: parseInt(employeeId),
-        },
-      }));
-    } catch (error) {
-      console.error("Erro ao atualizar atendente:", error);
-      Swal.fire({
-        icon: "error",
-        title: "Erro!",
-        text:
-          error.response?.data?.message ||
-          "Erro ao atualizar atendente. Tente novamente.",
-        confirmButtonText: "OK",
-        confirmButtonColor: "#d33",
-      });
-    } finally {
-      setAtualizandoAtendente(false);
-    }
-  };
-
   // Carregar ordens ao montar o componente
   useEffect(() => {
     // Se há um ID na URL, carrega a ordem específica; a lista busca os próprios dados
@@ -813,24 +726,6 @@ const OrdemServico = () => {
       loadOrderById(id);
     }
   }, [id]);
-
-  // Carregar atendentes quando o formulário abrir
-  useEffect(() => {
-    if (showForm && atendentes.length === 0) {
-      carregarAtendentes();
-    }
-  }, [showForm]);
-
-  // Atualizar atendente selecionado quando a ordem mudar
-  useEffect(() => {
-    if (selectedOrder?.ordem_servico?.employee_id) {
-      setAtendenteSelecionado(
-        selectedOrder.ordem_servico.employee_id.toString()
-      );
-    } else {
-      setAtendenteSelecionado("");
-    }
-  }, [selectedOrder]);
 
   // Função para selecionar uma ordem da lista
   const handleSelectOrder = (order) => {
@@ -1182,7 +1077,7 @@ const OrdemServico = () => {
         if (!inputValues.cidade.trim()) errors.cidade = "Cidade é obrigatória";
         break;
 
-      case 5: // Pagamento
+      case 5: { // Pagamento
         if (!inputValues.dataPedido.trim())
           errors.dataPedido = "Data do pedido é obrigatória";
         // Event and Return date fields only required for non-Venda
@@ -1241,6 +1136,7 @@ const OrdemServico = () => {
           });
         }
         break;
+      }
     }
 
     return errors;
@@ -2385,7 +2281,7 @@ const OrdemServico = () => {
           </div>
         );
 
-      case 5: // Pagamento
+      case 5: { // Pagamento
         const isVenda = inputValues.tipoPagamento === "Venda";
         return (
           <div className="step-content">
@@ -2629,7 +2525,7 @@ const OrdemServico = () => {
                       : ""
                   }
                   onChange={(e) => handleInputChange("total", e.target.value)}
-                  onBlur={(e) => handleInputBlur("total", inputValues.total)}
+                  onBlur={() => handleInputBlur("total", inputValues.total)}
                   placeholder="Valor total"
                   className={validationErrors.total ? "error" : ""}
                 />
@@ -2741,6 +2637,7 @@ const OrdemServico = () => {
             </div>
           </div>
         );
+      }
 
       default:
         return null;
@@ -2900,15 +2797,6 @@ const OrdemServico = () => {
     }
   };
 
-  // Função para limpar erro de um campo específico
-  const clearFieldError = (field) => {
-    if (validationErrors[field]) {
-      const newErrors = { ...validationErrors };
-      delete newErrors[field];
-      setValidationErrors(newErrors);
-    }
-  };
-
   // Função para buscar nome da marca pelo ID
   const getBrandName = (brandId) => {
     if (!brandId || !brands || brands.length === 0) return "Não informada";
@@ -2962,17 +2850,6 @@ const OrdemServico = () => {
     );
   };
 
-  // Opções para o select de atendentes
-  const opcoesAtendentes = [
-    {
-      value: "",
-      label: loadingAtendentes ? "Carregando..." : "Selecione um atendente",
-    },
-    ...atendentes.map((atendente) => ({
-      value: atendente.id,
-      label: capitalizeText(atendente.name),
-    })),
-  ];
 
   return (
     <>

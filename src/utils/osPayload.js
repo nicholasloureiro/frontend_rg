@@ -8,7 +8,9 @@ const round2 = (n) => Math.round(n * 100) / 100;
 const digits = (value) => String(value ?? "").replace(/\D/g, "");
 
 // No item field is mandatory any more, so an included paletó/camisa/calça may
-// carry nothing at all; sending it would create a blank product row.
+// carry nothing at all; sending it would create a blank product row. A sold
+// item is kept anyway: the sale itself is the information, and dropping it let
+// "Aluguel + Venda" save with no sold item.
 const ITEM_CONTENT_FIELDS = [
   "numero",
   "cor",
@@ -22,6 +24,7 @@ const ITEM_CONTENT_FIELDS = [
   "ajuste_comprimento",
 ];
 const hasContent = (item) =>
+  item.venda === true ||
   ITEM_CONTENT_FIELDS.some((k) => String(item[k] ?? "").trim() !== "");
 
 function buildItens(f, vendidos) {

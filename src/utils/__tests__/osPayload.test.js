@@ -173,6 +173,25 @@ describe('buildServiceOrderPayload — nenhum campo de item é obrigatório', ()
     expect(p.ordem_servico.itens).toEqual([])
   })
 
+  it('mantém paletó, camisa e calça vazios quando marcados como vendidos', () => {
+    // Sem isso, "Aluguel + Venda" com só a camisa vendida salvava a OS sem item vendido.
+    const p = buildServiceOrderPayload(
+      { ...vazio, tipoPagamento: 'Aluguel + Venda' },
+      { sinalForms, itensVendidos: ['camisa'] },
+    )
+    expect(p.ordem_servico.itens).toEqual([
+      {
+        tipo: 'camisa',
+        numero: undefined,
+        cor: undefined,
+        manga: undefined,
+        marca: undefined,
+        extras: undefined,
+        venda: true,
+      },
+    ])
+  })
+
   it('mantém acessório marcado mesmo sem detalhes (a marcação já é a informação)', () => {
     const p = buildServiceOrderPayload(
       { ...vazio, incluirPaleto: false, incluirCamisa: false, incluirCalca: false, lenco: true },

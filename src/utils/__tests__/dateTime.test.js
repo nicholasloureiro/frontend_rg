@@ -21,6 +21,11 @@ describe('parseLocalDate', () => {
     expect(parseLocalDate('2026-12-05T23:59:00Z').getDate()).toBe(5)
   })
 
+  it('ISO com fuso vira o dia de São Paulo (01:00Z do dia 5 ainda é dia 4 na loja)', () => {
+    expect(parseLocalDate('2026-12-05T01:00:00Z').getDate()).toBe(4)
+    expect(parseLocalDate('2026-12-05T10:00:00-03:00').getDate()).toBe(5)
+  })
+
   it('aceita Date e devolve cópia', () => {
     const original = new Date(2026, 0, 2)
     const copia = parseLocalDate(original)
@@ -52,6 +57,11 @@ describe('formatTimeBR', () => {
     expect(formatTimeBR('14:32:10')).toBe('14:32')
     expect(formatTimeBR('09:05')).toBe('09:05')
     expect(formatTimeBR('14:32:10.123456')).toBe('14:32')
+  })
+
+  it('completa a hora de um dígito ("9:05" → "09:05")', () => {
+    expect(formatTimeBR('9:05')).toBe('09:05')
+    expect(formatTimeBR('9:05:30')).toBe('09:05')
   })
 
   it('converte ISO com fuso para o horário de São Paulo', () => {

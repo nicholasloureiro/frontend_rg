@@ -12,7 +12,14 @@ export function parseLocalDate(value) {
   if (value instanceof Date) {
     return Number.isNaN(value.getTime()) ? null : new Date(value.getTime());
   }
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
+  const str = String(value);
+  // An instant with an explicit offset ("…T01:00:00Z") belongs to the store's
+  // calendar day, which may differ from the UTC date written in the string.
+  if (/T\d{2}:\d{2}.*(Z|[+-]\d{2}:?\d{2})$/.test(str)) {
+    const instant = new Date(str);
+    if (!Number.isNaN(instant.getTime())) return parseLocalDate(todaySaoPaulo(instant));
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(str);
   if (!match) return null;
   const [, y, m, d] = match.map(Number);
   const date = new Date(y, m - 1, d);
@@ -32,8 +39,8 @@ export function formatDateBR(value) {
 export function formatTimeBR(value) {
   if (value === null || value === undefined || value === "") return DASH;
   const s = String(value);
-  const plain = /^(\d{2}):(\d{2})/.exec(s);
-  if (plain) return `${plain[1]}:${plain[2]}`;
+  const plain = /^(\d{1,2}):(\d{2})/.exec(s);
+  if (plain) return `${pad(plain[1])}:${plain[2]}`;
   if (s.includes("T")) {
     const date = new Date(s);
     if (Number.isNaN(date.getTime())) return DASH;

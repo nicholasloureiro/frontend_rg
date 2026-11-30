@@ -32,7 +32,6 @@ const currencyFormatter = new Intl.NumberFormat("pt-BR", {
 
 const ServiceOrderList = ({
   onSelectOrder,
-  onCreateNew,
   isLoading,
   error,
   onRetry,
