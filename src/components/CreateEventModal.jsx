@@ -75,7 +75,7 @@ const CreateEventModal = ({ show, onClose, onEventCreated }) => {
 
         setIsLoading(true);
         try {
-            await eventService.criarEvento(formData);
+            const created = await eventService.criarEvento(formData);
             
             // Resetar formulário
             setFormData({
@@ -89,7 +89,7 @@ const CreateEventModal = ({ show, onClose, onEventCreated }) => {
             // Fechar modal e notificar sucesso
             onClose();
             if (onEventCreated) {
-                onEventCreated();
+                onEventCreated(created);
             }
         } catch (error) {
             console.error('Erro ao criar evento:', error);

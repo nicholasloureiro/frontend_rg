@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import PhoneInput from 'react-phone-number-input';
 import 'react-phone-number-input/style.css';
 import Header from '../components/Header';
@@ -7,19 +8,20 @@ import InputDate from '../components/InputDate';
 import CustomSelect from '../components/CustomSelect';
 import CreateEventModal from '../components/CreateEventModal';
 import { mascaraCPF, mascaraCEP, removerMascara } from '../utils/Mascaras';
-import validarCPF from '../utils/ValidarCPF';
 import { cpfError } from '../utils/cpf';
 import { triagemService } from '../services/triagemService';
 import { getEmployees } from '../services/employeeService';
 import { clientService } from '../services/clientService';
-import eventService from '../services/eventService';
+import EventSearchPicker from '../components/EventSearchPicker';
+import { useAuth } from '../hooks/useAuth';
+import { apiErrorMessage } from '../utils/apiError';
+import { appSwal } from '../utils/swal';
 import { capitalizeText } from '../utils/capitalizeText';
-import Swal from 'sweetalert2';
 import '../styles/Triagem.css';
 
-// Stale-while-revalidate cache for the two dropdowns. Both lists rarely change
-// during a shift, so showing the cached version instantly and refreshing in the
-// background eliminates the "Carregando..." stutter on every page open.
+// Stale-while-revalidate cache for the attendant list, which rarely changes
+// during a shift. Events are searched on the server instead: a cached,
+// truncated list hid events created after the first load.
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const cacheGet = (key) => {
     try {
@@ -40,33 +42,38 @@ const cacheSet = (key, value) => {
     }
 };
 
+const EMPTY_FORM = {
+    nomeCliente: '',
+    telefone: '',
+    cpf: '',
+    isInfant: false,
+    cep: '',
+    rua: '',
+    bairro: '',
+    cidade: '',
+    numero: '',
+    complemento: '',
+    email: '',
+    atendenteResponsavel: '',
+    origem: '',
+    event_id: '',
+    papelNoEvento: '',
+    dataEvento: null
+};
+
 const Triagem = () => {
-    const [formData, setFormData] = useState({
-        nomeCliente: '',
-        telefone: '',
-        cpf: '',
-        isInfant: false,
-        cep: '',
-        rua: '',
-        bairro: '',
-        cidade: '',
-        numero: '',
-        complemento: '',
-        email: '',
-        atendenteResponsavel: '',
-        origem: '',
-        event_id: '',
-        papelNoEvento: '',
-        dataEvento: null
-    });
+    const navigate = useNavigate();
+    const { user } = useAuth();
+    const loggedPersonId = user?.person?.id;
+    const loggedRole = user?.person?.person_type?.type;
+    const [selectedEvent, setSelectedEvent] = useState(null);
+    const [formData, setFormData] = useState(EMPTY_FORM);
 
     const [errors, setErrors] = useState({});
     const [loading, setLoading] = useState(false);
     const [cepLoading, setCepLoading] = useState(false);
     const [atendentes, setAtendentes] = useState([]);
     const [loadingAtendentes, setLoadingAtendentes] = useState(false);
-    const [eventos, setEventos] = useState([]);
-    const [loadingEventos, setLoadingEventos] = useState(false);
     const [showCreateEventModal, setShowCreateEventModal] = useState(false);
     const [cpfValido, setCpfValido] = useState(true);
     const [emailValido, setEmailValido] = useState(true);
@@ -104,31 +111,6 @@ const Triagem = () => {
         }
     };
 
-    // Função para carregar eventos abertos da API.
-    // Same stale-while-revalidate pattern as atendentes.
-    const carregarEventos = async () => {
-        const cached = cacheGet('triagem.eventos');
-        if (cached) {
-            setEventos(cached);
-        } else {
-            setLoadingEventos(true);
-        }
-        try {
-            const eventosData = await eventService.listarEventosAbertos();
-            const listaEventos = Array.isArray(eventosData)
-                ? eventosData
-                : Array.isArray(eventosData?.events)
-                    ? eventosData.events
-                    : [];
-            setEventos(listaEventos);
-            cacheSet('triagem.eventos', listaEventos);
-        } catch (error) {
-            console.error('Erro ao carregar eventos:', error);
-        } finally {
-            setLoadingEventos(false);
-        }
-    };
-
     // Função para abrir modal de criar evento
     const handleOpenCreateEventModal = () => {
         setShowCreateEventModal(true);
@@ -139,16 +121,30 @@ const Triagem = () => {
         setShowCreateEventModal(false);
     };
 
-    // Função para atualizar lista após criar evento
-    const handleEventCreated = () => {
-        carregarEventos();
+    const handleSelectEvent = (evento) => {
+        setSelectedEvent(evento);
+        handleInputChange('event_id', evento ? evento.id : '');
     };
 
-    // Carregar atendentes e eventos quando o componente montar
+    // A freshly created event is what the attendant wants on this triagem.
+    const handleEventCreated = (created) => {
+        const evento = created?.event || created;
+        if (evento?.id) handleSelectEvent(evento);
+    };
+
     React.useEffect(() => {
         carregarAtendentes();
-        carregarEventos();
     }, []);
+
+    // The person filling the triagem is usually the attendant (OS-1): preselect
+    // them when they are on the list, still editable.
+    const isAttendantUser = loggedRole === 'ATENDENTE' || loggedRole === 'ADMINISTRADOR';
+    useEffect(() => {
+        if (!isAttendantUser || !loggedPersonId || formData.atendenteResponsavel) return;
+        if (atendentes.some((a) => a.id === loggedPersonId)) {
+            setFormData((prev) => (prev.atendenteResponsavel ? prev : { ...prev, atendenteResponsavel: loggedPersonId }));
+        }
+    }, [atendentes, isAttendantUser, loggedPersonId, formData.atendenteResponsavel]);
 
     // Opções para os selects
     const opcoesAtendentes = [
@@ -168,6 +164,7 @@ const Triagem = () => {
         { value: 'google', label: 'Google' },
         { value: 'indicacao', label: 'Indicação' },
         { value: 'lista', label: 'Lista' },
+        { value: 'fachada', label: 'Fachada' },
         { value: 'outro', label: 'Outro' }
     ];
 
@@ -186,14 +183,6 @@ const Triagem = () => {
         { value: 'feminino', label: 'Feminino' },
         { value: 'fotos', label: 'Fotos' },
         { value: 'outro', label: 'Outros' }
-    ];
-
-    const opcoesEventos = [
-        { value: '', label: loadingEventos ? 'Carregando...' : 'Selecione um evento' },
-        ...eventos.map(evento => ({
-            value: evento.id,
-            label: evento.name
-        }))
     ];
 
 
@@ -266,13 +255,6 @@ const Triagem = () => {
         return Object.keys(novosErros).length === 0;
     };
 
-    // Função para formatar data para o formato da API (YYYY-MM-DD)
-    const formatarDataParaAPI = (data) => {
-        if (!data) return null;
-        const dataObj = new Date(data);
-        return dataObj.toISOString().split('T')[0];
-    };
-
     // Função para preparar dados para a API
     const prepararDadosParaAPI = () => {
         return {
@@ -309,44 +291,37 @@ const Triagem = () => {
         try {
             const dadosParaAPI = prepararDadosParaAPI();
             const response = await triagemService.criarTriagem(dadosParaAPI);
-
-            Swal.fire({
-                icon: 'success',
-                title: 'Sucesso!',
-                text: 'Triagem salva com sucesso!',
-                confirmButtonText: 'OK',
-                confirmButtonColor: '#3085d6'
-            });
+            const orderId = response?.order_id ?? response?.service_order?.id;
+            const clientName = capitalizeText(formData.nomeCliente.toLowerCase());
 
             // Limpar formulário após sucesso
-            setFormData({
-                nomeCliente: '',
-                telefone: '',
-                cpf: '',
-                isInfant: false,
-                cep: '',
-                rua: '',
-                bairro: '',
-                cidade: '',
-                numero: '',
-                atendenteResponsavel: '',
-                origem: '',
-                event_id: '',
-                papelNoEvento: '',
-                dataEvento: null,
-                complemento: '',
-                email: ''
-            });
+            setFormData(EMPTY_FORM);
+            setSelectedEvent(null);
             setErrors({});
+
+            setLoading(false);
+            // The new OS used to vanish into the list; offer it right away (OS-1).
+            const result = await appSwal.fire({
+                icon: 'success',
+                title: orderId ? `Triagem salva — OS #${orderId}` : 'Triagem salva',
+                text: orderId ? `A OS de ${clientName} foi criada como pendente.` : undefined,
+                showCancelButton: Boolean(orderId),
+                confirmButtonText: orderId ? `Abrir OS #${orderId}` : 'Nova triagem',
+                cancelButtonText: 'Nova triagem',
+            });
+            if (orderId && result.isConfirmed) {
+                navigate(`/ordens/${orderId}`);
+                return;
+            }
+            cpfInputRef.current?.focus();
 
         } catch (error) {
             console.error('Erro ao salvar triagem:', error);
-            Swal.fire({
+            appSwal.fire({
                 icon: 'error',
-                title: 'Erro!',
-                text: 'Erro ao salvar triagem. Tente novamente.',
-                confirmButtonText: 'OK',
-                confirmButtonColor: '#d33'
+                title: 'Não foi possível salvar a triagem',
+                text: apiErrorMessage(error, 'Verifique a conexão e tente novamente. O que você digitou continua no formulário.'),
+                confirmButtonText: 'Entendi',
             });
         } finally {
             setLoading(false);
@@ -433,7 +408,7 @@ const Triagem = () => {
                 });
 
                 if (filledFields.length > 0) {
-                    Swal.fire({
+                    appSwal.fire({
                         icon: 'success',
                         title: 'Cliente encontrado',
                         text: `${filledFields.length} campo(s) preenchido(s) automaticamente`,
@@ -454,7 +429,7 @@ const Triagem = () => {
         } catch (error) {
             console.error('Erro ao buscar cliente:', error);
             if (error.response?.status !== 404) {
-                Swal.fire({
+                appSwal.fire({
                     icon: 'error',
                     title: 'Erro!',
                     text: 'Erro ao buscar dados do cliente.',
@@ -481,7 +456,7 @@ const Triagem = () => {
         // Validar CPF se tiver 11 dígitos
         const cpfLimpo = removerMascara(maskedValue);
         if (cpfLimpo.length === 11) {
-            const ehValido = validarCPF(cpfLimpo);
+            const ehValido = cpfError(cpfLimpo) === null;
             setCpfValido(ehValido);
 
             // Se o CPF for válido, buscar dados do cliente
@@ -533,31 +508,6 @@ const Triagem = () => {
                 maxLength={maxLength}
                 autoComplete="off"
             />
-            {errors[id] && (
-                <span className="error-message">{errors[id]}</span>
-            )}
-        </div>
-    );
-
-    // Componente para renderizar select
-    const renderSelect = (id, label, options, required = false) => (
-        <div className="form-group">
-            <label htmlFor={id} className="form-label">
-                {label} {required && '*'}
-            </label>
-            <select
-                id={id}
-                className={`form-select ${errors[id] ? 'error' : ''}`}
-                value={formData[id]}
-                onChange={(e) => handleInputChange(id, e.target.value)}
-                disabled={id === 'atendenteResponsavel' && loadingAtendentes}
-            >
-                {options.map(option => (
-                    <option key={option.value} value={option.value}>
-                        {option.label}
-                    </option>
-                ))}
-            </select>
             {errors[id] && (
                 <span className="error-message">{errors[id]}</span>
             )}
@@ -826,32 +776,34 @@ const Triagem = () => {
                                     <label htmlFor="event_id" className="form-label">
                                         Evento
                                     </label>
-                                    <CustomSelect
-                                        options={opcoesEventos}
-                                        value={formData.event_id}
-                                        onChange={(value) => handleInputChange('event_id', value)}
-                                        placeholder="Selecione um evento"
-                                        disabled={loadingEventos}
+                                    <EventSearchPicker
+                                        id="event_id"
+                                        value={selectedEvent}
+                                        onChange={handleSelectEvent}
                                         error={errors.event_id}
                                     />
                                     {errors.event_id && (
                                         <span className="error-message">{errors.event_id}</span>
                                     )}
-                                    <small
+                                    <button
+                                        type="button"
                                         className="create-event-link"
                                         onClick={handleOpenCreateEventModal}
                                         style={{
                                             color: 'var(--color-accent)',
                                             cursor: 'pointer',
                                             textDecoration: 'underline',
-                                            fontSize: '12px',
-                                            marginTop: '-5px',
+                                            fontSize: '13px',
                                             marginLeft: 'auto',
-                                            display: 'block'
+                                            display: 'block',
+                                            background: 'none',
+                                            border: 'none',
+                                            padding: '6px 0',
+                                            minHeight: '36px'
                                         }}
                                     >
                                         Criar novo evento
-                                    </small>
+                                    </button>
                                 </div>
                                 <div className="form-group">
                                     <label htmlFor="papelNoEvento" className="form-label">
@@ -872,7 +824,7 @@ const Triagem = () => {
                             </div>
                         </div>
                         <Button
-                            text={loading ? "Salvando..." : "Salvar Triagem"}
+                            text={loading ? "Salvando..." : "Salvar triagem"}
                             type="submit"
                             variant="primary"
                             disabled={loading}
