@@ -11,9 +11,10 @@ import { getEmployees } from "../services/employeeService";
 import {
   mascaraCPF,
   mascaraCEP,
-  formatarParaExibicaoDecimal,
   formatarTelefoneParaExibicao,
 } from "../utils/Mascaras";
+import { buildServiceOrderPayload } from "../utils/osPayload";
+import { shouldSkipEnterAdvance } from "../utils/formKeyboard";
 import { capitalizeText } from "../utils/capitalizeText";
 import PhoneInput from "react-phone-number-input";
 import "react-phone-number-input/style.css";
@@ -285,6 +286,7 @@ const OrdemServico = () => {
     // Limpar erro do campo se foi preenchido corretamente
     if (validationErrors[field]) {
       let shouldClear = false;
+      const text = String(value ?? "");
 
       // Para campos obrigatórios simples
       if (
@@ -314,7 +316,7 @@ const OrdemServico = () => {
           "dataRetirada",
         ].includes(field)
       ) {
-        shouldClear = value.trim() !== "";
+        shouldClear = text.trim() !== "";
       }
 
       // Para campos de ajuste (só limpar se checkbox estiver marcado)
@@ -326,13 +328,13 @@ const OrdemServico = () => {
         ].includes(field)
       ) {
         const checkboxField = field.replace("Valor", "");
-        shouldClear = inputValues[checkboxField] && value.trim() !== "";
+        shouldClear = inputValues[checkboxField] && text.trim() !== "";
       }
 
       // Para campos de acessórios (só limpar se checkbox estiver marcado)
       if (["suspensorioCor", "passanteCor", "lencoCor"].includes(field)) {
         const checkboxField = field.replace("Cor", "");
-        shouldClear = inputValues[checkboxField] && value.trim() !== "";
+        shouldClear = inputValues[checkboxField] && text.trim() !== "";
       }
 
       // Para campos de acessórios com número e cor
@@ -348,7 +350,7 @@ const OrdemServico = () => {
         ].includes(field)
       ) {
         const baseField = field.replace(/Numero|Cor/, "");
-        shouldClear = inputValues[baseField] && value.trim() !== "";
+        shouldClear = inputValues[baseField] && text.trim() !== "";
       }
 
       // Para campos de pagamento
@@ -769,155 +771,6 @@ const OrdemServico = () => {
     }
   }, [selectedOrder]);
 
-  // Função para criar nova ordem
-  const handleCreateNew = () => {
-    setSelectedOrder(null);
-    setFormData({
-      nome: "",
-      telefone: "",
-      email: "",
-      cpf: "",
-      isInfant: false,
-      cep: "",
-      rua: "",
-      numero: "",
-      bairro: "",
-      complemento: "",
-      cidade: "",
-      incluirPaleto: false,
-      paletoNumero: "",
-      paletoCor: "",
-      paletoManga: "",
-      paletoMarca: "",
-      paletoAjuste: false,
-      paletoAjusteValor: "",
-      paletoExtras: "",
-      incluirCamisa: false,
-      camisaNumero: "",
-      camisaCor: "",
-      camisaManga: "",
-      camisaMarca: "",
-      camisaAjuste: false,
-      camisaAjusteValor: "",
-      camisaExtras: "",
-      incluirCalca: false,
-      calcaNumero: "",
-      calcaCor: "",
-      calcaCintura: "",
-      calcaPerna: "",
-      calcaMarca: "",
-      calcaAjusteCos: false,
-      calcaAjusteComprimento: false,
-      calcaAjusteCosValor: "",
-      calcaAjusteComprimentoValor: "",
-      calcaExtras: "",
-      suspensorio: false,
-      suspensorioCor: "",
-      passante: false,
-      passanteCor: "",
-      passanteExtensor: false,
-      lenco: false,
-      lencoCor: "",
-      gravata: false,
-      gravataNumero: "",
-      gravataCor: "",
-      gravataMarca: "",
-      cinto: false,
-      cintoNumero: "",
-      cintoCor: "",
-      cintoMarca: "",
-      sapato: false,
-      sapatoNumero: "",
-      sapatoCor: "",
-      sapatoMarca: "",
-      colete: false,
-      coleteNumero: "",
-      coleteCor: "",
-      dataPedido: "",
-      dataEvento: "",
-      ocasiao: "",
-      tipoPagamento: "Aluguel",
-      formaPagamento: "",
-      total: "",
-      sinal: "",
-      restante: "",
-      dataRetirada: "",
-    });
-    setInputValues({
-      nome: "",
-      telefone: "",
-      email: "",
-      cpf: "",
-      isInfant: false,
-      cep: "",
-      rua: "",
-      numero: "",
-      bairro: "",
-      complemento: "",
-      cidade: "",
-      incluirPaleto: false,
-      paletoNumero: "",
-      paletoCor: "",
-      paletoManga: "",
-      paletoMarca: "",
-      paletoAjuste: false,
-      paletoAjusteValor: "",
-      paletoExtras: "",
-      incluirCamisa: false,
-      camisaNumero: "",
-      camisaCor: "",
-      camisaManga: "",
-      camisaMarca: "",
-      camisaAjuste: false,
-      camisaAjusteValor: "",
-      camisaExtras: "",
-      incluirCalca: false,
-      calcaNumero: "",
-      calcaCor: "",
-      calcaCintura: "",
-      calcaPerna: "",
-      calcaMarca: "",
-      calcaAjusteCos: false,
-      calcaAjusteComprimento: false,
-      calcaAjusteCosValor: "",
-      calcaAjusteComprimentoValor: "",
-      calcaExtras: "",
-      suspensorio: false,
-      suspensorioCor: "",
-      passante: false,
-      passanteCor: "",
-      passanteExtensor: false,
-      lenco: false,
-      lencoCor: "",
-      gravata: false,
-      gravataNumero: "",
-      gravataCor: "",
-      gravataMarca: "",
-      cinto: false,
-      cintoNumero: "",
-      cintoCor: "",
-      cintoMarca: "",
-      sapato: false,
-      sapatoNumero: "",
-      sapatoCor: "",
-      sapatoMarca: "",
-      colete: false,
-      coleteNumero: "",
-      coleteCor: "",
-      dataPedido: "",
-      dataEvento: "",
-      ocasiao: "",
-      tipoPagamento: "Aluguel",
-      formaPagamento: "",
-      total: "",
-      sinal: "",
-      restante: "",
-      dataRetirada: "",
-    });
-    setCurrentStep(0);
-    setShowForm(true);
-  };
-
   // Função para selecionar uma ordem da lista
   const handleSelectOrder = (order) => {
     setSelectedOrder(order);
@@ -1151,225 +1004,43 @@ const OrdemServico = () => {
     navigate("/ordens/");
   };
 
+  // `loading` is React state, so Enter and a click in the same tick both see
+  // it as false; a ref flips synchronously and blocks the second submit.
+  const submittingRef = useRef(false);
+
   // Função para finalizar a OS
   const handleFinalizeOS = async () => {
+    // New OS only come from Triagem, so this screen always edits an existing one.
+    if (!selectedOrder || submittingRef.current) return;
     const errors = validateFields();
     if (Object.keys(errors).length > 0) {
       setValidationErrors(errors);
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
     try {
-      // Estrutura organizada em português
-      const payload = {
-        ordem_servico: {
-          data_pedido: formData.dataPedido,
-          data_evento: formData.dataEvento,
-          data_retirada: formData.dataRetirada,
-          data_prova: formData.dataProva,
-          data_devolucao: formData.dataDevolucao,
-          ocasiao: formData.ocasiao,
-          modalidade: formData.tipoPagamento,
-          is_partnership: formData.isPartnership || false,
-          partnership_type: formData.partnershipType || "",
-          itens: [
-            ...(formData.incluirPaleto
-              ? [
-                  {
-                    tipo: "paleto",
-                    numero: formData.paletoNumero,
-                    cor: formData.paletoCor,
-                    manga: formData.paletoManga,
-                    marca: formData.paletoMarca,
-                    ajuste: formData.paletoAjuste
-                      ? formData.paletoAjusteValor
-                      : "",
-                    extras: formData.paletoExtras,
-                    venda: getItensVendidos().includes("paleto"),
-                  },
-                ]
-              : []),
-            ...(formData.incluirCamisa
-              ? [
-                  {
-                    tipo: "camisa",
-                    numero: formData.camisaNumero,
-                    cor: formData.camisaCor,
-                    manga: formData.camisaManga,
-                    marca: formData.camisaMarca,
-                    extras: formData.camisaExtras,
-                    venda: getItensVendidos().includes("camisa"),
-                  },
-                ]
-              : []),
-            ...(formData.incluirCalca
-              ? [
-                  {
-                    tipo: "calca",
-                    numero: formData.calcaNumero,
-                    cor: formData.calcaCor,
-                    cintura: formData.calcaCintura,
-                    perna: formData.calcaPerna,
-                    marca: formData.calcaMarca,
-                    ajuste_cintura: formData.calcaAjusteCos
-                      ? formData.calcaAjusteCosValor
-                      : "",
-                    ajuste_comprimento: formData.calcaAjusteComprimento
-                      ? formData.calcaAjusteComprimentoValor
-                      : "",
-                    extras: formData.calcaExtras,
-                    venda: getItensVendidos().includes("calca"),
-                  },
-                ]
-              : []),
-          ],
-          acessorios: [
-            ...(formData.suspensorio
-              ? [
-                  {
-                    tipo: "suspensorio",
-                    cor: formData.suspensorioCor,
-                    venda: getItensVendidos().includes("suspensorio"),
-                  },
-                ]
-              : []),
-            ...(formData.passante
-              ? [
-                  {
-                    tipo: "passante",
-                    cor: formData.passanteCor,
-                    extensor: formData.passanteExtensor,
-                    venda: getItensVendidos().includes("passante"),
-                  },
-                ]
-              : []),
-            ...(formData.lenco
-              ? [
-                  {
-                    tipo: "lenco",
-                    cor: formData.lencoCor,
-                    venda: getItensVendidos().includes("lenco"),
-                  },
-                ]
-              : []),
-            ...(formData.gravata
-              ? [
-                  {
-                    tipo: "gravata",
-                    cor: formData.gravataCor,
-                    descricao: formData.gravataDescricao,
-                    venda: getItensVendidos().includes("gravata"),
-                  },
-                ]
-              : []),
-            ...(formData.cinto
-              ? [
-                  {
-                    tipo: "cinto",
-                    cor: formData.cintoCor,
-                    numero: formData.cintoComprimento,
-                    marca: formData.cintoMarca,
-                    venda: getItensVendidos().includes("cinto"),
-                  },
-                ]
-              : []),
-            ...(formData.sapato
-              ? [
-                  {
-                    tipo: "sapato",
-                    cor: formData.sapatoCor,
-                    descricao: formData.sapatoDescricao,
-                    marca: formData.sapatoMarca,
-                    numero: formData.sapatoNumero,
-                    venda: getItensVendidos().includes("sapato"),
-                  },
-                ]
-              : []),
-            ...(formData.colete
-              ? [
-                  {
-                    tipo: "colete",
-                    cor: formData.coleteCor,
-                    descricao: formData.coleteDescricao,
-                    venda: getItensVendidos().includes("colete"),
-                  },
-                ]
-              : []),
-          ],
-          pagamento: {
-            total: parseFloat(formData.total) || 0,
-            sinal: {
-              total: parseFloat(computeSinalTotal(sinalForms) || 0) || 0,
-              pagamentos: (sinalForms || []).map((p) => ({
-                amount: parseFloat(p.amount) || 0,
-                forma_pagamento: p.forma_pagamento || null,
-              })),
-            },
-            restante: parseFloat(formData.restante) || 0,
-          },
-        },
-        cliente: {
-          nome: formData.nome,
-          cpf: formData.isInfant ? null : (formData.cpf ? formData.cpf.replace(/\D/g, "") : ""),
-          is_infant: formData.isInfant === true,
-          email: formData.email,
-          contatos: [
-            {
-              tipo: "telefone",
-              valor: formData.telefone
-                ? formData.telefone.replace(/\D/g, "")
-                : "",
-            },
-          ],
-          enderecos: [
-            {
-              cep: formData.cep,
-              rua: formData.rua,
-              numero: formData.numero,
-              bairro: formData.bairro,
-              complemento: formData.complemento,
-              cidade: formData.cidade,
-            },
-          ],
-        },
-      };
-
-      if (selectedOrder) {
-        await serviceOrderService.updateServiceOrder(selectedOrder.id, payload);
-        Swal.fire({
-          icon: "success",
-          title: "Sucesso!",
-          text: "Ordem de serviço atualizada com sucesso!",
-          showCancelButton: true,
-          confirmButtonText: "Imprimir OS",
-          cancelButtonText: "Fechar",
-          confirmButtonColor: "#1F3B4D",
-          cancelButtonColor: "#ffff",
-          reverseButtons: true,
-        }).then((result) => {
-          if (result.isConfirmed) {
-            generatePDF();
-          }
-        });
-      } else {
-        await serviceOrderService.createServiceOrder(payload);
-        Swal.fire({
-          icon: "success",
-          title: "Sucesso!",
-          text: "Ordem de serviço criada com sucesso!",
-          showCancelButton: true,
-          confirmButtonText: "Imprimir OS",
-          cancelButtonText: "Fechar",
-          confirmButtonColor: "#1F3B4D",
-          cancelButtonColor: "#ffff",
-          reverseButtons: true,
-        }).then((result) => {
-          if (result.isConfirmed) {
-            generatePDF();
-          }
-        });
-      }
+      const payload = buildServiceOrderPayload(formData, {
+        sinalForms,
+        itensVendidos: getItensVendidos(),
+      });
+      await serviceOrderService.updateServiceOrder(selectedOrder.id, payload);
+      Swal.fire({
+        icon: "success",
+        title: "Sucesso!",
+        text: "Ordem de serviço atualizada com sucesso!",
+        showCancelButton: true,
+        confirmButtonText: "Imprimir OS",
+        cancelButtonText: "Fechar",
+        confirmButtonColor: "#1F3B4D",
+        cancelButtonColor: "#ffff",
+        reverseButtons: true,
+      }).then((result) => {
+        if (result.isConfirmed) {
+          generatePDF();
+        }
+      });
     } catch (error) {
       console.error("Erro ao salvar ordem de serviço:", error);
       Swal.fire({
@@ -1380,85 +1051,21 @@ const OrdemServico = () => {
         showConfirmButton: false,
       });
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
 
   const handleSaveDraft = async () => {
-    if (!selectedOrder) return;
+    if (!selectedOrder || submittingRef.current) return;
+    submittingRef.current = true;
     setLoading(true);
     try {
-      const vendidos = getItensVendidos();
-      const payload = {
-        ordem_servico: {
-          data_pedido: formData.dataPedido || undefined,
-          data_evento: formData.dataEvento || undefined,
-          data_retirada: formData.dataRetirada || undefined,
-          data_prova: formData.dataProva || undefined,
-          data_devolucao: formData.dataDevolucao || undefined,
-          ocasiao: formData.ocasiao || undefined,
-          modalidade: formData.tipoPagamento || undefined,
-          employee_id: formData.employeeId || undefined,
-          is_partnership: formData.isPartnership || false,
-          partnership_type: formData.partnershipType || "",
-          itens: [
-            ...(formData.incluirPaleto ? [{ tipo: "paleto", numero: formData.paletoNumero, cor: formData.paletoCor, manga: formData.paletoManga, marca: formData.paletoMarca, ajuste: formData.paletoAjuste ? formData.paletoAjusteValor : "", extras: formData.paletoExtras, venda: vendidos.includes("paleto") }] : []),
-            ...(formData.incluirCamisa ? [{ tipo: "camisa", numero: formData.camisaNumero, cor: formData.camisaCor, manga: formData.camisaManga, marca: formData.camisaMarca, extras: formData.camisaExtras, venda: vendidos.includes("camisa") }] : []),
-            ...(formData.incluirCalca ? [{ tipo: "calca", numero: formData.calcaNumero, cor: formData.calcaCor, cintura: formData.calcaCintura, perna: formData.calcaPerna, marca: formData.calcaMarca, ajuste_cintura: formData.calcaAjusteCos ? formData.calcaAjusteCosValor : "", ajuste_comprimento: formData.calcaAjusteComprimento ? formData.calcaAjusteComprimentoValor : "", extras: formData.calcaExtras, venda: vendidos.includes("calca") }] : []),
-          ],
-          acessorios: [
-            ...(formData.suspensorio ? [{ tipo: "suspensorio", cor: formData.suspensorioCor, venda: vendidos.includes("suspensorio") }] : []),
-            ...(formData.passante ? [{ tipo: "passante", cor: formData.passanteCor, extensor: formData.passanteExtensor, venda: vendidos.includes("passante") }] : []),
-            ...(formData.lenco ? [{ tipo: "lenco", cor: formData.lencoCor, venda: vendidos.includes("lenco") }] : []),
-            ...(formData.gravata ? [{ tipo: "gravata", cor: formData.gravataCor, descricao: formData.gravataDescricao, venda: vendidos.includes("gravata") }] : []),
-            ...(formData.cinto ? [{ tipo: "cinto", cor: formData.cintoCor, numero: formData.cintoComprimento, marca: formData.cintoMarca, venda: vendidos.includes("cinto") }] : []),
-            ...(formData.sapato ? [{ tipo: "sapato", cor: formData.sapatoCor, descricao: formData.sapatoDescricao, marca: formData.sapatoMarca, numero: formData.sapatoNumero, venda: vendidos.includes("sapato") }] : []),
-            ...(formData.colete ? [{ tipo: "colete", cor: formData.coleteCor, descricao: formData.coleteDescricao, venda: vendidos.includes("colete") }] : []),
-          ],
-          pagamento: {
-            total: formData.total
-              ? parseFloat(formData.total.toString().replace(/\D/g, "")) / 100
-              : 0,
-            sinal: {
-              total: formData.sinal
-                ? parseFloat(formData.sinal.toString().replace(/\D/g, "")) / 100
-                : 0,
-              pagamentos: (sinalForms || []).map((f) => ({
-                amount: f.amount
-                  ? parseFloat(f.amount.toString().replace(/\D/g, "")) / 100
-                  : 0,
-                forma_pagamento: f.forma_pagamento || "",
-              })),
-            },
-            restante: formData.restante
-              ? parseFloat(formData.restante.toString().replace(/\D/g, "")) / 100
-              : 0,
-          },
-        },
-        cliente: {
-          nome: formData.nome,
-          cpf: formData.isInfant ? null : (formData.cpf ? formData.cpf.replace(/\D/g, "") : ""),
-          is_infant: formData.isInfant === true,
-          email: formData.email,
-          contatos: [
-            {
-              tipo: "telefone",
-              valor: formData.telefone ? formData.telefone.replace(/\D/g, "") : "",
-            },
-          ],
-          enderecos: [
-            {
-              cep: formData.cep,
-              rua: formData.rua,
-              numero: formData.numero,
-              bairro: formData.bairro,
-              complemento: formData.complemento,
-              cidade: formData.cidade,
-            },
-          ],
-        },
-      };
-
+      const payload = buildServiceOrderPayload(formData, {
+        sinalForms,
+        itensVendidos: getItensVendidos(),
+        draft: true,
+      });
       await serviceOrderService.updateServiceOrder(selectedOrder.id, payload, true);
       Swal.fire({
         icon: "success",
@@ -1477,6 +1084,7 @@ const OrdemServico = () => {
         showConfirmButton: false,
       });
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -1609,7 +1217,7 @@ const OrdemServico = () => {
     switch (currentStep) {
       case 0: // Cliente
         if (!inputValues.nome.trim()) errors.nome = "Nome é obrigatório";
-        if (!inputValues.telefone.trim())
+        if (!(inputValues.telefone || "").trim())
           errors.telefone = "Telefone é obrigatório";
         // CPF: obrigatório e algoritmicamente válido (exceto criança)
         if (!inputValues.isInfant) {
@@ -1814,12 +1422,8 @@ const OrdemServico = () => {
   // is part of their own selection UX). Shift+Enter is always passed through.
   const formContentRef = useRef(null);
   const handleFormKeyDown = (e) => {
-    if (e.key !== "Enter" || e.shiftKey || loading) return;
-    const target = e.target;
-    if (!target) return;
-    const tag = target.tagName;
-    if (tag === "TEXTAREA") return;
-    if (typeof target.closest === "function" && target.closest(".custom-select, [role='combobox'], [role='listbox']")) return;
+    if (e.key !== "Enter" || e.shiftKey || loading || submittingRef.current) return;
+    if (shouldSkipEnterAdvance(e.target)) return;
     e.preventDefault();
     if (currentStep < steps.length - 1) {
       nextStep();
@@ -1869,9 +1473,11 @@ const OrdemServico = () => {
                   international
                   defaultCountry="BR"
                   value={inputValues.telefone}
-                  onChange={(value) => handleInputChange("telefone", value)}
-                  onBlur={(e) =>
-                    handleInputBlur("telefone", inputValues.telefone)
+                  // PhoneInput reports a cleared field as undefined; the
+                  // validators call .trim() on it.
+                  onChange={(value) => handleInputChange("telefone", value || "")}
+                  onBlur={() =>
+                    handleInputBlur("telefone", inputValues.telefone || "")
                   }
                   placeholder="Digite o telefone"
                   className={validationErrors.telefone ? "error" : ""}
@@ -3609,6 +3215,8 @@ const OrdemServico = () => {
 
   // Função para gerar PDF da OS
   const generatePDF = async () => {
+    // Declared outside try so the finally block can always remove it.
+    let tempContainer = null;
     try {
       // Pequeno delay para garantir que o DOM esteja renderizado
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -3620,7 +3228,7 @@ const OrdemServico = () => {
       }
 
       // Criar um container temporário para o PDF com dimensões fixas
-      const tempContainer = document.createElement("div");
+      tempContainer = document.createElement("div");
       tempContainer.style.cssText = `
                 position: fixed;
                 top: -9999px;
@@ -3638,6 +3246,9 @@ const OrdemServico = () => {
       // Clonar o elemento do preview
       const clonedPreview = previewElement.cloneNode(true);
       clonedPreview.setAttribute("data-pdf-target", "true");
+      // Two elements with id="os-preview" made onclone style the on-screen
+      // preview instead of this copy.
+      clonedPreview.removeAttribute("id");
       clonedPreview.style.cssText = `
                 width: 800px !important;
                 max-width: 800px !important;
@@ -3681,7 +3292,7 @@ const OrdemServico = () => {
         height: clonedPreview.scrollHeight,
         onclone: (clonedDoc) => {
           // Garantir que o elemento clonado tenha fundo branco
-          const clonedElement = clonedDoc.getElementById("os-preview");
+          const clonedElement = clonedDoc.querySelector('[data-pdf-target="true"]');
           if (clonedElement) {
             clonedElement.style.background = "white";
             clonedElement.style.color = "black";
@@ -3717,8 +3328,6 @@ const OrdemServico = () => {
         if (page > 0) pdf.addPage();
 
         const yPosition = -page * availableHeight;
-        const remainingHeight = imgHeight + yPosition;
-        const heightToShow = Math.min(availableHeight, remainingHeight);
 
         // VIA DO CLIENTE (lado esquerdo)
         pdf.addImage(
@@ -3767,11 +3376,6 @@ const OrdemServico = () => {
         new Date().toISOString().split("T")[0]
       }.pdf`;
       pdf.save(fileName);
-
-      // Limpar container temporário
-      if (tempContainer && tempContainer.parentNode) {
-        tempContainer.parentNode.removeChild(tempContainer);
-      }
       handleBackToList();
     } catch (error) {
       console.error("Erro ao gerar PDF:", error);
@@ -3782,11 +3386,8 @@ const OrdemServico = () => {
         timer: 3000,
         showConfirmButton: false,
       });
-
-      // Limpar container temporário em caso de erro também
-      if (tempContainer && tempContainer.parentNode) {
-        tempContainer.parentNode.removeChild(tempContainer);
-      }
+    } finally {
+      tempContainer?.remove();
     }
   };
 
@@ -3880,7 +3481,6 @@ const OrdemServico = () => {
       ) : !showForm ? (
         <ServiceOrderList
           onSelectOrder={handleSelectOrder}
-          onCreateNew={handleCreateNew}
           error={error}
         />
       ) : (
