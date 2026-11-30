@@ -7,6 +7,8 @@ import {
   draftFromContract,
   draftChanged,
   buildContractPayload,
+  serializeStoredDraft,
+  parseStoredDraft,
 } from "../contract";
 
 const valid = {
@@ -78,6 +80,12 @@ describe("normalizeContractList", () => {
     expect(list.map((c) => c.version)).toEqual([3, 1]);
     expect(normalizeContractList(undefined)).toEqual([]);
   });
+
+  it("mantém versões listadas sem o texto (a tela busca o texto ao abrir)", () => {
+    const list = normalizeContractList([{ id: 4, version: 4, date_created: "2026-11-01" }, null, { foo: 1 }]);
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ id: 4, version: 4, clauses: [], dateCreated: "2026-11-01" });
+  });
 });
 
 describe("moveItem", () => {
@@ -106,5 +114,32 @@ describe("draft helpers", () => {
     expect(
       buildContractPayload({ title: " T ", clauses: [{ titulo: " A ", texto: "  x\n\ny  " }], declarations: [" d "] })
     ).toEqual({ title: "T", clauses: [{ titulo: "A", texto: "x\n\ny" }], declarations: ["d"] });
+  });
+});
+
+describe("rascunho guardado do contrato", () => {
+  const current = { version: 3, title: "CONTRATO", clauses: [{ titulo: "C1", texto: "a\nb" }], declarations: ["D1"] };
+  const edited = { title: "CONTRATO NOVO", clauses: [{ titulo: "C1", texto: "a\nb\nc" }], declarations: ["D1"] };
+
+  it("volta o rascunho da mesma versão base, com quebras de linha", () => {
+    const raw = serializeStoredDraft(edited, current);
+    expect(parseStoredDraft(raw, current)).toEqual(edited);
+  });
+
+  it("descarta rascunho feito sobre outra versão", () => {
+    const raw = serializeStoredDraft(edited, current);
+    expect(parseStoredDraft(raw, { ...current, version: 4 })).toBeNull();
+  });
+
+  it("descarta rascunho igual à versão atual (nada a recuperar)", () => {
+    const raw = serializeStoredDraft(draftFromContract(current), current);
+    expect(parseStoredDraft(raw, current)).toBeNull();
+  });
+
+  it("ignora lixo, vazio ou formato errado sem quebrar", () => {
+    expect(parseStoredDraft(null, current)).toBeNull();
+    expect(parseStoredDraft("{", current)).toBeNull();
+    expect(parseStoredDraft(JSON.stringify({ baseVersion: 3, draft: { title: 1 } }), current)).toBeNull();
+    expect(parseStoredDraft(JSON.stringify({ baseVersion: 3, draft: { ...edited, clauses: [{ titulo: "x" }] } }), current)).toBeNull();
   });
 });

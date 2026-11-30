@@ -4,6 +4,7 @@ import AccessRestricted from "../components/AccessRestricted";
 import FormDialog from "../components/admin/FormDialog";
 import ContractText from "../components/contract/ContractText";
 import { useRole } from "../hooks/useRole";
+import { useLeaveGuard } from "../hooks/useLeaveGuard";
 import { getCurrentContract, listContractVersions, getContract, createContractVersion } from "../services/contractService";
 import {
   buildContractPayload,
@@ -12,11 +13,13 @@ import {
   moveItem,
   normalizeContract,
   normalizeContractList,
+  parseStoredDraft,
+  serializeStoredDraft,
   validateContractDraft,
 } from "../utils/contract";
 import { formatDateBR } from "../utils/dateTime";
 import { apiErrorMessage } from "../utils/apiError";
-import { confirmAction, toastSuccess, alertError } from "../utils/swal";
+import { confirmAction, confirmDestructive, toastSuccess, alertError } from "../utils/swal";
 import "../styles/AdminPages.css";
 
 const isAbort = (err) => err?.name === "CanceledError" || err?.name === "AbortError";
@@ -37,23 +40,51 @@ function ItemControls({ label, index, count, onMove, onRemove }) {
   );
 }
 
+const DRAFT_KEY = "rg.contrato.rascunho";
+
+// Storage can throw (private window, blocked site data); the editor must keep
+// working without it, it just can't recover a draft after a back-button exit.
+const readStoredDraft = (contract) => {
+  try {
+    return parseStoredDraft(window.sessionStorage.getItem(DRAFT_KEY), contract);
+  } catch {
+    return null;
+  }
+};
+const writeStoredDraft = (draft, contract) => {
+  try {
+    if (draft) window.sessionStorage.setItem(DRAFT_KEY, serializeStoredDraft(draft, contract));
+    else window.sessionStorage.removeItem(DRAFT_KEY);
+  } catch {
+    /* sem armazenamento: segue sem rascunho guardado */
+  }
+};
+
+const confirmLeaveEditor = async () => {
+  const ok = await confirmDestructive({
+    title: "Sair sem salvar o contrato?",
+    text: "As alterações ainda não viraram uma nova versão. Se sair agora, elas se perdem.",
+    confirmText: "Sair e descartar",
+    cancelText: "Continuar editando",
+  });
+  if (ok) writeStoredDraft(null);
+  return ok;
+};
+
 function ContractEditor({ current, onCancel, onSaved }) {
-  const [draft, setDraft] = useState(() => draftFromContract(current));
+  const [restored] = useState(() => readStoredDraft(current));
+  const [draft, setDraft] = useState(() => restored || draftFromContract(current));
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const dirty = draftChanged(draft, current);
   const nextVersion = Number(current?.version) ? Number(current.version) + 1 : null;
 
-  // Leaving the tab mid-edit would silently lose a long clause rewrite (K26).
+  // Leaving mid-edit would silently lose a long clause rewrite (K26): links
+  // and tab close ask first, and the draft is kept for the back button.
+  useLeaveGuard(dirty && !busy, confirmLeaveEditor);
   useEffect(() => {
-    if (!dirty) return undefined;
-    const warn = (e) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+    writeStoredDraft(dirty ? draft : null, current);
+  }, [draft, dirty, current]);
 
   const setClause = (i, key, value) =>
     setDraft((d) => ({ ...d, clauses: d.clauses.map((c, j) => (j === i ? { ...c, [key]: value } : c)) }));
@@ -74,6 +105,7 @@ function ContractEditor({ current, onCancel, onSaved }) {
     setBusy(true);
     try {
       const saved = await createContractVersion(buildContractPayload(draft));
+      writeStoredDraft(null);
       onSaved(saved);
     } catch (err) {
       alertError("Não foi possível salvar o contrato", apiErrorMessage(err, "Suas alterações continuam aqui — tente de novo."));
@@ -92,6 +124,7 @@ function ContractEditor({ current, onCancel, onSaved }) {
       });
       if (!ok) return;
     }
+    writeStoredDraft(null);
     onCancel();
   };
 
@@ -104,6 +137,11 @@ function ContractEditor({ current, onCancel, onSaved }) {
   return (
     <div className="adm-contract-grid">
       <section className="adm-card adm-contract-editor" aria-label="Editor do contrato">
+        {restored && (
+          <p className="adm-banner is-info" role="status">
+            Recuperamos as alterações que você não tinha salvado. Revise e salve, ou descarte.
+          </p>
+        )}
         <div className="adm-field">
           <label htmlFor="ct-title">Título do contrato</label>
           <input
@@ -232,8 +270,9 @@ function VersionDialog({ version, onClose }) {
     setState("loading");
     getContract(version.id, { signal: controller.signal })
       .then((res) => {
-        setFull(normalizeContract(res));
-        setState("done");
+        const c = normalizeContract(res);
+        setFull(c);
+        setState(c ? "done" : "error");
       })
       .catch((err) => {
         if (!isAbort(err)) setState("error");
@@ -272,11 +311,21 @@ function ContratoContent() {
       .then((res) => {
         const c = normalizeContract(res);
         setCurrent(c);
+        // Came back (e.g. browser back) with unsaved edits: reopen them.
+        if (c && readStoredDraft(c)) setEditing(true);
         setCurrentState(c ? "done" : "error");
         setCurrentError(c ? null : "O servidor não enviou um contrato válido.");
       })
       .catch((err) => {
         if (isAbort(err)) return;
+        // 404 = no version in use yet (backend: "Nenhum modelo de contrato
+        // vigente."); that's a starting point, not a failure.
+        if (err?.response?.status === 404) {
+          setCurrent(null);
+          setCurrentState("none");
+          if (readStoredDraft(null)) setEditing(true);
+          return;
+        }
         setCurrentError(apiErrorMessage(err, "Não foi possível carregar o contrato atual."));
         setCurrentState("error");
       });
@@ -312,12 +361,23 @@ function ContratoContent() {
             {editing ? "Editando o contrato" : "Contrato em uso"}
           </h2>
           <p className="adm-sub">
-            {currentState === "loading" ? "Carregando…" : current ? meta : "Contrato indisponível"}
+            {currentState === "loading"
+              ? "Carregando…"
+              : current
+                ? meta
+                : currentState === "none"
+                  ? "Nenhuma versão em uso ainda"
+                  : "Contrato indisponível"}
           </p>
         </div>
         {!editing && current && (
           <button type="button" className="adm-btn adm-btn-primary" onClick={() => setEditing(true)}>
             <i className="bi bi-pencil" aria-hidden="true" /> Editar contrato
+          </button>
+        )}
+        {!editing && currentState === "none" && (
+          <button type="button" className="adm-btn adm-btn-primary" onClick={() => setEditing(true)}>
+            <i className="bi bi-plus-lg" aria-hidden="true" /> Criar o contrato
           </button>
         )}
       </section>
@@ -331,7 +391,7 @@ function ContratoContent() {
         </div>
       )}
 
-      {editing && current ? (
+      {editing && (current || currentState === "none") ? (
         <ContractEditor
           current={current}
           onCancel={() => setEditing(false)}
@@ -353,6 +413,8 @@ function ContratoContent() {
               </div>
             ) : current ? (
               <ContractText contract={current} />
+            ) : currentState === "none" ? (
+              <p className="adm-sub">Ainda não há contrato em uso. Use “Criar o contrato” para escrever a primeira versão; as novas OS passam a usá-la.</p>
             ) : (
               <p className="adm-sub">O texto aparece aqui quando o servidor responder.</p>
             )}
