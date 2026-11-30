@@ -1,0 +1,114 @@
+/* Item cards of the OS wizard (Paletó 1, Paletó 2…). Built on the tokens of
+   OrdemServico.css so they follow the app theme. */
+
+.os-item-card {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background-color: var(--color-bg-secondary);
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.os-item-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.os-item-card-header h4 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.os-item-card-header h4:focus {
+  outline: none;
+}
+
+/* The form-grid columns are 300px wide minimum, wider than a card on a phone;
+   cards use their own grid that collapses to one column. */
+.os-item-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px;
+}
+
+.os-item-grid .form-group {
+  min-width: 0;
+}
+
+.os-item-remove,
+.os-item-add,
+.os-item-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  border-radius: 6px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.os-item-remove {
+  padding: 6px 12px;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+
+.os-item-remove:hover,
+.os-item-remove:focus-visible {
+  border-color: #c62828;
+  color: #c62828;
+}
+
+.os-item-add {
+  width: 100%;
+  justify-content: center;
+  padding: 10px 16px;
+  border: 1px dashed var(--color-accent);
+  background: transparent;
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.os-item-add:hover,
+.os-item-add:focus-visible {
+  border-style: solid;
+}
+
+.os-item-link {
+  align-self: flex-start;
+  padding: 6px 0;
+  border: none;
+  background: transparent;
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.os-item-replicate {
+  gap: 2px;
+}
+
+.os-item-hint {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.os-item-venda {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.os-items-empty {
+  text-align: center;
+  color: var(--color-text-secondary);
+  margin-bottom: 16px;
+}
