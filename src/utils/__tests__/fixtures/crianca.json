@@ -1,0 +1,78 @@
+{
+  "id": 1205,
+  "total_value": "180.00",
+  "advance_payment": "50.00",
+  "remaining_payment": "130.00",
+  "employee_name": "Ana Atendente",
+  "attendant_name": "Ana Atendente",
+  "order_date": "2026-11-24",
+  "prova_date": null,
+  "retirada_date": "2026-12-11",
+  "devolucao_date": "2026-12-15",
+  "production_date": null,
+  "data_recusa": null,
+  "data_finalizado": null,
+  "client": {
+    "id": 81,
+    "name": "Lucas Pequeno",
+    "cpf": "CRIANCA-81",
+    "person_type": { "id": 3, "type": "CLIENTE" },
+    "contacts": [{ "id": 94, "email": "mae@exemplo.com", "phone": "5534955554444" }],
+    "addresses": [
+      {
+        "id": 57,
+        "cep": "38402000",
+        "rua": "Rua B",
+        "numero": "5",
+        "bairro": "Tibery",
+        "complemento": "",
+        "cidade": { "id": 3170206, "name": "Uberlândia", "uf": "MG" }
+      }
+    ],
+    "is_infant": true
+  },
+  "justification_refusal": null,
+  "event_date": "2026-12-12",
+  "event_name": "Casamento Silva",
+  "ordem_servico": {
+    "data_pedido": "2026-11-24",
+    "data_evento": "2026-12-12",
+    "data_retirada": "2026-12-11",
+    "data_devolucao": "2026-12-15",
+    "data_prova": null,
+    "modalidade": "Aluguel",
+    "ocasiao": "PAJEM",
+    "origem": "CLIENTE",
+    "event_id": 8,
+    "event_name": "Casamento Silva",
+    "employee_id": 4,
+    "employee_name": "Ana Atendente",
+    "is_partnership": false,
+    "partnership_type": "",
+    "partnership_authorized_by": null,
+    "observacoes": "",
+    "itens": [
+      {
+        "tipo": "paleto",
+        "cor": "Preto",
+        "extras": "",
+        "venda": false,
+        "extensor": false,
+        "numero": "8",
+        "manga": "",
+        "marca": "",
+        "ajuste": ""
+      }
+    ],
+    "acessorios": [],
+    "pagamento": {
+      "total": 180.0,
+      "sinal": 50.0,
+      "restante": 130.0,
+      "forma_pagamento": "dinheiro",
+      "sinal_total": 50.0,
+      "pago_total": 50.0,
+      "payment_details": []
+    }
+  }
+}

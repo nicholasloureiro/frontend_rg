@@ -1,0 +1,70 @@
+{
+  "id": 1202,
+  "total_value": "890.00",
+  "advance_payment": "890.00",
+  "remaining_payment": "0.00",
+  "employee_name": "Ana Atendente",
+  "attendant_name": "Ana Atendente",
+  "order_date": "2026-11-21",
+  "prova_date": null,
+  "retirada_date": "2026-11-28",
+  "devolucao_date": null,
+  "production_date": null,
+  "data_recusa": null,
+  "data_finalizado": null,
+  "client": {
+    "id": 78,
+    "name": "Carlos Souza",
+    "cpf": "11144477735",
+    "person_type": { "id": 3, "type": "CLIENTE" },
+    "contacts": [{ "id": 91, "email": "", "phone": "+5534988887777" }],
+    "addresses": [],
+    "is_infant": false
+  },
+  "justification_refusal": null,
+  "event_date": null,
+  "event_name": null,
+  "ordem_servico": {
+    "data_pedido": "2026-11-21",
+    "data_evento": null,
+    "data_retirada": "2026-11-28",
+    "data_devolucao": null,
+    "data_prova": null,
+    "modalidade": "Venda",
+    "ocasiao": "FORMANDO",
+    "origem": "FACHADA",
+    "event_id": null,
+    "event_name": null,
+    "employee_id": 4,
+    "employee_name": "Ana Atendente",
+    "is_partnership": false,
+    "partnership_type": "",
+    "partnership_authorized_by": null,
+    "observacoes": "",
+    "itens": [
+      {
+        "tipo": "paleto",
+        "cor": "Azul Marinho",
+        "extras": "",
+        "venda": true,
+        "extensor": false,
+        "numero": "48",
+        "manga": "60",
+        "marca": "4",
+        "ajuste": ""
+      }
+    ],
+    "acessorios": [
+      { "tipo": "gravata", "numero": "", "cor": "Azul", "descricao": "riscada", "marca": "", "extensor": false, "venda": true }
+    ],
+    "pagamento": {
+      "total": 890.0,
+      "sinal": 890.0,
+      "restante": 0,
+      "forma_pagamento": "credito",
+      "sinal_total": 890.0,
+      "pago_total": 890.0,
+      "payment_details": []
+    }
+  }
+}

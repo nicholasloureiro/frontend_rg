@@ -1,0 +1,65 @@
+{
+  "id": 1204,
+  "total_value": "300.00",
+  "advance_payment": "0.00",
+  "remaining_payment": "300.00",
+  "employee_name": "Ana Atendente",
+  "attendant_name": "Ana Atendente",
+  "order_date": "2026-11-23",
+  "prova_date": null,
+  "retirada_date": "2026-12-05",
+  "devolucao_date": "2026-12-09",
+  "production_date": null,
+  "data_recusa": null,
+  "data_finalizado": null,
+  "client": {
+    "id": 80,
+    "name": "Marcos Reis",
+    "cpf": "71428793860",
+    "person_type": { "id": 3, "type": "CLIENTE" },
+    "contacts": [{ "id": 93, "email": "", "phone": "5534966665555" }],
+    "addresses": [],
+    "is_infant": false
+  },
+  "justification_refusal": null,
+  "event_date": "2026-12-06",
+  "event_name": null,
+  "ordem_servico": {
+    "data_pedido": "2026-11-23",
+    "data_evento": "2026-12-06",
+    "data_retirada": "2026-12-05",
+    "data_devolucao": "2026-12-09",
+    "data_prova": null,
+    "modalidade": "Aluguel",
+    "ocasiao": "CONVIDADO",
+    "origem": "SITE",
+    "event_id": null,
+    "event_name": null,
+    "employee_id": 4,
+    "employee_name": "Ana Atendente",
+    "is_partnership": false,
+    "partnership_type": "",
+    "partnership_authorized_by": null,
+    "observacoes": "",
+    "itens": [
+      {
+        "tipo": "colete",
+        "cor": "Bege",
+        "extras": "abotoamento duplo",
+        "venda": false,
+        "extensor": false,
+        "marca": ""
+      }
+    ],
+    "acessorios": [],
+    "pagamento": {
+      "total": 300.0,
+      "sinal": 0,
+      "restante": 300.0,
+      "forma_pagamento": "",
+      "sinal_total": 0,
+      "pago_total": 0,
+      "payment_details": []
+    }
+  }
+}

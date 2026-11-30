@@ -1,0 +1,105 @@
+{
+  "id": 1203,
+  "total_value": "620.00",
+  "advance_payment": "200.00",
+  "remaining_payment": "420.00",
+  "employee_name": "Ana Atendente",
+  "attendant_name": "Ana Atendente",
+  "order_date": "2026-11-22",
+  "prova_date": null,
+  "retirada_date": "2026-12-18",
+  "devolucao_date": "2026-12-22",
+  "production_date": null,
+  "data_recusa": null,
+  "data_finalizado": null,
+  "client": {
+    "id": 79,
+    "name": "Pedro Lima",
+    "cpf": "39053344705",
+    "person_type": { "id": 3, "type": "CLIENTE" },
+    "contacts": [{ "id": 92, "email": "pedro@exemplo.com", "phone": "5534977776666" }],
+    "addresses": [
+      {
+        "id": 56,
+        "cep": "38401000",
+        "rua": "Av. Brasil",
+        "numero": "2000",
+        "bairro": "Brasil",
+        "complemento": "",
+        "cidade": { "id": 3170206, "name": "Uberlândia", "uf": "MG" }
+      }
+    ],
+    "is_infant": false
+  },
+  "justification_refusal": null,
+  "event_date": "2026-12-19",
+  "event_name": null,
+  "ordem_servico": {
+    "data_pedido": "2026-11-22",
+    "data_evento": "2026-12-19",
+    "data_retirada": "2026-12-18",
+    "data_devolucao": "2026-12-22",
+    "data_prova": null,
+    "modalidade": "Aluguel + Venda",
+    "ocasiao": "PADRINHO",
+    "origem": "INDICACAO",
+    "event_id": null,
+    "event_name": null,
+    "employee_id": 4,
+    "employee_name": "Ana Atendente",
+    "is_partnership": false,
+    "partnership_type": "",
+    "partnership_authorized_by": null,
+    "observacoes": "",
+    "itens": [
+      {
+        "tipo": "paleto",
+        "cor": "Cinza",
+        "extras": "",
+        "venda": false,
+        "extensor": false,
+        "numero": "52",
+        "manga": "63",
+        "marca": "3",
+        "ajuste": ""
+      },
+      {
+        "tipo": "camisa",
+        "cor": "Branca",
+        "extras": "punho duplo",
+        "venda": true,
+        "extensor": false,
+        "numero": "4",
+        "manga": "65",
+        "marca": "5",
+        "ajuste": ""
+      },
+      {
+        "tipo": "calca",
+        "cor": "Cinza",
+        "extras": "",
+        "venda": false,
+        "extensor": false,
+        "numero": null,
+        "cintura": "92",
+        "perna": "106",
+        "marca": "3",
+        "ajuste_cintura": "",
+        "ajuste_comprimento": "3"
+      }
+    ],
+    "acessorios": [
+      { "tipo": "gravata", "numero": "", "cor": "Prata", "descricao": "", "marca": "", "extensor": false, "venda": true },
+      { "tipo": "lenco", "numero": "", "cor": "Prata", "descricao": "", "marca": "", "extensor": false, "venda": false }
+    ],
+    "pagamento": {
+      "total": 620.0,
+      "sinal": 200.0,
+      "restante": 420.0,
+      "forma_pagamento": "dinheiro",
+      "sinal_total": 200.0,
+      "pago_total": 200.0,
+      "payment_details": []
+    }
+  }
+}

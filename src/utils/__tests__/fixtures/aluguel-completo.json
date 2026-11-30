@@ -1,0 +1,112 @@
+{
+  "id": 1201,
+  "total_value": "450.00",
+  "advance_payment": "150.00",
+  "remaining_payment": "300.00",
+  "employee_name": "Ana Atendente",
+  "attendant_name": "Ana Atendente",
+  "order_date": "2026-11-20",
+  "prova_date": "2026-12-01",
+  "retirada_date": "2026-12-10",
+  "devolucao_date": "2026-12-15",
+  "production_date": null,
+  "data_recusa": null,
+  "data_finalizado": null,
+  "client": {
+    "id": 77,
+    "name": "joão da silva",
+    "cpf": "52998224725",
+    "person_type": { "id": 3, "type": "CLIENTE" },
+    "contacts": [{ "id": 90, "email": "joao@exemplo.com", "phone": "5534999998888" }],
+    "addresses": [
+      {
+        "id": 55,
+        "cep": "38400000",
+        "rua": "rua das flores",
+        "numero": "100",
+        "bairro": "centro",
+        "complemento": "apto 2",
+        "cidade": { "id": 3170206, "name": "Uberlândia", "uf": "MG" }
+      }
+    ],
+    "is_infant": false
+  },
+  "justification_refusal": null,
+  "event_date": "2026-12-12",
+  "event_name": "Casamento Silva",
+  "ordem_servico": {
+    "data_pedido": "2026-11-20",
+    "data_evento": "2026-12-12",
+    "data_retirada": "2026-12-10",
+    "data_devolucao": "2026-12-15",
+    "data_prova": "2026-12-01",
+    "modalidade": "Aluguel",
+    "ocasiao": "NOIVO",
+    "origem": "INSTAGRAM",
+    "event_id": 8,
+    "event_name": "Casamento Silva",
+    "employee_id": 4,
+    "employee_name": "Ana Atendente",
+    "is_partnership": false,
+    "partnership_type": "",
+    "partnership_authorized_by": null,
+    "observacoes": "",
+    "itens": [
+      {
+        "tipo": "paleto",
+        "cor": "Preto",
+        "extras": "lapela de cetim",
+        "venda": false,
+        "extensor": false,
+        "numero": "50",
+        "manga": "62",
+        "marca": "3",
+        "ajuste": "2"
+      },
+      {
+        "tipo": "camisa",
+        "cor": "Branca",
+        "extras": "",
+        "venda": false,
+        "extensor": false,
+        "numero": "3",
+        "manga": "64",
+        "marca": "5",
+        "ajuste": ""
+      },
+      {
+        "tipo": "calca",
+        "cor": "Preto",
+        "extras": "barra italiana",
+        "venda": false,
+        "extensor": false,
+        "numero": "44",
+        "cintura": "88",
+        "perna": "104",
+        "marca": "3",
+        "ajuste_cintura": "2",
+        "ajuste_comprimento": ""
+      }
+    ],
+    "acessorios": [
+      { "tipo": "suspensorio", "numero": "", "cor": "Preto", "descricao": "clip", "marca": "", "extensor": false, "venda": false },
+      { "tipo": "passante", "numero": "", "cor": "Vinho", "descricao": "cetim", "marca": "", "extensor": true, "venda": false },
+      { "tipo": "lenco", "numero": "", "cor": "Vinho", "descricao": "", "marca": "", "extensor": false, "venda": false },
+      { "tipo": "gravata", "numero": "", "cor": "Vinho", "descricao": "lisa", "marca": "", "extensor": false, "venda": false },
+      { "tipo": "cinto", "numero": "90", "cor": "Preto", "descricao": "fivela prata", "marca": "2", "extensor": false, "venda": false },
+      { "tipo": "sapato", "numero": "41", "cor": "Preto", "descricao": "verniz", "marca": "6", "extensor": false, "venda": false },
+      { "tipo": "meia", "numero": "", "cor": "Preto", "descricao": "social", "marca": "", "extensor": false, "venda": false }
+    ],
+    "pagamento": {
+      "total": 450.0,
+      "sinal": 150.0,
+      "restante": 300.0,
+      "forma_pagamento": "pix",
+      "sinal_total": 150.0,
+      "pago_total": 150.0,
+      "payment_details": [
+        { "id": "a1", "tipo": "sinal", "amount": 150.0, "forma_pagamento": "pix", "parcelas": null, "data": "2026-11-20T14:03:00-03:00" }
+      ]
+    }
+  }
+}

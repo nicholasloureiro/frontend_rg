@@ -12,7 +12,7 @@ import {
   mascaraCEP,
   formatarTelefoneParaExibicao,
 } from "../utils/Mascaras";
-import { buildServiceOrderPayload } from "../utils/osPayload";
+import { orderToForm, buildOsPayload } from "../utils/osMappers";
 import { shouldSkipEnterAdvance } from "../utils/formKeyboard";
 import {
   PALETO_NUMEROS,
@@ -730,213 +730,7 @@ const OrdemServico = () => {
   // Função para selecionar uma ordem da lista
   const handleSelectOrder = (order) => {
     setSelectedOrder(order);
-
-    // Extrair dados diretamente da ordem selecionada
-    const client = order.client || {};
-    const contact = client.contacts?.[0] || {};
-    const address = client.addresses?.[0] || {};
-    const city = address.cidade || {};
-
-    // Formatar o telefone para o componente PhoneInput
-    let telefoneFormatado = "";
-    if (contact.phone) {
-      telefoneFormatado = contact.phone.startsWith("+")
-        ? contact.phone
-        : `+55${contact.phone.substring(2)}`;
-    }
-
-    // Dados de OS detalhados
-    const os = order.ordem_servico || {};
-    const itens = Array.isArray(os.itens) ? os.itens : [];
-    const acessorios = Array.isArray(os.acessorios) ? os.acessorios : [];
-
-    const findItem = (tipo) => itens.find((i) => i.tipo === tipo) || {};
-    const findAcessorio = (tipo) =>
-      acessorios.find((a) => a.tipo === tipo) || {};
-
-    // Itens principais
-    const paleto = findItem("paleto");
-    const camisa = findItem("camisa");
-    const calca = findItem("calca");
-    const colete = findItem("colete");
-
-    // Acessórios
-    const suspensorio = findAcessorio("suspensorio");
-    const passante = findAcessorio("passante");
-    const lenco = findAcessorio("lenco");
-    const gravata = findAcessorio("gravata");
-    const cinto = findAcessorio("cinto");
-    const sapato = findAcessorio("sapato");
-    const meia = findAcessorio("meia");
-    const presentes = { suspensorio, passante, lenco, gravata, cinto, sapato, meia, colete };
-
-    // Itens vendidos (quando modalidade for Aluguel + Venda)
-    const modalidade = os.modalidade || "Aluguel";
-    const itensVendidos =
-      modalidade === "Aluguel + Venda"
-        ? [
-            ...itens.filter((i) => i.venda).map((i) => i.tipo),
-            ...acessorios.filter((a) => a.venda).map((a) => a.tipo),
-          ]
-        : modalidade === "Venda"
-        ? [
-            "paleto",
-            "camisa",
-            "calca",
-            ...ACCESSORIES.filter((a) => presentes[a.key].tipo).map((a) => a.key),
-          ]
-        : [];
-
-    // Detectar se é cliente criança (CPF começa com CRIANCA- ou is_infant é true)
-    const isInfantClient = client.is_infant === true || (client.cpf && client.cpf.startsWith('CRIANCA-'));
-
-    // Mapear dados do cliente
-    const clientData = {
-      nome: client.name || "",
-      telefone: telefoneFormatado,
-      email: contact.email || "",
-      cpf: isInfantClient ? "" : (client.cpf || ""),
-      isInfant: isInfantClient,
-      cep: address.cep || "",
-      rua: address.rua || "",
-      numero: address.numero || "",
-      bairro: address.bairro || "",
-      complemento: address.complemento || "",
-      cidade: city.name || "",
-    };
-
-    // Pagamento e datas (prioriza dados dentro de ordem_servico)
-    const pagamento = os.pagamento || {};
-
-    const mappedData = {
-      // Cliente
-      ...clientData,
-
-      // Controle de itens vendidos
-      itensVendidos,
-
-      // Paletó
-      incluirPaleto: !!paleto.tipo,
-      paletoNumero: paleto.numero || "",
-      paletoCor: paleto.cor || "",
-      paletoManga: paleto.manga || "",
-      paletoMarca: paleto.marca ? String(paleto.marca) : "",
-      paletoAjuste: !!(paleto.ajuste && String(paleto.ajuste).trim() !== ""),
-      paletoAjusteValor: paleto.ajuste ? String(paleto.ajuste) : "",
-      paletoExtras: paleto.extras || "",
-
-      // Camisa
-      incluirCamisa: !!camisa.tipo,
-      camisaNumero: camisa.numero || "",
-      camisaCor: camisa.cor || "",
-      camisaManga: camisa.manga || "",
-      camisaMarca: camisa.marca ? String(camisa.marca) : "",
-      camisaExtras: camisa.extras || "",
-
-      // Calça
-      incluirCalca: !!calca.tipo,
-      calcaNumero: calca.numero || "",
-      calcaCor: calca.cor || "",
-      calcaCintura: calca.cintura || "",
-      calcaPerna: calca.perna || "",
-      calcaMarca: calca.marca ? String(calca.marca) : "",
-      calcaAjusteCos: !!(
-        calca.ajuste_cintura && String(calca.ajuste_cintura).trim() !== ""
-      ),
-      calcaAjusteComprimento: !!(
-        calca.ajuste_comprimento &&
-        String(calca.ajuste_comprimento).trim() !== ""
-      ),
-      calcaAjusteCosValor: calca.ajuste_cintura
-        ? String(calca.ajuste_cintura)
-        : "",
-      calcaAjusteComprimentoValor: calca.ajuste_comprimento
-        ? String(calca.ajuste_comprimento)
-        : "",
-      calcaExtras: calca.extras || "",
-
-      // Acessórios
-      suspensorio: !!suspensorio.tipo,
-      suspensorioCor: suspensorio.cor || "",
-      suspensorioDescricao: suspensorio.descricao || "",
-      passante: !!passante.tipo,
-      passanteCor: passante.cor || "",
-      passanteExtensor: !!passante.extensor,
-      passanteDescricao: passante.descricao || "",
-      lenco: !!lenco.tipo,
-      lencoCor: lenco.cor || "",
-      lencoDescricao: lenco.descricao || "",
-      gravata: !!gravata.tipo,
-      gravataDescricao: gravata.descricao || "",
-      gravataCor: gravata.cor || "",
-      cinto: !!cinto.tipo,
-      cintoCor: cinto.cor || "",
-      cintoComprimento: cinto.numero || cinto.comprimento || "",
-      cintoMarca: cinto.marca ? String(cinto.marca) : "",
-      cintoDescricao: cinto.descricao || "",
-      sapato: !!sapato.tipo,
-      sapatoDescricao: sapato.descricao || "",
-      sapatoCor: sapato.cor || "",
-      sapatoNumero: sapato.numero || "",
-      sapatoMarca: sapato.marca ? String(sapato.marca) : "",
-      meia: !!meia.tipo,
-      meiaCor: meia.cor || "",
-      meiaDescricao: meia.descricao || "",
-      colete: !!colete.tipo,
-      coleteNumero: colete.numero || "",
-      coleteCor: colete.cor || "",
-      coleteDescricao: colete.extras || "",
-
-      // Pagamento
-      dataPedido: order.order_date || os.data_pedido || "",
-      dataEvento: os.data_evento || order.event_date || "",
-      ocasiao: os.ocasiao || order.occasion || "",
-      tipoPagamento: modalidade,
-      formaPagamento: os.forma_pagamento || pagamento.forma_pagamento || "",
-      total:
-        (pagamento.total ?? order.total_value ?? "") !== ""
-          ? String(pagamento.total ?? order.total_value)
-          : "",
-      // sinalForms: mapear pagamentos existentes para UI (valor + forma)
-      sinal:
-        pagamento.sinal && typeof pagamento.sinal === "number"
-          ? String(pagamento.sinal)
-          : (pagamento.sinal ?? order.advance_payment ?? "") !== ""
-          ? String(pagamento.sinal ?? order.advance_payment)
-          : "",
-      sinalForms:
-        pagamento.sinal && Array.isArray(pagamento.sinal.pagamentos)
-          ? pagamento.sinal.pagamentos.map((p) => ({
-              amount: p.amount != null ? String(p.amount) : "",
-              forma_pagamento: p.forma_pagamento || "",
-            }))
-          : pagamento.sinal != null && typeof pagamento.sinal !== "object"
-          ? [
-              {
-                amount: String(pagamento.sinal),
-                forma_pagamento: pagamento.forma_pagamento || "",
-              },
-            ]
-          : order.advance_payment
-          ? [
-              {
-                amount: String(order.advance_payment),
-                forma_pagamento: pagamento.forma_pagamento || "",
-              },
-            ]
-          : [{ amount: "", forma_pagamento: "" }],
-      restante:
-        (pagamento.restante ?? order.remaining_payment ?? "") !== ""
-          ? String(pagamento.restante ?? order.remaining_payment)
-          : "",
-      dataRetirada: os.data_retirada || order.retirada_date || "",
-      // Data da prova (opcional)
-      dataProva: os.data_prova || null,
-      dataDevolucao: os.data_devolucao || order.devolucao_date || "",
-      // Parceria
-      isPartnership: os.is_partnership || false,
-      partnershipType: os.partnership_type || "",
-    };
+    const mappedData = orderToForm(order);
 
     setFormData(mappedData);
     setInputValues(mappedData);
@@ -998,10 +792,7 @@ const OrdemServico = () => {
     submittingRef.current = true;
     setLoading(true);
     try {
-      const payload = buildServiceOrderPayload(formData, {
-        sinalForms,
-        itensVendidos: getItensVendidos(),
-      });
+      const payload = buildOsPayload({ form: formData, sinalForms });
       await serviceOrderService.updateServiceOrder(selectedOrder.id, payload);
       Swal.fire({
         icon: "success",
@@ -1035,11 +826,7 @@ const OrdemServico = () => {
     submittingRef.current = true;
     setLoading(true);
     try {
-      const payload = buildServiceOrderPayload(formData, {
-        sinalForms,
-        itensVendidos: getItensVendidos(),
-        draft: true,
-      });
+      const payload = buildOsPayload({ form: formData, sinalForms, draft: true });
       await serviceOrderService.updateServiceOrder(selectedOrder.id, payload, true);
       Swal.fire({
         icon: "success",
@@ -2803,33 +2590,6 @@ const OrdemServico = () => {
 
     const brand = brands.find((b) => b.id.toString() === brandId.toString());
     return brand ? capitalizeText(brand.description) : "Não informada";
-  };
-
-  // Função para determinar itens vendidos baseado na modalidade
-  const getItensVendidos = () => {
-    const modalidade = inputValues.tipoPagamento;
-
-    if (modalidade === "Venda") {
-      // Apenas os itens marcados para serem incluídos são vendidos
-      const itensVendidos = [];
-
-      if (formData.incluirPaleto) itensVendidos.push("paleto");
-      if (formData.incluirCamisa) itensVendidos.push("camisa");
-      if (formData.incluirCalca) itensVendidos.push("calca");
-
-      // Adicionar acessórios se selecionados
-      itensVendidos.push(...selectedAccessoryKeys(formData));
-
-      return itensVendidos;
-    } else if (modalidade === "Aluguel") {
-      // Nenhum item é vendido
-      return [];
-    } else if (modalidade === "Aluguel + Venda") {
-      // Usar seleção manual do usuário
-      return inputValues.itensVendidos || [];
-    }
-
-    return [];
   };
 
   // Componente para exibir mensagens de erro
