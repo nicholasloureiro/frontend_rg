@@ -1,4 +1,3 @@
-import { useRef } from "react";
 import { useSelector } from "react-redux";
 import ZonaHoje from "./ZonaHoje";
 import ZonaResultados from "./ZonaResultados";
@@ -11,7 +10,6 @@ import "../../styles/Painel.css";
 const hora = (d) => (d ? formatTimeBR(d.toISOString()) : null);
 
 export function PainelView({ filtros, alterar, hoje, painel, mostrarFinanceiro = false }) {
-  const raiz = useRef(null);
   const { data, status, error, atualizadoEm, motivo, refetch } = painel;
   const carregando = status === "carregando";
   const atualizando = status === "atualizando";
@@ -21,7 +19,7 @@ export function PainelView({ filtros, alterar, hoje, painel, mostrarFinanceiro =
   const semDados = status === "erro";
 
   return (
-    <div className="dash" ref={raiz}>
+    <div className="dash">
       <div className="dash__corpo">
         <div className="dash__topo">
           {atualizadoEm && <span className="dash__atualizado">Atualizado às {hora(atualizadoEm)}</span>}
@@ -47,7 +45,6 @@ export function PainelView({ filtros, alterar, hoje, painel, mostrarFinanceiro =
           erroComDados={Boolean(error && data)}
           atualizadoEm={hora(atualizadoEm)}
           onTentar={refetch}
-          raiz={raiz}
           mostrarFinanceiro={mostrarFinanceiro}
         />
       </div>

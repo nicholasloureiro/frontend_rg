@@ -9,16 +9,17 @@ const ler = (el) => {
 
 // Nivo draws on SVG with JS colour props, not CSS, so it needs the token values
 // themselves; they are re-read when the app switches <html data-theme>.
-export function useDashTokens(ref) {
+// Takes the element itself (from a callback ref) so the tokens are read as
+// soon as the chart container mounts, even after a skeleton or a table view.
+export function useDashTokens(el) {
   const [tokens, setTokens] = useState(null);
   useEffect(() => {
-    const el = ref.current;
     if (!el) return undefined;
     setTokens(ler(el));
     const obs = new MutationObserver(() => setTokens(ler(el)));
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     return () => obs.disconnect();
-  }, [ref]);
+  }, [el]);
   return tokens;
 }
 

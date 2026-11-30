@@ -4,6 +4,8 @@ import KpiRecebido from "./KpiRecebido";
 import KpiVendido from "./KpiVendido";
 import KpiAtendimentos from "./KpiAtendimentos";
 import KpiTicketMedio from "./KpiTicketMedio";
+import TendenciaDiaria from "./TendenciaDiaria";
+import TabelaAtendentes from "./TabelaAtendentes";
 
 /**
  * Zone 2: everything here follows the filters. Self-contained so it can be
@@ -45,13 +47,24 @@ export default function ZonaResultados({
         <EstadoErro mensagem="Não foi possível carregar o painel." onTentar={onTentar} />
       ) : (
         <div className="dash__grade">
-          <KpiRecebido {...kpiProps} hoje={hoje} mostrarFinanceiro={mostrarFinanceiro} />
-          {/* One card on a phone, three cards from 620 px up (CSS display: contents). */}
-          <div className="kpi-grupo">
-            <KpiVendido {...kpiProps} />
-            <KpiAtendimentos {...kpiProps} />
-            <KpiTicketMedio {...kpiProps} />
+          <div className="kpi-faixa">
+            <KpiRecebido {...kpiProps} hoje={hoje} mostrarFinanceiro={mostrarFinanceiro} />
+            {/* One card on a phone, three cards from 620 px up (CSS display: contents). */}
+            <div className="kpi-grupo">
+              <KpiVendido {...kpiProps} />
+              <KpiAtendimentos {...kpiProps} />
+              <KpiTicketMedio {...kpiProps} />
+            </div>
           </div>
+          <TendenciaDiaria serieDiaria={data?.serie_diaria} estado={estado} hoje={hoje} />
+          <TabelaAtendentes
+            vendido={data?.atendentes_total_vendido}
+            conversao={data?.atendentes_taxa_conversao}
+            kpis={data?.kpis}
+            filtros={filtros}
+            alterar={alterar}
+            estado={estado}
+          />
         </div>
       )}
     </section>

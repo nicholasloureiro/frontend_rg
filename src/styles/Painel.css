@@ -504,7 +504,7 @@
 }
 
 .os-linha__meta {
-  display: contents;
+  display: none;
 }
 
 @container cartao (max-width: 559px) {
@@ -744,7 +744,13 @@
   font-weight: 600;
   line-height: 1.2;
   color: var(--dash-ink);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+}
+
+.kpi-faixa {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
 }
 
 .kpi__valor--heroi {
@@ -1026,9 +1032,15 @@
   overflow-wrap: anywhere;
 }
 
-.atend__num {
+.atend__num,
+.atend__valor {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+/* The bar list's named area does not exist in this grid. */
+.atend__linha .barras__trilho {
+  grid-area: auto;
 }
 
 .atend__conv {
@@ -1167,8 +1179,14 @@
   .col-os,
   .col-tendencia,
   .col-atendentes,
-  .col-av {
+  .col-av,
+  .kpi-faixa {
     grid-column: span 2;
+  }
+
+  .kpi-faixa {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
   }
 
   .col-av {
@@ -1247,13 +1265,16 @@
   }
 
   .col-cheia,
-  .col-atendentes { grid-column: span 12; }
+  .col-atendentes,
+  .kpi-faixa { grid-column: span 12; }
+
+  /* Own track sizes: on 12 columns "Vendido" got ~150 px and its value broke. */
+  .kpi-faixa {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 24px;
+  }
   .col-agenda { grid-column: span 5; }
   .col-os { grid-column: span 7; }
-  .col-recebido { grid-column: span 4; }
-  .col-vendido { grid-column: span 2; }
-  .col-atendimentos,
-  .col-ticket { grid-column: span 3; }
   .col-tendencia { grid-column: span 8; }
   .col-av { grid-column: span 4; order: 0; }
   .col-metade { grid-column: span 6; }
@@ -1319,5 +1340,11 @@
 @container dash (min-width: 620px) {
   .kpi--cartao {
     padding: 20px;
+  }
+}
+
+@container cartao (min-width: 560px) {
+  .dash-pilulas {
+    flex-wrap: wrap;
   }
 }
