@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { serviceOrderService } from '../services/serviceOrderService';
 import { clientService } from '../services/clientService';
@@ -7,6 +7,17 @@ import Header from '../components/Header';
 import HistorySearch from '../components/HistorySearch';
 import '../styles/ClienteHistorico.css';
 import Button from '../components/Button';
+import '../styles/PhaseChip.css';
+import { formatDateBR } from '../utils/dateTime';
+import { toNumber } from '../utils/money';
+import { phaseLabel, phaseClassName } from '../utils/orderPhases';
+
+const isAbort = (error) => error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED';
+
+const formatCurrency = (value) => {
+    if (value === null || value === undefined || value === '') return '—';
+    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(toNumber(value));
+};
 
 const ClienteHistorico = () => {
     const { id } = useParams();
@@ -17,115 +28,50 @@ const ClienteHistorico = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [isLoadingOrders, setIsLoadingOrders] = useState(false);
     const [error, setError] = useState(null);
+    const [ordersError, setOrdersError] = useState(null);
     const [expandedOrders, setExpandedOrders] = useState(new Set());
 
-    useEffect(() => {
-        if (id) {
-            loadClientData();
-        }
-    }, [id]);
-
-    const loadClientData = async () => {
-        setIsLoading(true);
-        setError(null);
-        try {
-            const [clientData] = await Promise.all([
-                clientService.buscarPorId(id),
-                loadServiceOrders(),
-            ]);
-            setClient(clientData);
-        } catch (error) {
-            console.error('Erro ao carregar dados do cliente:', error);
-            setError('Não foi possível carregar os dados do cliente.');
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    const loadServiceOrders = async () => {
+    const loadServiceOrders = useCallback(async () => {
         setIsLoadingOrders(true);
+        setOrdersError(null);
         try {
             const data = await serviceOrderService.getServiceOrdersByRenter(id);
-            const orders = Array.isArray(data) ? data : [];
+            const orders = Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
             setServiceOrders(orders);
-            setFilteredOrders(orders); // Inicializar com todas as ordens
-        } catch (error) {
-            console.error('Erro ao carregar histórico do cliente:', error);
-            setError('Não foi possível carregar o histórico de ordens de serviço.');
+            setFilteredOrders(orders);
+        } catch (err) {
+            if (isAbort(err)) return;
+            console.error('Erro ao carregar histórico do cliente:', err);
+            setOrdersError('Não foi possível carregar o histórico de ordens de serviço.');
         } finally {
             setIsLoadingOrders(false);
         }
-    };
+    }, [id]);
 
-    const formatCurrency = (value) => {
-        if (!value) return 'R$ 0,00';
-        const numericValue = parseFloat(value);
-        return new Intl.NumberFormat('pt-BR', {
-            style: 'currency',
-            currency: 'BRL'
-        }).format(numericValue);
-    };
-
-    const formatDate = (dateString) => {
-        if (!dateString) return '-';
-        try {
-            const date = new Date(dateString);
-            return date.toLocaleDateString('pt-BR');
-        } catch {
-            return '-';
+    // The two requests are independent: a failing history used to replace the
+    // whole page with "Erro ao carregar cliente" even when the client loaded.
+    const loadClientData = useCallback(async () => {
+        setIsLoading(true);
+        setError(null);
+        const [clientResult] = await Promise.allSettled([
+            clientService.buscarPorId(id),
+            loadServiceOrders(),
+        ]);
+        if (clientResult.status === 'fulfilled') {
+            setClient(clientResult.value);
+        } else {
+            console.error('Erro ao carregar dados do cliente:', clientResult.reason);
+            setError('Não foi possível carregar os dados do cliente.');
         }
-    };
+        setIsLoading(false);
+    }, [id, loadServiceOrders]);
 
-    const getStatusColor = (status) => {
-        if (!status) return '#9e9e9e';
-        
-        // Normalizar o status para maiúsculas e tratar variações
-        const normalizedStatus = status.toString().toUpperCase().trim();
-        
-        const statusMap = {
-            'PENDENTE': '#0095e2',
-            'EM_PRODUCAO': '#4067a2',
-            'AGUARDANDO_RETIRADA': '#ffb800',
-            'AGUARDANDO_DEVOLUCAO': '#1c3b4d',
-            'ATRASADO': '#f44336',
-            'RECUSADA': '#9e9e9e',
-            'FINALIZADO': '#4caf50',
-            // Variações que podem vir do backend
-            'RETIRADA': '#e2d502',
-            'DEVOLVIDA': '#4caf50',
-            'EM_ANDAMENTO': '#0095e2',
-            'FINALIZADA': '#4caf50',
-            'CANCELADA': '#9e9e9e',
-            'RECUSADO': '#9e9e9e',
-            'ATRASADA': '#f44336'
-        };
-        
-        return statusMap[normalizedStatus] || '#9e9e9e';
-    };
+    useEffect(() => {
+        if (id) loadClientData();
+    }, [id, loadClientData]);
 
-    const getStatusLabel = (status) => {
-        if (!status) return 'Não definido';
-        
-        const statusMap = {
-            'PENDENTE': 'Pendente',
-            'AGUARDANDO_RETIRADA': 'Aguardando Retirada',
-            'AGUARDANDO_DEVOLUCAO': 'Aguardando Devolução',
-            'ATRASADO': 'Atrasado',
-            'RECUSADA': 'Recusada',
-            'FINALIZADO': 'Finalizado',
-            // Variações que podem vir do backend
-            'RETIRADA': 'Aguardando Retirada',
-            'DEVOLVIDA': 'Finalizado',
-            'EM_ANDAMENTO': 'Pendente',
-            'FINALIZADA': 'Finalizado',
-            'CANCELADA': 'Recusada',
-            'RECUSADO': 'Recusada',
-            'ATRASADA': 'Atrasado'
-        };
-        
-        const normalizedStatus = status.toString().toUpperCase().trim();
-        return statusMap[normalizedStatus] || capitalizeText(status);
-    };
+    // Calendar days from the API; new Date("YYYY-MM-DD") showed the day before (OS-4).
+    const formatDate = (value) => formatDateBR(value);
 
     const toggleOrderExpansion = (orderId) => {
         setExpandedOrders(prev => {
@@ -177,6 +123,7 @@ const ClienteHistorico = () => {
                         <h3>Erro ao carregar cliente</h3>
                         <p>{error || 'Cliente não encontrado.'}</p>
                         <button
+                            type="button"
                             className="btn-retry"
                             onClick={loadClientData}
                             disabled={isLoading}
@@ -244,7 +191,14 @@ const ClienteHistorico = () => {
                         </div>
                     </div>
 
-                    {isLoadingOrders ? (
+                    {ordersError ? (
+                        <div className="orders-error" role="alert">
+                            <p>{ordersError}</p>
+                            <button type="button" className="btn-retry" onClick={loadServiceOrders} disabled={isLoadingOrders}>
+                                {isLoadingOrders ? 'Tentando…' : 'Tentar novamente'}
+                            </button>
+                        </div>
+                    ) : isLoadingOrders ? (
                         <div className="loading-state">
                             <div className="spinner"></div>
                             <p>Carregando histórico...</p>
@@ -273,12 +227,9 @@ const ClienteHistorico = () => {
                                                 onClick={() => toggleOrderExpansion(order.id)}
                                             >
                                                 <div className="order-id">
-                                                    <strong>Ordem #{order.id}</strong>
-                                                    <span 
-                                                        className="status-badge"
-                                                        style={{ backgroundColor: getStatusColor(order.phase_status) }}
-                                                    >
-                                                        {getStatusLabel(order.phase_status)}
+                                                    <strong>OS #{order.id}</strong>
+                                                    <span className={phaseClassName(order.phase_status)}>
+                                                        {phaseLabel(order.phase_status)}
                                                     </span>
                                                 </div>
                                                 <div className="order-header-right">

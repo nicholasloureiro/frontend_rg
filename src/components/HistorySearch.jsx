@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import '../styles/HistorySearch.css';
+import { phaseLabel } from '../utils/orderPhases';
 
 const HistorySearch = ({ 
   serviceOrders, 
@@ -35,7 +36,10 @@ const HistorySearch = ({
         order.employee_name || '',
         order.attendant_name || '',
         order.id?.toString() || '',
-        order.phase_name || '',
+        // The API sends phase_status; phase_name never existed, so phase
+        // searches matched nothing. The label lets "cancelada" match too.
+        order.phase_status || '',
+        order.phase_status ? phaseLabel(order.phase_status) : '',
         order.justificativa_atraso || ''
       ].join(' ').toLowerCase();
 
