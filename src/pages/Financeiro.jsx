@@ -1,87 +1,35 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { createRoot } from 'react-dom/client';
+import Pagination from '@mui/material/Pagination';
 import { formatCurrency } from '../utils/format';
 import '../styles/Financeiro.css';
-import { getFinanceSummary, postCloseCash, postVirtualPayment } from '../services/financeService';
+import { getFinanceSummary, postVirtualPayment } from '../services/financeService';
 import { serviceOrderService } from '../services/serviceOrderService';
 import { clientService } from '../services/clientService';
 import { useAuth } from '../hooks/useAuth';
 import Header from '../components/Header';
 import InputDate from '../components/InputDate';
-import { capitalizeText } from '../utils/capitalizeText';
-import Swal from 'sweetalert2';
-import { createRoot } from 'react-dom/client';
-import CustomSelect from '../components/CustomSelect';
 import Button from '../components/Button';
-import Pagination from '@mui/material/Pagination';
-
-const methodLabels = {
-  DINHEIRO: 'Dinheiro',
-  PIX: 'PIX',
-  CARTAO: 'Cartão',
-  CREDITO: 'Credito',
-  DEBITO: 'Débito',
-  BOLETO: 'Boleto',
-  TRANSFERENCIA: 'Transferência',
-  OUTROS: 'Outros',
-};
+import { capitalizeText } from '../utils/capitalizeText';
+import { toNumber } from '../utils/money';
+import { formatDateBR, formatTimeBR, todaySaoPaulo, toLocalIsoDate, parseLocalDate } from '../utils/dateTime';
+import {
+  INSTALLMENT_OPTIONS,
+  normalizePaymentMethod,
+  paymentMethodLabel,
+  paymentMethodOptions,
+} from '../utils/paymentMethods';
+import { buildPaymentEntryPatch, entryDateParts, methodCards, transactionKey } from '../utils/financeTransactions';
+import { apiErrorMessage } from '../utils/apiError';
+import { appSwal, confirmDestructive } from '../utils/swal';
 
 const methodAccentClass = {
-  DINHEIRO: 'cash',
-  PIX: 'pix',
-  CARTAO: 'card',
-  CREDITO: 'card',
-  DEBITO: 'card',
-  BOLETO: 'boleto',
-  TRANSFERENCIA: 'transfer',
-};
-
-
-const normalizeAmount = (value) => {
-  if (value == null) return 0;
-  const numeric = typeof value === 'number' ? value : parseFloat(String(value).replace(',', '.'));
-  return Number.isNaN(numeric) ? 0 : numeric;
-};
-
-const normalizeSummary = (payload) => {
-  if (!payload) {
-    return {
-      total_transactions: 0,
-      total_amount: 0,
-      totals_by_method: {},
-      transactions: [],
-    };
-  }
-
-  const totalsByMethod = Object.entries(payload.totals_by_method || {}).reduce((acc, [method, amount]) => {
-    acc[method] = normalizeAmount(amount);
-    return acc;
-  }, {});
-
-  const transactions = Array.isArray(payload.transactions)
-    ? payload.transactions.map((tx, idx) => ({
-      ...tx,
-      amount: normalizeAmount(tx.amount),
-      _internalId: `${tx.order_id || idx}-${tx.date || idx}-${tx.transaction_type || idx}`,
-    }))
-    : [];
-
-  return {
-    total_transactions: payload.total_transactions ?? transactions.length,
-    total_amount: normalizeAmount(payload.total_amount),
-    totals_by_method: totalsByMethod,
-    transactions,
-  };
-};
-
-const formatDate = (value) => {
-  if (!value) return '—';
-  // Adiciona T00:00:00 para corrigir problema de fuso horário
-  const dateStr = typeof value === 'string' && value.match(/^\d{4}-\d{2}-\d{2}$/)
-    ? `${value}T00:00:00`
-    : value;
-  const dateObj = new Date(dateStr);
-  if (Number.isNaN(dateObj.getTime())) return value;
-  return new Intl.DateTimeFormat('pt-BR').format(dateObj);
+  dinheiro: 'cash',
+  pix: 'pix',
+  credito: 'card',
+  debito: 'card',
+  transferencia: 'transfer',
 };
 
 const typeLabels = {
@@ -90,6 +38,7 @@ const typeLabels = {
   indenizacao: 'Indenização',
   estorno: 'Estorno',
   parcial: 'Parcial',
+  voucher: 'Voucher',
 };
 
 const formatTransactionType = (type) => {
@@ -97,146 +46,311 @@ const formatTransactionType = (type) => {
   return typeLabels[type.toLowerCase()] || type.charAt(0).toUpperCase() + type.slice(1).toLowerCase();
 };
 
-const formatTime = (value) => {
-  if (!value) return '—';
-  // Se for apenas data (YYYY-MM-DD), não tem informação de hora
-  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return '—';
-  }
-  // Se tiver T00:00:00 (meia-noite), provavelmente não tem hora real
-  if (typeof value === 'string' && value.includes('T00:00:00')) {
-    return '—';
-  }
-  const dateObj = new Date(value);
-  if (Number.isNaN(dateObj.getTime())) return '—';
-  return dateObj.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-};
-
-const formatISODate = (dateObj) => {
-  const year = dateObj.getFullYear();
-  const month = String(dateObj.getMonth() + 1).padStart(2, '0');
-  const day = String(dateObj.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
-
-const getTodayLocal = () => {
-  const today = new Date();
-  return formatISODate(today);
-};
+const formatISODate = (dateObj) => toLocalIsoDate(dateObj);
 
 const getMonthRange = (value) => {
-  if (!value || !value.includes('-')) {
-    return { start_date: null, end_date: null };
-  }
-  const [year, month] = value.split('-').map((part) => Number(part));
-  if (Number.isNaN(year) || Number.isNaN(month)) {
-    return { start_date: null, end_date: null };
-  }
-
-  const startDate = new Date(year, month - 1, 1);
-  const endDate = new Date(year, month, 0);
-
+  if (!value || !value.includes('-')) return { start_date: null, end_date: null };
+  const [year, month] = value.split('-').map(Number);
+  if (Number.isNaN(year) || Number.isNaN(month)) return { start_date: null, end_date: null };
   return {
-    start_date: formatISODate(startDate),
-    end_date: formatISODate(endDate),
+    start_date: formatISODate(new Date(year, month - 1, 1)),
+    end_date: formatISODate(new Date(year, month, 0)),
   };
 };
 
-function getTodayLocalDateStr() {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const tzoffset = today.getTimezoneOffset() * 60000;
-  const localISO = new Date(today - tzoffset).toISOString().split('T')[0];
-  return localISO;
-}
+const normalizeSummary = (payload) => {
+  const transactions = Array.isArray(payload?.transactions)
+    ? payload.transactions.map((tx) => ({ ...tx, amount: toNumber(tx.amount) }))
+    : [];
+  const hasVoucherTotal = payload && payload.total_voucher !== undefined && payload.total_voucher !== null;
+  const legacyVoucher = Object.entries(payload?.totals_by_method || {})
+    .filter(([method]) => normalizePaymentMethod(method) === 'voucher')
+    .reduce((acc, [, amount]) => acc + toNumber(amount), 0);
+  return {
+    total_transactions: payload?.total_transactions ?? transactions.length,
+    total_amount: toNumber(payload?.total_amount),
+    totals_by_method: payload?.totals_by_method || {},
+    total_voucher: hasVoucherTotal ? toNumber(payload.total_voucher) : legacyVoucher,
+    applied_method: payload?.applied_filters?.payment_method,
+    transactions,
+  };
+};
+
+const fieldStyle = {
+  width: '100%',
+  padding: '8px 12px',
+  border: '2px solid var(--color-border)',
+  borderRadius: '8px',
+  fontSize: '16px',
+  minHeight: '44px',
+  background: '#fff',
+  color: '#1f2937',
+};
+const labelStyle = { display: 'block', marginBottom: '6px', fontWeight: 'bold', fontSize: '14px' };
+
+// Rendered inside SweetAlert via createRoot; values flow out through `sink`
+// because preConfirm runs outside React.
+const ManualPaymentForm = ({ sink }) => {
+  const [tipoPagamento, setTipoPagamento] = useState('');
+  const [valor, setValor] = useState('');
+  const [formaPagamento, setFormaPagamento] = useState('');
+  const [parcelas, setParcelas] = useState('1');
+  const [data, setData] = useState(sink.data);
+  const [selectedClient, setSelectedClient] = useState(null);
+  const [clientSearch, setClientSearch] = useState('');
+  const [clientOptions, setClientOptions] = useState([]);
+  const [loadingClients, setLoadingClients] = useState(false);
+  const [observacoes, setObservacoes] = useState('');
+
+  useEffect(() => {
+    Object.assign(sink, { tipoPagamento, valor, formaPagamento, parcelas, data, selectedClient, observacoes });
+  }, [sink, tipoPagamento, valor, formaPagamento, parcelas, data, selectedClient, observacoes]);
+
+  useEffect(() => {
+    if (clientSearch.length < 2) {
+      setClientOptions([]);
+      return undefined;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setLoadingClients(true);
+      try {
+        const response = await clientService.listarTodos({ search: clientSearch, page_size: 10 });
+        const clients = response.clients || response.results || response || [];
+        if (!cancelled) {
+          setClientOptions(clients.map((client) => ({
+            value: client.id,
+            label: client.name || client.full_name || `${client.first_name || ''} ${client.last_name || ''}`.trim(),
+          })));
+        }
+      } catch (error) {
+        console.error('Erro ao buscar clientes:', error);
+        if (!cancelled) setClientOptions([]);
+      } finally {
+        if (!cancelled) setLoadingClients(false);
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [clientSearch]);
+
+  const isIndenizacao = tipoPagamento === 'indenizacao';
+  const parsed = toNumber(valor);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: 'min(400px, 100%)', margin: '0 auto' }}>
+      <div>
+        <label htmlFor="manual-tipo" style={labelStyle}>Tipo de pagamento</label>
+        <select id="manual-tipo" value={tipoPagamento} onChange={(e) => setTipoPagamento(e.target.value)} style={fieldStyle}>
+          <option value="">Selecione o tipo</option>
+          <option value="sinal">Sinal</option>
+          <option value="restante">Restante</option>
+          <option value="indenizacao">Indenização</option>
+          <option value="estorno">Estorno</option>
+        </select>
+      </div>
+
+      <div>
+        <label htmlFor="manual-cliente" style={labelStyle}>Cliente</label>
+        {selectedClient ? (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', border: '2px solid var(--color-accent)', borderRadius: '8px', backgroundColor: '#f8f9fa' }}>
+            <span style={{ fontSize: '14px' }}>
+              {selectedClient.label}
+              {selectedClient.isCustom && <span style={{ marginLeft: '8px', fontSize: '12px', color: '#555' }}>(nome manual)</span>}
+            </span>
+            <button
+              type="button"
+              aria-label="Trocar cliente"
+              onClick={() => { setSelectedClient(null); setClientSearch(''); }}
+              style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '18px', color: '#555', minWidth: '44px', minHeight: '44px' }}
+            >
+              ×
+            </button>
+          </div>
+        ) : (
+          <div style={{ position: 'relative' }}>
+            <input
+              id="manual-cliente"
+              type="text"
+              value={clientSearch}
+              onChange={(e) => setClientSearch(e.target.value)}
+              placeholder="Digite para buscar cliente..."
+              autoComplete="off"
+              style={fieldStyle}
+            />
+            {loadingClients && (
+              <div style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', fontSize: '12px', color: '#555' }}>Buscando...</div>
+            )}
+            {clientSearch.length >= 2 && !loadingClients && (
+              <ul style={{ listStyle: 'none', margin: '4px 0 0', padding: 0, border: '1px solid var(--color-border)', borderRadius: '8px', maxHeight: '200px', overflowY: 'auto', background: '#fff' }}>
+                {clientOptions.map((option) => (
+                  <li key={option.value}>
+                    <button
+                      type="button"
+                      onClick={() => { setSelectedClient(option); setClientSearch(''); setClientOptions([]); }}
+                      style={{ display: 'block', width: '100%', textAlign: 'left', padding: '10px 12px', border: 'none', borderBottom: '1px solid #eee', background: 'transparent', fontSize: '14px', cursor: 'pointer' }}
+                    >
+                      {option.label}
+                    </button>
+                  </li>
+                ))}
+                {clientOptions.length === 0 && (
+                  <li style={{ padding: '10px 12px', fontSize: '14px', color: '#555', borderBottom: '1px solid #eee' }}>Nenhum cliente encontrado</li>
+                )}
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => { setSelectedClient({ value: null, label: clientSearch.trim(), isCustom: true }); setClientSearch(''); setClientOptions([]); }}
+                    style={{ display: 'block', width: '100%', textAlign: 'left', padding: '10px 12px', border: 'none', background: 'transparent', fontSize: '14px', cursor: 'pointer', color: 'var(--color-accent)', fontWeight: 500 }}
+                  >
+                    Usar &quot;{clientSearch.trim()}&quot; como nome do cliente
+                  </button>
+                </li>
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+        <div style={{ flex: '1 1 150px' }}>
+          <label htmlFor="manual-valor" style={labelStyle}>Valor (R$)</label>
+          {/* Plain decimal input: the old cash-register mask turned "150" into R$ 1,50. */}
+          <input
+            id="manual-valor"
+            type="text"
+            inputMode="decimal"
+            value={valor}
+            onChange={(e) => setValor(e.target.value.replace(/[^\d.,]/g, ''))}
+            placeholder="Ex.: 150,00"
+            style={fieldStyle}
+          />
+          {valor && <small style={{ color: '#555' }}>{formatCurrency(parsed)}</small>}
+        </div>
+        <div style={{ flex: '1 1 150px' }}>
+          <label htmlFor="manual-data" style={labelStyle}>Data</label>
+          <input id="manual-data" type="date" value={data} onChange={(e) => setData(e.target.value)} style={fieldStyle} />
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+        <div style={{ flex: '2 1 180px' }}>
+          <label htmlFor="manual-forma" style={labelStyle}>Forma de pagamento</label>
+          <select id="manual-forma" value={formaPagamento} onChange={(e) => setFormaPagamento(e.target.value)} style={fieldStyle}>
+            <option value="">Selecione a forma</option>
+            {paymentMethodOptions().filter((o) => o.value !== 'voucher').map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
+        </div>
+        {formaPagamento === 'credito' && (
+          <div style={{ flex: '1 1 100px' }}>
+            <label htmlFor="manual-parcelas" style={labelStyle}>Parcelas</label>
+            <select id="manual-parcelas" value={parcelas} onChange={(e) => setParcelas(e.target.value)} style={fieldStyle}>
+              {INSTALLMENT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </div>
+        )}
+      </div>
+
+      {isIndenizacao && (
+        <div>
+          <label htmlFor="manual-obs" style={labelStyle}>Observações</label>
+          <textarea id="manual-obs" value={observacoes} onChange={(e) => setObservacoes(e.target.value)} placeholder="Descreva o motivo da indenização" rows={3} style={{ ...fieldStyle, resize: 'vertical' }} />
+        </div>
+      )}
+    </div>
+  );
+};
+
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const Financeiro = () => {
   const { user, isLoading } = useAuth();
   const [tab, setTab] = useState('today');
-  const [date, setDate] = useState(getTodayLocal());
-  const [monthYear, setMonthYear] = useState(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  });
+  const [date, setDate] = useState(todaySaoPaulo());
+  const [monthYear, setMonthYear] = useState(() => todaySaoPaulo().slice(0, 7));
+  const [methodFilter, setMethodFilter] = useState('');
+  const [filterUnsupported, setFilterUnsupported] = useState(false);
   const [summary, setSummary] = useState(null);
   const [loadingSummary, setLoadingSummary] = useState(false);
-  const [closing, setClosing] = useState(false);
-  const [message, setMessage] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [pageSize, setPageSize] = useState(50);
-  const [totalCount, setTotalCount] = useState(0);
+  const requestId = useRef(0);
 
-  const personType = user?.person?.person_type?.type;
-  const isAdministrator = personType === 'ADMINISTRADOR';
+  const isAdministrator = user?.person?.person_type?.type === 'ADMINISTRADOR';
 
   const fetchSummary = useCallback(async () => {
     if (!isAdministrator) return;
-
+    const id = ++requestId.current;
     setLoadingSummary(true);
-    setMessage(null);
+    setLoadError(null);
     try {
-      const params = tab === 'today'
-        ? { start_date: date, end_date: date }
-        : getMonthRange(monthYear);
+      const params = tab === 'today' ? { start_date: date, end_date: date } : getMonthRange(monthYear);
       params.page = currentPage;
       params.page_size = pageSize;
+      if (methodFilter) params.payment_method = methodFilter;
 
       const response = await getFinanceSummary(params);
-      setCurrentPage(response.page || currentPage);
+      if (id !== requestId.current) return;
+      const normalized = normalizeSummary(response);
+      // A backend without the filter answers unfiltered totals; labelling them
+      // "Filtrado por Pix" would be a lie, so drop the filter and say why.
+      if (methodFilter && !normalized.applied_method) {
+        setFilterUnsupported(true);
+        setMethodFilter('');
+      }
       setTotalPages(response.total_pages || 1);
       setPageSize(response.page_size || pageSize);
-      setTotalCount(response.count || 0);
-      setSummary(normalizeSummary(response));
+      setSummary(normalized);
     } catch (err) {
+      if (id !== requestId.current) return;
       console.error('Erro ao buscar resumo financeiro:', err);
-      setMessage({ type: 'error', text: 'Erro ao buscar dados. Tente novamente.' });
-      setSummary(normalizeSummary(null));
+      // Keep the previous numbers on screen; zeros would read as a real empty day.
+      setLoadError('Não foi possível carregar o financeiro.');
     } finally {
-      setLoadingSummary(false);
+      if (id === requestId.current) setLoadingSummary(false);
     }
-  }, [date, monthYear, tab, isAdministrator, currentPage, pageSize]);
+  }, [date, monthYear, tab, isAdministrator, currentPage, pageSize, methodFilter]);
 
   useEffect(() => {
-    if (isAdministrator) {
-      fetchSummary();
-    }
-  }, [fetchSummary, isAdministrator, currentPage, pageSize]);
+    if (isAdministrator) fetchSummary();
+  }, [fetchSummary, isAdministrator]);
 
-  const methodEntries = useMemo(() => {
-    if (!summary?.totals_by_method) return [];
-    return Object.entries(summary.totals_by_method).sort(([, amountA], [, amountB]) => amountB - amountA);
-  }, [summary]);
-
+  const cards = useMemo(() => methodCards(summary?.totals_by_method), [summary]);
   const transactions = summary?.transactions ?? [];
 
-  // Verificação de carregamento
+  // Any change of period or filter starts from page 1; page 3 of a new day is usually empty.
+  const changeTab = (value) => { setTab(value); setCurrentPage(1); };
+  const changeDate = (value) => { setDate(value); setCurrentPage(1); };
+  const changeMonth = (value) => { setMonthYear(value); setCurrentPage(1); };
+  const toggleMethod = (key) => {
+    setMethodFilter((current) => (current === key ? '' : key));
+    setCurrentPage(1);
+  };
+
   if (isLoading) {
     return (
       <>
         <Header nomeHeader="Financeiro" />
-        <div className="financeiro-page">
-          <div>Carregando...</div>
-        </div>
+        <div className="financeiro-page"><div>Carregando...</div></div>
       </>
     );
   }
 
-  // Verificação de permissão - deve ser feita antes de renderizar qualquer conteúdo
   if (!isAdministrator) {
     return (
       <>
         <Header nomeHeader="Financeiro" />
         <div className="financeiro-page">
           <div className="card blocked">
-            <h3 style={{ marginTop: 0, marginBottom: '12px', color: '#b42318' }}>
-              Acesso Restrito
-            </h3>
-            <p style={{ margin: 0, color: '#6b7280', lineHeight: '1.6' }}>
-              Você não tem permissão para acessar esta área. Apenas usuários com perfil de <strong>ADMINISTRADOR</strong> podem visualizar as informações financeiras.
-            </p>
-            <p style={{ marginTop: '12px', marginBottom: 0, color: '#6b7280', fontSize: '14px' }}>
-              Se você acredita que deveria ter acesso a esta funcionalidade, entre em contato com um administrador do sistema.
+            <h3 style={{ marginTop: 0, marginBottom: '12px', color: '#b42318' }}>Acesso restrito</h3>
+            <p style={{ margin: 0, color: '#4b5563', lineHeight: '1.6' }}>
+              Apenas administradores podem ver as informações financeiras. Se você precisa deste acesso, fale com um administrador.
             </p>
           </div>
         </div>
@@ -244,610 +358,228 @@ const Financeiro = () => {
     );
   }
 
-  const averageAmount =
-    summary?.total_transactions ? summary.total_amount / summary.total_transactions : 0;
+  const averageAmount = summary?.total_transactions ? summary.total_amount / summary.total_transactions : 0;
+  const filterLabel = methodFilter ? paymentMethodLabel(methodFilter) : '';
 
   const handleOpenManualPayment = () => {
-    // Criar um container para os componentes React
     const formContainer = document.createElement('div');
-    formContainer.id = 'swal-form-container';
-    formContainer.style.cssText = 'text-align: left; padding: 10px 0;';
-
-    // Objeto para armazenar os valores do formulário
-    const formValues = {
-      tipoPagamento: '',
-      valor: '',
-      formaPagamento: '',
-      data: new Date().toISOString().split('T')[0],
-      selectedClient: null,
-      observacoes: ''
-    };
-
-    // Componente de formulário que será renderizado dentro do Swal2
-    const PaymentForm = () => {
-      const [tipoPagamento, setTipoPagamento] = useState('');
-      const [valor, setValor] = useState('');
-      const [formaPagamento, setFormaPagamento] = useState('');
-      const [data, setData] = useState(formValues.data);
-      const [selectedClient, setSelectedClient] = useState(null);
-      const [clientSearch, setClientSearch] = useState('');
-      const [clientOptions, setClientOptions] = useState([]);
-      const [loadingClients, setLoadingClients] = useState(false);
-      const [observacoes, setObservacoes] = useState('');
-
-      // Atualizar valores no objeto compartilhado
-      useEffect(() => {
-        formValues.tipoPagamento = tipoPagamento;
-        formValues.valor = valor;
-        formValues.formaPagamento = formaPagamento;
-        formValues.data = data;
-        formValues.selectedClient = selectedClient;
-        formValues.observacoes = observacoes;
-      }, [tipoPagamento, valor, formaPagamento, data, selectedClient, observacoes]);
-
-      // Buscar clientes quando o usuário digita
-      useEffect(() => {
-        const searchClients = async () => {
-          if (clientSearch.length < 2) {
-            setClientOptions([]);
-            return;
-          }
-          setLoadingClients(true);
-          try {
-            const response = await clientService.listarTodos({ search: clientSearch, page_size: 10 });
-            const clients = response.clients || response.results || response || [];
-            setClientOptions(clients.map(client => ({
-              value: client.id,
-              label: client.name || client.full_name || `${client.first_name || ''} ${client.last_name || ''}`.trim(),
-              client
-            })));
-          } catch (error) {
-            console.error('Erro ao buscar clientes:', error);
-            setClientOptions([]);
-          } finally {
-            setLoadingClients(false);
-          }
-        };
-
-        const debounceTimer = setTimeout(searchClients, 300);
-        return () => clearTimeout(debounceTimer);
-      }, [clientSearch]);
-
-      const isIndenizacao = tipoPagamento === 'indenizacao';
-
-      return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', minWidth: '400px' }}>
-          <div>
-            <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold', fontSize: '14px' }}>
-              Tipo de Pagamento
-            </label>
-            <CustomSelect
-              value={tipoPagamento}
-              onChange={setTipoPagamento}
-              options={[
-                { value: '', label: 'Selecione o tipo' },
-                { value: 'sinal', label: 'Sinal' },
-                { value: 'restante', label: 'Restante' },
-                { value: 'indenizacao', label: 'Indenização' },
-                { value: 'estorno', label: 'Estorno' }
-              ]}
-              placeholder="Selecione o tipo"
-            />
-          </div>
-
-          <div>
-            <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold', fontSize: '14px' }}>
-              Cliente
-            </label>
-            {selectedClient ? (
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '8px 12px',
-                border: '2px solid var(--color-accent)',
-                borderRadius: '8px',
-                backgroundColor: '#f8f9fa'
-              }}>
-                <span style={{ fontSize: '14px' }}>
-                  {selectedClient.label}
-                  {selectedClient.isCustom && (
-                    <span style={{ marginLeft: '8px', fontSize: '12px', color: '#666' }}>(nome manual)</span>
-                  )}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedClient(null);
-                    setClientSearch('');
-                  }}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    fontSize: '18px',
-                    color: '#666',
-                    padding: '0 4px'
-                  }}
-                >
-                  ×
-                </button>
-              </div>
-            ) : (
-              <div style={{ position: 'relative' }}>
-                <input
-                  type="text"
-                  value={clientSearch}
-                  onChange={(e) => setClientSearch(e.target.value)}
-                  placeholder="Digite para buscar cliente..."
-                  style={{
-                    width: '100%',
-                    padding: '8px 12px',
-                    border: '2px solid var(--color-border)',
-                    borderRadius: '8px',
-                    fontSize: '14px'
-                  }}
-                />
-                {loadingClients && (
-                  <div style={{
-                    position: 'absolute',
-                    right: '12px',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    fontSize: '12px',
-                    color: '#666'
-                  }}>
-                    Buscando...
-                  </div>
-                )}
-                {clientOptions.length > 0 && !selectedClient && (
-                  <div style={{
-                    position: 'absolute',
-                    top: '100%',
-                    left: 0,
-                    right: 0,
-                    backgroundColor: 'white',
-                    border: '1px solid var(--color-border)',
-                    borderRadius: '8px',
-                    marginTop: '4px',
-                    maxHeight: '200px',
-                    overflowY: 'auto',
-                    zIndex: 1000,
-                    boxShadow: '0 4px 6px rgba(0,0,0,0.1)'
-                  }}>
-                    {clientOptions.map((option) => (
-                      <div
-                        key={option.value}
-                        onClick={() => {
-                          setSelectedClient(option);
-                          setClientSearch('');
-                          setClientOptions([]);
-                        }}
-                        style={{
-                          padding: '10px 12px',
-                          cursor: 'pointer',
-                          borderBottom: '1px solid #eee',
-                          fontSize: '14px'
-                        }}
-                        onMouseEnter={(e) => e.target.style.backgroundColor = '#f5f5f5'}
-                        onMouseLeave={(e) => e.target.style.backgroundColor = 'white'}
-                      >
-                        {option.label}
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {clientSearch.length >= 2 && clientOptions.length === 0 && !loadingClients && (
-                  <div style={{
-                    position: 'absolute',
-                    top: '100%',
-                    left: 0,
-                    right: 0,
-                    backgroundColor: 'white',
-                    border: '1px solid var(--color-border)',
-                    borderRadius: '8px',
-                    marginTop: '4px',
-                    zIndex: 1000,
-                    boxShadow: '0 4px 6px rgba(0,0,0,0.1)'
-                  }}>
-                    <div style={{
-                      padding: '10px 12px',
-                      fontSize: '14px',
-                      color: '#666',
-                      borderBottom: '1px solid #eee'
-                    }}>
-                      Nenhum cliente encontrado
-                    </div>
-                    <div
-                      onClick={() => {
-                        setSelectedClient({
-                          value: null,
-                          label: clientSearch.trim(),
-                          isCustom: true
-                        });
-                        setClientSearch('');
-                        setClientOptions([]);
-                      }}
-                      style={{
-                        padding: '10px 12px',
-                        cursor: 'pointer',
-                        fontSize: '14px',
-                        color: 'var(--color-accent)',
-                        fontWeight: '500'
-                      }}
-                      onMouseEnter={(e) => e.target.style.backgroundColor = '#f5f5f5'}
-                      onMouseLeave={(e) => e.target.style.backgroundColor = 'white'}
-                    >
-                      Usar '{clientSearch.trim()}' como nome do cliente
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div>
-            <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold', fontSize: '14px' }}>
-              Valor
-            </label>
-            <input
-              type="text"
-              value={valor !== '' ? formatCurrency(Number(valor)) : ''}
-              onChange={(e) => {
-                let raw = e.target.value.replace(/[^\d]/g, '');
-                if (raw === '') raw = '0';
-                const valorFormatado = (Number(raw) / 100).toFixed(2);
-                setValor(valorFormatado);
-              }}
-              placeholder="R$ 0,00"
-              style={{
-                width: '100%',
-                padding: '8px 12px',
-                border: '2px solid var(--color-border)',
-                borderRadius: '8px',
-                fontSize: '14px'
-              }}
-            />
-          </div>
-
-          <div>
-            <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold', fontSize: '14px' }}>
-              Forma de Pagamento
-            </label>
-            <CustomSelect
-              value={formaPagamento}
-              onChange={setFormaPagamento}
-              options={[
-                { value: '', label: 'Selecione a forma' },
-                { value: 'credito', label: 'Crédito' },
-                { value: 'debito', label: 'Débito' },
-                { value: 'pix', label: 'PIX' },
-                { value: 'dinheiro', label: 'Dinheiro' },
-                { value: 'voucher', label: 'Voucher' }
-              ]}
-              placeholder="Selecione a forma"
-            />
-          </div>
-
-          {isIndenizacao && (
-            <div>
-              <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold', fontSize: '14px' }}>
-                Observações
-              </label>
-              <textarea
-                value={observacoes}
-                onChange={(e) => setObservacoes(e.target.value)}
-                placeholder="Descreva o motivo da indenização"
-                rows={3}
-                style={{
-                  width: '100%',
-                  padding: '8px 12px',
-                  border: '2px solid var(--color-border)',
-                  borderRadius: '8px',
-                  fontSize: '14px',
-                  resize: 'vertical'
-                }}
-              />
-            </div>
-          )}
-        </div>
-      );
-    };
-
+    formContainer.style.cssText = 'text-align: left; padding: 4px 0;';
+    const sink = { data: todaySaoPaulo() };
     let reactRoot = null;
 
-    Swal.fire({
-      title: 'Lançar Pagamento Manual',
+    appSwal.fire({
+      title: 'Lançar pagamento manual',
       html: formContainer,
       showCancelButton: true,
-      confirmButtonText: 'Lançar',
-      cancelButtonText: 'Cancelar',
-      confirmButtonColor: 'var(--color-accent)',
-      cancelButtonColor: '#ffffff',
-      reverseButtons: true,
-      width: '500px',
+      confirmButtonText: 'Lançar pagamento',
+      width: 'min(520px, calc(100vw - 16px))',
       didOpen: () => {
-        const container = document.getElementById('swal-form-container');
-        if (container) {
-          reactRoot = createRoot(container);
-          reactRoot.render(<PaymentForm />);
-        }
+        reactRoot = createRoot(formContainer);
+        reactRoot.render(<ManualPaymentForm sink={sink} />);
       },
       didClose: () => {
-        // Limpar o React root quando o modal fechar
         if (reactRoot) {
-          const container = document.getElementById('swal-form-container');
-          if (container) {
-            reactRoot.unmount();
-            reactRoot = null;
-          }
+          reactRoot.unmount();
+          reactRoot = null;
         }
       },
       preConfirm: async () => {
-        const tipoPagamento = formValues.tipoPagamento;
-        const valor = formValues.valor;
-        const formaPagamento = formValues.formaPagamento;
-        const selectedClient = formValues.selectedClient;
-        const observacoes = formValues.observacoes;
+        const { tipoPagamento, valor, formaPagamento, parcelas, selectedClient, observacoes } = sink;
+        const data = sink.data || todaySaoPaulo();
+        if (!tipoPagamento) return appSwal.showValidationMessage('Selecione o tipo de pagamento');
+        if (!selectedClient) return appSwal.showValidationMessage('Selecione ou informe um cliente');
+        const amount = toNumber(valor);
+        if (!(amount > 0)) return appSwal.showValidationMessage('Informe um valor maior que zero');
+        if (!formaPagamento) return appSwal.showValidationMessage('Selecione a forma de pagamento');
+        if (!data) return appSwal.showValidationMessage('Informe a data');
 
-        // Honor the date the user picked in the form; fall back to today only if absent.
-        const data = formValues.data || getTodayLocalDateStr();
-
-        // Validações
-        if (!tipoPagamento || tipoPagamento === '') {
-          Swal.showValidationMessage('Selecione o tipo de pagamento');
-          return false;
-        }
-
-        // Cliente é obrigatório para todos os tipos de pagamento
-        if (!selectedClient) {
-          Swal.showValidationMessage('Selecione ou informe um cliente');
-          return false;
-        }
-
-        if (!valor || parseFloat(valor) <= 0) {
-          Swal.showValidationMessage('Informe um valor válido');
-          return false;
-        }
-
-        if (!formaPagamento || formaPagamento === '') {
-          Swal.showValidationMessage('Selecione a forma de pagamento');
-          return false;
-        }
-
-        if (!data) {
-          Swal.showValidationMessage('Informe a data');
-          return false;
-        }
-
-        // Formatar valor com 2 casas decimais
-        const valorFormatado = parseFloat(valor).toFixed(2);
-
-        // Criar data/hora no formato ISO com hora atual
+        const valorFormatado = amount.toFixed(2);
+        // The picked day plus the current wall-clock time (São Paulo, naive).
         const now = new Date();
-        const hours = String(now.getHours()).padStart(2, '0');
-        const minutes = String(now.getMinutes()).padStart(2, '0');
-        const seconds = String(now.getSeconds()).padStart(2, '0');
-        const dataHoraISO = `${data}T${hours}:${minutes}:${seconds}`;
+        const pad = (n) => String(n).padStart(2, '0');
+        const dataHoraISO = `${data}T${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+        const entry = { amount: valorFormatado, forma_pagamento: formaPagamento, data: dataHoraISO };
+        if (formaPagamento === 'credito') entry.parcelas = Number(parcelas) || 1;
 
+        const clientPayload = selectedClient.isCustom ? { client_name: selectedClient.label } : { renter_id: selectedClient.value };
         let payload;
-
-        // Base do payload com cliente (registrado ou nome manual)
-        const clientPayload = selectedClient.isCustom
-          ? { client_name: selectedClient.label }
-          : { renter_id: selectedClient.value };
-
         if (tipoPagamento === 'indenizacao') {
-          // Payload específico para indenização
-          payload = {
-            ...clientPayload,
-            total_value: valorFormatado,
-            indenizacao: {
-              amount: valorFormatado,
-              forma_pagamento: formaPagamento,
-              data: dataHoraISO
-            },
-            observations: observacoes.trim() || null
-          };
+          payload = { ...clientPayload, total_value: valorFormatado, indenizacao: entry, observations: observacoes?.trim() || null };
         } else if (tipoPagamento === 'estorno') {
-          // Estorno: dinheiro saindo. Backend decrementa advance_payment (item #5).
-          payload = {
-            ...clientPayload,
-            total_value: 0,
-            estorno: {
-              amount: valorFormatado,
-              forma_pagamento: formaPagamento,
-              data: dataHoraISO
-            },
-            observations: observacoes.trim() || null
-          };
+          payload = { ...clientPayload, total_value: 0, estorno: entry, observations: observacoes?.trim() || null };
         } else {
-          // Payload padrão para sinal/restante
-          payload = {
-            ...clientPayload,
-            total_value: valorFormatado,
-            [tipoPagamento]: {
-              amount: valorFormatado,
-              forma_pagamento: formaPagamento,
-              data: dataHoraISO
-            }
-          };
-
-          // Se for sinal, adicionar restante vazio (ou vice-versa)
-          if (tipoPagamento === 'sinal') {
-            payload.restante = null;
-          } else {
-            payload.sinal = null;
-          }
+          payload = { ...clientPayload, total_value: valorFormatado, [tipoPagamento]: entry };
+          if (tipoPagamento === 'sinal') payload.restante = null;
+          else payload.sinal = null;
         }
 
         try {
           await postVirtualPayment(payload);
           return true;
         } catch (error) {
-          Swal.showValidationMessage(error.response?.data?.message || 'Erro ao lançar pagamento. Tente novamente.');
+          appSwal.showValidationMessage(apiErrorMessage(error, 'Não foi possível lançar o pagamento. Tente novamente.'));
           return false;
         }
-      }
+      },
     }).then((result) => {
       if (result.isConfirmed) {
-        Swal.fire({
-          icon: 'success',
-          title: 'Sucesso!',
-          text: 'Pagamento lançado com sucesso!',
-          confirmButtonColor: '#CBA135',
-          timer: 2000,
-          showConfirmButton: false
-        });
-        // Recarregar dados
+        appSwal.fire({ icon: 'success', title: 'Pagamento lançado', timer: 2000, showConfirmButton: false });
         fetchSummary();
       }
     });
   };
 
+  const describeTx = (tx) => {
+    const forma = paymentMethodLabel(tx.payment_method, tx.parcelas);
+    const day = formatDateBR(entryDateParts(tx).date).slice(0, 5);
+    return `${formatCurrency(Math.abs(tx.amount))} (${forma}, ${day})`;
+  };
+
   const handleDeleteTransaction = async (tx) => {
-    const isVirtual = tx.is_virtual;
-    // If the transaction has a stable entry_id we delete just that one payment
-    // entry (preserving the rest of the OS history). Legacy rows without entry_id
-    // fall back to the old behavior of deleting the whole OS.
     const targetingEntry = Boolean(tx.entry_id);
-
-    const result = await Swal.fire({
-      title: targetingEntry ? 'Remover esse pagamento?' : `Deletar ${isVirtual ? 'lançamento' : 'ordem de serviço'}`,
+    const isVirtualRow = Boolean(tx.is_virtual);
+    // Legacy rows without entry_id used to delete the WHOLE OS from here; that
+    // path is gone. Only a virtual (avulso) launch can still be removed whole.
+    if (!targetingEntry && !isVirtualRow) return;
+    const who = tx.client_name || tx.renter_name || 'cliente sem nome';
+    const confirmed = await confirmDestructive({
+      title: targetingEntry ? 'Excluir este pagamento?' : 'Excluir o lançamento avulso?',
       text: targetingEntry
-        ? `Vai apagar somente este lançamento de R$ ${Math.abs(tx.amount).toFixed(2)} da OS #${tx.order_id}. O restante da OS permanece.`
-        : `Tem certeza que deseja deletar permanentemente ${isVirtual ? 'este lançamento' : `a ordem de serviço #${tx.order_id}`}? Esta ação não pode ser desfeita.`,
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonColor: '#d33',
-      cancelButtonColor: '#ffffff',
-      confirmButtonText: targetingEntry ? 'Sim, remover' : 'Sim, deletar',
-      cancelButtonText: 'Cancelar',
-      reverseButtons: true,
+        ? `Excluir o pagamento de ${describeTx(tx)}${tx.order_id && !isVirtualRow ? ` da OS #${tx.order_id}` : ''}? Os outros pagamentos continuam.`
+        : `Excluir o lançamento avulso de ${describeTx(tx)} de ${who}? Isso não pode ser desfeito.`,
+      confirmText: targetingEntry ? 'Excluir pagamento' : 'Excluir lançamento',
     });
+    if (!confirmed) return;
 
-    if (result.isConfirmed) {
-      try {
-        if (targetingEntry) {
-          await serviceOrderService.deletePaymentEntry(tx.order_id, tx.entry_id);
-        } else if (isVirtual) {
-          await serviceOrderService.deleteVirtualServiceOrder(tx.order_id);
-        } else {
-          await serviceOrderService.deleteServiceOrder(tx.order_id);
-        }
-
-        Swal.fire({
-          title: targetingEntry ? 'Pagamento removido!' : 'Deletado!',
-          text: targetingEntry
-            ? `Pagamento da OS #${tx.order_id} removido com sucesso.`
-            : `${isVirtual ? 'O lançamento' : `A ordem de serviço #${tx.order_id}`} foi deletado com sucesso.`,
-          icon: 'success',
-          timer: 2000,
-          showConfirmButton: false,
-        });
-
-        // Recarregar dados
-        fetchSummary();
-      } catch (error) {
-        console.error('Erro ao deletar:', error);
-
-        let errorMessage = 'Não foi possível deletar. Tente novamente.';
-        if (error.response?.status === 403) {
-          errorMessage = 'Você não tem permissão para deletar este registro.';
-        } else if (error.response?.status === 400) {
-          errorMessage = error.response?.data?.message || 'Este registro não pode ser deletado.';
-        } else if (error.response?.status === 404) {
-          errorMessage = 'Pagamento não encontrado (talvez já tenha sido removido).';
-        }
-
-        Swal.fire({
-          title: 'Erro',
-          text: errorMessage,
-          confirmButtonColor: '#d33',
-          icon: 'error',
-        });
-      }
+    try {
+      if (targetingEntry) await serviceOrderService.deletePaymentEntry(tx.order_id, tx.entry_id);
+      else await serviceOrderService.deleteVirtualServiceOrder(tx.order_id);
+      appSwal.fire({ title: targetingEntry ? 'Pagamento excluído' : 'Lançamento excluído', icon: 'success', timer: 2000, showConfirmButton: false });
+      fetchSummary();
+    } catch (error) {
+      let errorMessage = apiErrorMessage(error, 'Não foi possível excluir. Tente novamente.');
+      if (error.response?.status === 404) errorMessage = 'Pagamento não encontrado (talvez já tenha sido excluído).';
+      appSwal.fire({ title: 'Não foi possível excluir', text: errorMessage, icon: 'error', confirmButtonText: 'Entendi' });
     }
   };
 
   const handleEditTransaction = async (tx) => {
-    if (!tx.entry_id) {
-      Swal.fire({
-        title: 'Edição não disponível',
-        text: 'Este lançamento foi criado antes do controle por entrada. Remova e relance, ou edite a OS diretamente.',
-        icon: 'info',
-        confirmButtonColor: '#CBA135',
-      });
-      return;
-    }
-
-    const formaOptions = ['DINHEIRO', 'PIX', 'CREDITO', 'DEBITO', 'BOLETO', 'TRANSFERENCIA', 'OUTROS'];
-    const currentForma = (tx.payment_method || '').toUpperCase();
-    const formaSelectHtml = formaOptions
-      .map((f) => `<option value="${f}" ${f === currentForma ? 'selected' : ''}>${methodLabels[f] || f}</option>`)
+    if (!tx.entry_id) return;
+    const current = normalizePaymentMethod(tx.payment_method) || '';
+    const { date: currentDate, time: currentTime } = entryDateParts(tx);
+    const options = paymentMethodOptions().filter((o) => o.value !== 'voucher');
+    const knownCurrent = options.some((o) => o.value === current);
+    const formaOptions = [
+      ...(knownCurrent || !current ? [] : [`<option value="${escapeHtml(current)}" selected>${escapeHtml(paymentMethodLabel(current))} (antigo)</option>`]),
+      ...options.map((o) => `<option value="${o.value}" ${o.value === current ? 'selected' : ''}>${o.label}</option>`),
+    ].join('');
+    const parcelasOptions = INSTALLMENT_OPTIONS
+      .map((o) => `<option value="${o.value}" ${o.value === (Number(tx.parcelas) || 1) ? 'selected' : ''}>${o.label}</option>`)
       .join('');
+    const style = 'width:100%; padding:8px; border:2px solid var(--color-border); border-radius:6px; margin-top:4px; min-height:44px; font-size:16px; background:#fff; color:#1f2937;';
+    const amountText = Math.abs(tx.amount).toFixed(2).replace('.', ',');
+    const buttonLabel = (value) => `Salvar pagamento de ${formatCurrency(toNumber(value))}`;
 
-    const dateValue = (tx.date && String(tx.date).slice(0, 10)) || '';
-
-    const { value: formData } = await Swal.fire({
+    const { value: patch } = await appSwal.fire({
       title: `Editar pagamento — OS #${tx.order_id}`,
+      width: 'min(480px, calc(100vw - 16px))',
       html: `
         <div style="display:flex; flex-direction:column; gap:12px; text-align:left;">
           <label style="font-weight:bold; font-size:14px;">Valor (R$)
-            <input id="swal-edit-amount" type="number" step="0.01" min="0" value="${Math.abs(tx.amount)}"
-              style="width:100%; padding:8px; border:2px solid var(--color-border); border-radius:6px; margin-top:4px;" />
+            <input id="swal-edit-amount" type="text" inputmode="decimal" value="${amountText}" style="${style}" />
           </label>
           <label style="font-weight:bold; font-size:14px;">Forma de pagamento
-            <select id="swal-edit-forma" style="width:100%; padding:8px; border:2px solid var(--color-border); border-radius:6px; margin-top:4px;">
-              ${formaSelectHtml}
-            </select>
+            <select id="swal-edit-forma" style="${style}">${formaOptions}</select>
           </label>
-          <label style="font-weight:bold; font-size:14px;">Data
-            <input id="swal-edit-data" type="date" value="${dateValue}"
-              style="width:100%; padding:8px; border:2px solid var(--color-border); border-radius:6px; margin-top:4px;" />
+          <label id="swal-edit-parcelas-wrap" style="font-weight:bold; font-size:14px; ${current === 'credito' ? '' : 'display:none;'}">Parcelas
+            <select id="swal-edit-parcelas" style="${style}">${parcelasOptions}</select>
           </label>
+          <div style="display:flex; gap:12px; flex-wrap:wrap;">
+            <label style="font-weight:bold; font-size:14px; flex:1 1 160px;">Data
+              <input id="swal-edit-data" type="date" value="${escapeHtml(currentDate)}" style="${style}" />
+            </label>
+            <label style="font-weight:bold; font-size:14px; flex:1 1 120px;">Hora
+              <input id="swal-edit-hora" type="time" value="${escapeHtml(currentTime)}" style="${style}" />
+            </label>
+          </div>
         </div>
       `,
       showCancelButton: true,
-      confirmButtonText: 'Salvar',
-      cancelButtonText: 'Cancelar',
-      confirmButtonColor: '#CBA135',
-      cancelButtonColor: '#ffffff',
-      reverseButtons: true,
+      confirmButtonText: buttonLabel(amountText),
       focusConfirm: false,
+      didOpen: (popup) => {
+        const amountInput = popup.querySelector('#swal-edit-amount');
+        const forma = popup.querySelector('#swal-edit-forma');
+        const wrap = popup.querySelector('#swal-edit-parcelas-wrap');
+        amountInput.addEventListener('input', () => {
+          appSwal.getConfirmButton().textContent = buttonLabel(amountInput.value);
+        });
+        forma.addEventListener('change', () => {
+          wrap.style.display = forma.value === 'credito' ? '' : 'none';
+        });
+      },
       preConfirm: () => {
-        const amount = parseFloat(document.getElementById('swal-edit-amount').value);
-        const forma_pagamento = document.getElementById('swal-edit-forma').value;
-        const data = document.getElementById('swal-edit-data').value;
-        if (!amount || amount <= 0) {
-          Swal.showValidationMessage('Informe um valor válido');
-          return false;
-        }
-        if (!data) {
-          Swal.showValidationMessage('Informe a data');
-          return false;
-        }
-        return { amount, forma_pagamento, data };
+        const popup = appSwal.getPopup();
+        const form = {
+          amount: popup.querySelector('#swal-edit-amount').value,
+          forma: popup.querySelector('#swal-edit-forma').value,
+          parcelas: popup.querySelector('#swal-edit-parcelas').value,
+          date: popup.querySelector('#swal-edit-data').value,
+          time: popup.querySelector('#swal-edit-hora').value,
+        };
+        if (!(toNumber(form.amount) > 0)) return appSwal.showValidationMessage('Informe um valor maior que zero');
+        if (!form.date) return appSwal.showValidationMessage('Informe a data');
+        return buildPaymentEntryPatch(tx, form);
       },
     });
 
-    if (!formData) return;
+    if (!patch) return;
+    if (Object.keys(patch).length === 0) {
+      appSwal.fire({ title: 'Nada mudou', text: 'O pagamento continua como estava.', icon: 'info', timer: 1800, showConfirmButton: false });
+      return;
+    }
 
     try {
-      await serviceOrderService.updatePaymentEntry(tx.order_id, tx.entry_id, formData);
-      Swal.fire({
-        title: 'Pagamento atualizado!',
-        icon: 'success',
-        timer: 1800,
-        showConfirmButton: false,
-      });
+      await serviceOrderService.updatePaymentEntry(tx.order_id, tx.entry_id, patch);
+      appSwal.fire({ title: 'Pagamento atualizado', icon: 'success', timer: 1800, showConfirmButton: false });
       fetchSummary();
     } catch (error) {
       const msg = error.response?.status === 403
         ? 'Apenas administradores podem editar pagamentos.'
-        : (error.response?.data?.error || 'Erro ao atualizar pagamento.');
-      Swal.fire({ title: 'Erro', text: msg, icon: 'error', confirmButtonColor: '#d33' });
+        : apiErrorMessage(error, 'Não foi possível atualizar o pagamento.');
+      appSwal.fire({ title: 'Não foi possível salvar', text: msg, icon: 'error', confirmButtonText: 'Entendi' });
     }
+  };
+
+  const renderActions = (tx) => {
+    const isVoucher = normalizePaymentMethod(tx.payment_method) === 'voucher' || tx.transaction_type === 'voucher';
+    if (tx.entry_id) {
+      return (
+        <div className="tx-actions">
+          {!isVoucher && (
+            <button type="button" className="tx-action" onClick={() => handleEditTransaction(tx)} aria-label={`Editar pagamento de ${describeTx(tx)}`}>
+              <i className="bi bi-pencil" aria-hidden="true"></i> Editar
+            </button>
+          )}
+          <button type="button" className="tx-action tx-action--danger" onClick={() => handleDeleteTransaction(tx)} aria-label={`Excluir pagamento de ${describeTx(tx)}`}>
+            <i className="bi bi-trash" aria-hidden="true"></i> Excluir
+          </button>
+        </div>
+      );
+    }
+    if (tx.is_virtual) {
+      return (
+        <div className="tx-actions">
+          <button type="button" className="tx-action tx-action--danger" onClick={() => handleDeleteTransaction(tx)} aria-label={`Excluir lançamento avulso de ${describeTx(tx)}`}>
+            <i className="bi bi-trash" aria-hidden="true"></i> Excluir lançamento
+          </button>
+        </div>
+      );
+    }
+    if (tx.order_id) {
+      return <Link to={`/ordens/${tx.order_id}`} className="tx-legacy-link">Lançamento antigo — edite pela OS</Link>;
+    }
+    return '—';
   };
 
   return (
@@ -858,13 +590,9 @@ const Financeiro = () => {
           <div>
             <h4 className="financeiro-subtitle">Resumo consolidado das ordens de serviço</h4>
           </div>
-          <div className="tabs">
-            <button className={tab === 'today' ? 'active' : ''} onClick={() => setTab('today')}>
-              Hoje
-            </button>
-            <button className={tab === 'monthly' ? 'active' : ''} onClick={() => setTab('monthly')}>
-              Mensal
-            </button>
+          <div className="tabs" role="tablist" aria-label="Período">
+            <button type="button" role="tab" aria-selected={tab === 'today'} className={tab === 'today' ? 'active' : ''} onClick={() => changeTab('today')}>Dia</button>
+            <button type="button" role="tab" aria-selected={tab === 'monthly'} className={tab === 'monthly' ? 'active' : ''} onClick={() => changeTab('monthly')}>Mês</button>
           </div>
         </div>
 
@@ -873,17 +601,8 @@ const Financeiro = () => {
             <label>
               <span style={{ fontSize: '16px', fontWeight: 'bold' }}>Data</span>
               <InputDate
-                selectedDate={date ? new Date(date + 'T00:00:00') : null}
-                onDateChange={(newDate) => {
-                  if (newDate) {
-                    const year = newDate.getFullYear();
-                    const month = String(newDate.getMonth() + 1).padStart(2, '0');
-                    const day = String(newDate.getDate()).padStart(2, '0');
-                    setDate(`${year}-${month}-${day}`);
-                  } else {
-                    setDate('');
-                  }
-                }}
+                selectedDate={parseLocalDate(date)}
+                onDateChange={(newDate) => changeDate(newDate ? toLocalIsoDate(newDate) : '')}
                 placeholderText="Selecione a data"
               />
             </label>
@@ -892,44 +611,45 @@ const Financeiro = () => {
               <span style={{ fontSize: '16px', fontWeight: 'bold' }}>Mês</span>
               <InputDate
                 mode="month"
-                selectedDate={monthYear ? new Date(monthYear + '-01T00:00:00') : null}
-                onDateChange={(newMonth) => {
-                  if (newMonth) {
-                    const year = newMonth.getFullYear();
-                    const month = String(newMonth.getMonth() + 1).padStart(2, '0');
-                    setMonthYear(`${year}-${month}`);
-                  } else {
-                    setMonthYear('');
-                  }
-                }}
+                selectedDate={monthYear ? parseLocalDate(`${monthYear}-01`) : null}
+                onDateChange={(newMonth) => changeMonth(newMonth ? toLocalIsoDate(newMonth).slice(0, 7) : '')}
                 placeholderText="Selecione o mês"
               />
             </label>
           )}
-          <Button
-            text="Lançar Pagamento Manual"
-            onClick={handleOpenManualPayment}
-            variant="primary"
-            style={{ width: 'fit-content' }}
-          />
+          <Button text="Lançar pagamento manual" onClick={handleOpenManualPayment} variant="primary" style={{ width: 'fit-content' }} />
         </div>
+
+        {loadError && (
+          <div className="financeiro-message error financeiro-error-banner" role="alert">
+            <span>{loadError}{summary ? ' Os números abaixo são da última consulta que deu certo.' : ''}</span>
+            <button type="button" className="financeiro-retry" onClick={fetchSummary} disabled={loadingSummary}>
+              {loadingSummary ? 'Tentando…' : 'Tentar novamente'}
+            </button>
+          </div>
+        )}
+        {filterUnsupported && (
+          <div className="financeiro-message financeiro-info" role="status">
+            O filtro por forma de pagamento ainda não está disponível no servidor; mostrando todas as formas.
+          </div>
+        )}
 
         <div className="financeiro-hero">
           <div className="metric-grid">
             <div className="metric-card highlight">
-              <span>Valor total</span>
+              <span>Valor total{filterLabel ? ` — ${filterLabel}` : ''}</span>
               <strong>{summary ? formatCurrency(summary.total_amount) : '—'}</strong>
-              <small>Movimentação no período selecionado</small>
+              <small>{filterLabel ? `Filtrado por ${filterLabel}` : 'Movimentação no período selecionado'}</small>
             </div>
             <div className="metric-card">
               <span>Transações</span>
               <strong>{summary?.total_transactions ?? '—'}</strong>
-              <small>Pedidos com movimentação financeira</small>
+              <small>{filterLabel ? `Filtrado por ${filterLabel}` : 'Pagamentos no período'}</small>
             </div>
             <div className="metric-card">
-              <span>Ticket médio</span>
+              <span>Média por transação</span>
               <strong>{summary ? formatCurrency(averageAmount) : '—'}</strong>
-              <small>Valor médio por transação</small>
+              <small>Valor total ÷ transações</small>
             </div>
           </div>
         </div>
@@ -938,57 +658,66 @@ const Financeiro = () => {
           <div className="section-header">
             <div>
               <h3>Formas de pagamento</h3>
-              <p>Mantenha seleções para detalhar as transações abaixo</p>
+              <p>Toque numa forma para ver só as transações dela. Os cartões sempre mostram o período inteiro.</p>
             </div>
-            <span className="section-pill">{methodEntries.length} método(s)</span>
+            {methodFilter && (
+              <button type="button" className="financeiro-clear-filter" onClick={() => toggleMethod(methodFilter)}>
+                Limpar filtro
+              </button>
+            )}
           </div>
+          {summary && cards.length === 0 && <p className="financeiro-empty-inline">Nenhum pagamento no período.</p>}
           <div className="method-grid">
-            {methodEntries.map(([method, amount]) => {
-              const label = methodLabels[method] || method;
-              const accent = methodAccentClass[method] || 'default';
-              const totalAmount = summary?.total_amount || 0;
-              const percentage = totalAmount > 0 ? ((amount / totalAmount) * 100).toFixed(1) : '0.0';
-
+            {cards.map((card) => {
+              const pressed = methodFilter === card.key;
               return (
-                <div
-                  key={method}
-                  className={`method-card ${accent}`}
+                <button
+                  type="button"
+                  key={card.key}
+                  className={`method-card ${methodAccentClass[card.key] || 'default'} ${pressed ? 'is-active' : ''}`}
+                  aria-pressed={pressed}
+                  onClick={() => toggleMethod(card.key)}
+                  disabled={filterUnsupported}
                 >
-                  <span>{capitalizeText(method)}</span>
-                  <strong>{formatCurrency(amount)}</strong>
-                  <small>{percentage}% do total</small>
-                </div>
+                  <span>{card.label}</span>
+                  <strong>{formatCurrency(card.amount)}</strong>
+                  <small>{card.percent.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}% do total</small>
+                </button>
               );
             })}
           </div>
+          {summary && summary.total_voucher > 0 && (
+            <div className="financeiro-voucher">
+              <span>Voucher — não entra no caixa</span>
+              <strong>{formatCurrency(summary.total_voucher)}</strong>
+            </div>
+          )}
         </section>
 
         <section className="financeiro-section">
           <div className="section-header">
             <div>
-              <h3>Transações</h3>
-              <p>Detalhes das ordens de serviço movimentadas</p>
+              <h3>Transações{filterLabel ? ` — ${filterLabel}` : ''}</h3>
+              <p>Pagamentos registrados no período</p>
             </div>
-            <span className="section-pill">{transactions.length} registro(s)</span>
+            <span className="section-pill">{summary?.total_transactions ?? transactions.length} registro(s)</span>
           </div>
 
-          <div className="table-wrapper">
-            {loadingSummary && (
-              <div className="financeiro-loader">
-                <span>Atualizando dados...</span>
-              </div>
+          <div className="table-wrapper" aria-busy={loadingSummary}>
+            {loadingSummary && !summary && (
+              <div className="financeiro-loader"><span>Carregando…</span></div>
             )}
 
             {transactions.length ? (
               <>
-                <table className="transactions-table">
+                <table className={`transactions-table ${loadingSummary ? 'is-refreshing' : ''}`}>
                   <thead>
                     <tr>
                       <th>OS</th>
                       <th>Cliente</th>
                       <th>Tipo</th>
                       <th>Forma</th>
-                      <th>Valor</th>
+                      <th className="num">Valor</th>
                       <th>Data</th>
                       <th>Hora</th>
                       <th>Descrição</th>
@@ -996,86 +725,55 @@ const Financeiro = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {transactions.map((tx) => (
-                      <tr key={tx._internalId}>
-                        <td>{tx.order_id ? `#${tx.order_id}` : '—'}</td>
-                        <td>{tx.client_name || tx.renter_name || tx.customer_name || '—'}</td>
-                        <td>
-                          <span className={`chip ${tx.transaction_type}`}>
-                            {formatTransactionType(tx.transaction_type)}
-                          </span>
-                        </td>
-                        <td>{capitalizeText(tx.payment_method) || '—'}</td>
-                        <td style={tx.transaction_type === 'estorno' ? { color: '#d33', fontWeight: 'bold' } : {}}>
-                          {tx.transaction_type === 'estorno' ? '- ' : ''}{formatCurrency(Math.abs(tx.amount))}
-                        </td>
-                        <td>{formatDate(tx.date)}</td>
-                        <td>{formatTime(tx.date)}</td>
-                        <td>{tx.description || '—'}</td>
-                        <td style={{ display: 'flex', gap: '4px' }}>
-                          {tx.entry_id && (
-                            <button
-                              onClick={() => handleEditTransaction(tx)}
-                              title="Editar pagamento"
-                              style={{
-                                background: 'none',
-                                border: 'none',
-                                cursor: 'pointer',
-                                color: '#CBA135',
-                                padding: '4px 8px',
-                                borderRadius: '4px',
-                                transition: 'background-color 0.2s',
-                              }}
-                              onMouseEnter={(e) => e.target.style.backgroundColor = '#fef3c7'}
-                              onMouseLeave={(e) => e.target.style.backgroundColor = 'transparent'}
-                            >
-                              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                <path d="M12 20h9"></path>
-                                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
-                              </svg>
-                            </button>
-                          )}
-                          <button
-                            onClick={() => handleDeleteTransaction(tx)}
-                            title={tx.entry_id ? 'Remover este pagamento' : 'Deletar OS'}
-                            style={{
-                              background: 'none',
-                              border: 'none',
-                              cursor: 'pointer',
-                              color: '#d33',
-                              padding: '4px 8px',
-                              borderRadius: '4px',
-                              transition: 'background-color 0.2s',
-                            }}
-                            onMouseEnter={(e) => e.target.style.backgroundColor = '#fee2e2'}
-                            onMouseLeave={(e) => e.target.style.backgroundColor = 'transparent'}
-                          >
-                            <i className="bi bi-trash" style={{ fontSize: '16px' }}></i>
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {transactions.map((tx, index) => {
+                      const isEstorno = tx.transaction_type === 'estorno';
+                      const isVoucher = tx.transaction_type === 'voucher' || normalizePaymentMethod(tx.payment_method) === 'voucher';
+                      return (
+                        <tr key={transactionKey(tx, index)}>
+                          <td data-label="OS">
+                            {tx.order_id && !tx.is_virtual
+                              ? <Link to={`/ordens/${tx.order_id}`}>#{tx.order_id}</Link>
+                              : tx.is_virtual ? 'Avulso' : '—'}
+                            {tx.order_cancelled && <span className="chip chip-cancelled">OS cancelada</span>}
+                          </td>
+                          <td data-label="Cliente">{capitalizeText(String(tx.client_name || tx.renter_name || tx.customer_name || '').toLowerCase()) || '—'}</td>
+                          <td data-label="Tipo">
+                            <span className={`chip ${tx.transaction_type || ''}`}>{formatTransactionType(tx.transaction_type)}</span>
+                            {isVoucher && tx.transaction_type !== 'voucher' && <span className="chip voucher">Voucher</span>}
+                          </td>
+                          <td data-label="Forma">{tx.parcelas || !tx.payment_method_label ? paymentMethodLabel(tx.payment_method, tx.parcelas) : tx.payment_method_label}</td>
+                          <td data-label="Valor" className="num" style={isEstorno ? { color: '#b91c1c', fontWeight: 'bold' } : undefined}>
+                            {isEstorno ? '− ' : ''}{formatCurrency(Math.abs(tx.amount))}
+                          </td>
+                          <td data-label="Data">{formatDateBR(entryDateParts(tx).date)}</td>
+                          <td data-label="Hora">{formatTimeBR(tx.time)}</td>
+                          <td data-label="Descrição">{tx.description || '—'}</td>
+                          <td data-label="Ações">{renderActions(tx)}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
-                <div style={{ display: 'flex', justifyContent: 'center', marginTop: 16 }}>
-                  <Pagination
-                    count={totalPages}
-                    page={currentPage}
-                    onChange={(e, value) => {
-                      setCurrentPage(value);
-                    }}
-                    color="primary"
-                    showFirstButton
-                    showLastButton
-                    disabled={loadingSummary}
-                  />
-                </div>
+                {totalPages > 1 && (
+                  <div style={{ display: 'flex', justifyContent: 'center', marginTop: 16 }}>
+                    <Pagination
+                      count={totalPages}
+                      page={currentPage}
+                      onChange={(_e, value) => setCurrentPage(value)}
+                      color="primary"
+                      showFirstButton
+                      showLastButton
+                      disabled={loadingSummary}
+                    />
+                  </div>
+                )}
               </>
-            ) : (
+            ) : summary ? (
               <div className="financeiro-empty">
-                <p>Nenhuma transação encontrada para o período selecionado.</p>
+                <p>Nenhuma transação encontrada para o período{filterLabel ? ` em ${filterLabel}` : ''}.</p>
+                {methodFilter && <button type="button" onClick={() => toggleMethod(methodFilter)}>Limpar filtro</button>}
               </div>
-            )}
+            ) : null}
           </div>
         </section>
       </div>
@@ -1084,4 +782,3 @@ const Financeiro = () => {
 };
 
 export default Financeiro;
-
