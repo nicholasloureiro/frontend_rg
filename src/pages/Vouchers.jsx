@@ -14,8 +14,10 @@ import {
   addMonthsIso,
   buildVoucherPayload,
   normalizeVoucherList,
+  onlyBalanceAllowed,
   originLabel,
   validateVoucherForm,
+  voucherListParams,
   voucherState,
 } from "../utils/vouchers";
 import { formatDateBR, todaySaoPaulo } from "../utils/dateTime";
@@ -232,7 +234,7 @@ function VouchersContent() {
     const controller = new AbortController();
     setLoading(true);
     listVouchers(
-      { search: debouncedSearch, status, com_saldo: onlyBalance ? "true" : "", page, page_size: PAGE_SIZE },
+      voucherListParams({ search: debouncedSearch, status, onlyBalance, page, pageSize: PAGE_SIZE }),
       { signal: controller.signal }
     )
       .then((res) => {
@@ -251,9 +253,9 @@ function VouchersContent() {
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
-  // The server may ignore com_saldo; filtering here too keeps the promise of
-  // the checkbox without hiding anything the server did send on purpose.
-  const rows = (data?.rows || []).filter((v) => !onlyBalance || toNumber(v.balance) > 0);
+  const rows = data?.rows || [];
+  const balanceAllowed = onlyBalanceAllowed(status);
+  const balanceActive = onlyBalance && balanceAllowed;
 
   const onVoid = async (v) => {
     const who = v.client?.name || v.client_name || "cliente sem cadastro";
@@ -301,7 +303,13 @@ function VouchersContent() {
             </select>
           </div>
           <label className="adm-check">
-            <input type="checkbox" checked={onlyBalance} onChange={(e) => setOnlyBalance(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={balanceActive}
+              disabled={!balanceAllowed}
+              title={balanceAllowed ? undefined : "Vouchers utilizados ou cancelados não têm saldo para usar"}
+              onChange={(e) => setOnlyBalance(e.target.checked)}
+            />
             Somente com saldo
           </label>
           <span className="adm-spacer" />
@@ -350,11 +358,11 @@ function VouchersContent() {
             <i className="bi bi-ticket-perforated" aria-hidden="true" />
             <p className="adm-empty-title">Nenhum voucher encontrado</p>
             <p>
-              {debouncedSearch || status || onlyBalance
+              {debouncedSearch || status || balanceActive
                 ? "Tente outra busca ou limpe os filtros."
                 : "Vouchers aparecem aqui quando uma OS é cancelada ou quando você cria um."}
             </p>
-            {debouncedSearch || status || onlyBalance ? (
+            {debouncedSearch || status || balanceActive ? (
               <button
                 type="button"
                 className="adm-btn adm-btn-secondary"

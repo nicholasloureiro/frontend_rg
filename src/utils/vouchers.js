@@ -14,10 +14,11 @@ const ORIGIN_LABELS = {
 
 export const originLabel = (origin) => (origin ? ORIGIN_LABELS[origin] || origin : "—");
 
+// No "Expirado" option: the backend stores only ATIVO/UTILIZADO/CANCELADO and
+// computes expiry, so filtering on it would return nothing.
 export const VOUCHER_STATUS_FILTERS = [
   { value: "", label: "Todas" },
   { value: "ATIVO", label: "Ativo" },
-  { value: "EXPIRADO", label: "Expirado" },
   { value: "UTILIZADO", label: "Utilizado" },
   { value: "CANCELADO", label: "Cancelado" },
 ];
@@ -38,7 +39,9 @@ const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate(
 export function voucherState(voucher, today) {
   const status = String(voucher?.status || "").toUpperCase();
   if (status === "CANCELADO") return STATES.cancelado;
-  if (status === "UTILIZADO" || toNumber(voucher?.balance) <= 0) return STATES.utilizado;
+  const balance = voucher?.balance;
+  const hasBalance = balance !== undefined && balance !== null && balance !== "";
+  if (status === "UTILIZADO" || (hasBalance && toNumber(balance) <= 0)) return STATES.utilizado;
   if (status === "EXPIRADO" || voucher?.is_expired === true) return STATES.expirado;
   const expires = parseLocalDate(voucher?.expires_at);
   if (expires && today && iso(expires) < today) return STATES.expirado;
@@ -101,4 +104,14 @@ export function normalizeVoucherList(data) {
       ? { emitido: toNumber(t.emitido), utilizado: toNumber(t.utilizado), saldo: toNumber(t.saldo) }
       : null,
   };
+}
+
+// A voucher keeps usable balance only while ATIVO (the backend flips it to
+// UTILIZADO at zero), so "somente com saldo" is a server-side status filter:
+// filtering the loaded page would contradict the server's count and pager.
+export const onlyBalanceAllowed = (status) => status === "" || status === "ATIVO";
+
+export function voucherListParams({ search, status, onlyBalance, page, pageSize }) {
+  const useBalance = onlyBalance && onlyBalanceAllowed(status);
+  return { search, status: useBalance ? "ATIVO" : status, page, page_size: pageSize };
 }

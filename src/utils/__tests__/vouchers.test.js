@@ -7,6 +7,9 @@ import {
   normalizeVoucherList,
   VOUCHER_ORIGINS,
   originLabel,
+  voucherListParams,
+  onlyBalanceAllowed,
+  VOUCHER_STATUS_FILTERS,
 } from "../vouchers";
 
 const TODAY = "2026-11-30";
@@ -132,5 +135,47 @@ describe("origins", () => {
     expect(originLabel("CREDITO_LOJA")).toBe("Crédito da loja (cláusula 7)");
     expect(originLabel("CANCELAMENTO")).toBe("Cancelamento de OS");
     expect(originLabel(undefined)).toBe("—");
+  });
+});
+
+describe("voucherState com dado faltando", () => {
+  it("sem balance, confia no status em vez de inventar 'utilizado'", () => {
+    expect(voucherState({ status: "ATIVO" }, TODAY).key).toBe("ativo");
+    expect(voucherState({ status: "ATIVO", balance: null }, TODAY).key).toBe("ativo");
+    expect(voucherState({ status: "UTILIZADO" }, TODAY).key).toBe("utilizado");
+  });
+});
+
+describe("filtros da lista de vouchers", () => {
+  it("não oferece 'Expirado' como filtro, porque o backend não guarda esse status", () => {
+    expect(VOUCHER_STATUS_FILTERS.map((s) => s.value)).not.toContain("EXPIRADO");
+  });
+
+  it("'somente com saldo' vira status=ATIVO no servidor, sem filtrar a página localmente", () => {
+    expect(voucherListParams({ search: "ana", status: "", onlyBalance: true, page: 2, pageSize: 20 })).toEqual({
+      search: "ana",
+      status: "ATIVO",
+      page: 2,
+      page_size: 20,
+    });
+  });
+
+  it("sem a caixa marcada, manda o status escolhido", () => {
+    expect(voucherListParams({ search: "", status: "CANCELADO", onlyBalance: false, page: 1, pageSize: 20 })).toEqual({
+      search: "",
+      status: "CANCELADO",
+      page: 1,
+      page_size: 20,
+    });
+  });
+
+  it("caixa marcada não se mistura com Utilizado/Cancelado", () => {
+    expect(onlyBalanceAllowed("")).toBe(true);
+    expect(onlyBalanceAllowed("ATIVO")).toBe(true);
+    expect(onlyBalanceAllowed("UTILIZADO")).toBe(false);
+    expect(onlyBalanceAllowed("CANCELADO")).toBe(false);
+    expect(voucherListParams({ search: "", status: "UTILIZADO", onlyBalance: true, page: 1, pageSize: 20 }).status).toBe(
+      "UTILIZADO"
+    );
   });
 });
