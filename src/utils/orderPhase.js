@@ -1,0 +1,105 @@
+import { isBeforeToday } from "./dateTime";
+import { toNumber } from "./money";
+
+// Which actions each phase of /ordens offers used to be written twice (cards
+// and table) and drifted apart: the table offered Cancelar/Editar even on
+// finalized orders. Both views now read this table.
+
+export const TABS = [
+  { key: "PENDENTE", label: "PENDENTES", color: "#0095e2", empty: "Nenhuma OS pendente." },
+  { key: "EM_PRODUCAO", label: "EM PRODUÇÃO", color: "#4067a2", empty: "Nenhuma OS em produção." },
+  {
+    key: "AGUARDANDO_RETIRADA",
+    label: "AGUARDANDO RETIRADA",
+    color: "#e2d502",
+    empty: "Nenhuma OS aguardando retirada.",
+  },
+  {
+    key: "AGUARDANDO_DEVOLUCAO",
+    label: "AGUARDANDO DEVOLUÇÃO",
+    color: "#1c3b4d",
+    empty: "Nenhuma OS aguardando devolução.",
+  },
+  { key: "ATRASADO", label: "ATRASADAS", color: "#f44336", empty: "Nenhuma OS atrasada." },
+  { key: "RECUSADA", label: "RECUSADAS", color: "#9e9e9e", empty: "Nenhuma OS recusada." },
+  { key: "FINALIZADO", label: "FINALIZADAS", color: "#4caf50", empty: "Nenhuma OS finalizada." },
+];
+
+export const tabByKey = (key) => TABS.find((tab) => tab.key === key);
+
+export const isReadOnly = (order) => !!(order?.data_finalizado || order?.data_recusa);
+
+// `esta_atrasada` is only kept in sync while the order waits for pickup and
+// stays true after it moves on, so a late pickup used to flag an order as late
+// for the whole return phase. Each phase now judges its own date.
+export function isLateInPhase(order, tab, now = new Date()) {
+  if (!order) return false;
+  if (tab === "AGUARDANDO_DEVOLUCAO") {
+    return !order.data_devolvido && isBeforeToday(order.devolucao_date, now);
+  }
+  if (tab === "AGUARDANDO_RETIRADA") {
+    if (order.data_retirado) return false;
+    // Same rule as the backend's late-pickup flag: past pickup date, or the
+    // event already happened without the clothes leaving the store.
+    return isBeforeToday(order.retirada_date, now) || isBeforeToday(order.event_date, now);
+  }
+  return false;
+}
+
+const A = {
+  editar: { id: "editar", label: "Editar" },
+  atendente: { id: "atendente", label: "Atendente" },
+  produzida: { id: "produzida", label: "Marcar produzida" },
+  retirada: { id: "retirada", label: "Retirada" },
+  devolvida: { id: "devolvida", label: "Devolução" },
+  pagamento: { id: "pagamento", label: "Pagamento" },
+  imprimir: { id: "imprimir", label: "Imprimir" },
+  reabrir: { id: "reabrir", label: "Voltar para pendentes" },
+  estorno: { id: "estorno", label: "Estorno", adminOnly: true, menu: true },
+  fase: { id: "fase", label: "Alterar fase", adminOnly: true, menu: true },
+  cancelar: { id: "cancelar", label: "Cancelar", tone: "danger" },
+  excluir: { id: "excluir", label: "Excluir", tone: "danger", adminOnly: true, menu: true },
+};
+
+// Order matters: the first entry is the phase's main action, destructive
+// ones come last so a slip of the finger never lands on them first.
+const BY_PHASE = {
+  PENDENTE: ["editar", "atendente", "imprimir", "cancelar", "excluir"],
+  EM_PRODUCAO: ["produzida", "editar", "pagamento", "imprimir", "fase", "cancelar", "excluir"],
+  AGUARDANDO_RETIRADA: ["retirada", "editar", "pagamento", "imprimir", "fase", "cancelar", "excluir"],
+  AGUARDANDO_DEVOLUCAO: ["devolvida", "pagamento", "imprimir", "estorno", "fase", "excluir"],
+  ATRASADO: ["devolvida", "editar", "imprimir", "cancelar", "excluir"],
+  RECUSADA: ["reabrir", "imprimir", "excluir"],
+  FINALIZADO: ["imprimir", "estorno", "fase", "excluir"],
+};
+
+const owesNothing = (order) =>
+  order?.remaining_payment !== undefined &&
+  order?.remaining_payment !== null &&
+  toNumber(order.remaining_payment) <= 0;
+
+export function actionsFor(phase, { isAdmin = false, order } = {}) {
+  const keys = BY_PHASE[phase] || ["imprimir"];
+  return keys
+    .map((key) => ({ tone: "default", menu: false, adminOnly: false, ...A[key] }))
+    .filter((action) => isAdmin || !action.adminOnly)
+    .filter((action) => !(action.id === "pagamento" && owesNothing(order)));
+}
+
+const BULK = {
+  produzidas: { id: "produzidas", label: "Marcar como produzidas" },
+  retiradas: { id: "retiradas", label: "Marcar como retiradas" },
+  devolvidas: { id: "devolvidas", label: "Marcar como devolvidas" },
+  imprimir: { id: "imprimir", label: "Imprimir selecionadas" },
+};
+
+const BULK_BY_PHASE = {
+  EM_PRODUCAO: ["produzidas"],
+  AGUARDANDO_RETIRADA: ["retiradas"],
+  AGUARDANDO_DEVOLUCAO: ["devolvidas"],
+  ATRASADO: ["devolvidas"],
+};
+
+export function bulkActionsFor(phase) {
+  return [...(BULK_BY_PHASE[phase] || []), "imprimir"].map((key) => ({ ...BULK[key] }));
+}

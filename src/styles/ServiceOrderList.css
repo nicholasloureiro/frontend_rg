@@ -608,6 +608,8 @@
 
 .order-footer {
   display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
   justify-content: space-between;
   align-items: center;
   margin-top: 20px;
@@ -622,67 +624,107 @@
 
 .order-actions {
   display: flex;
-  gap: 8px;
-}
-
-.action-btn {
-  width: 32px;
-  height: 32px;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  transition: all 0.3s ease;
-  background: transparent; /* fundo neutro */
+  gap: 6px;
+}
+
+.order-actions--table {
+  flex-wrap: nowrap;
+}
+
+/* Text on every action: a phone has no tooltip to explain an icon. */
+.order-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px;
   border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: transparent;
   color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.action-btn.edit {
-  color: #0095e2;
-}
-
-.action-btn.edit:hover {
-  background: rgba(0, 149, 226, 0.08);
-  transform: scale(1.1);
-}
-
-.action-btn.return {
-  color: #1f3b4d;
-}
-
-.action-btn.return:hover {
+.order-action:hover:not(:disabled) {
   background: rgba(31, 59, 77, 0.08);
-  transform: scale(1.1);
+  border-color: var(--color-accent);
 }
 
-.action-btn.pickup {
-  color: #e2d502;
+.order-action:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
-.action-btn.pickup:hover {
-  background: rgba(226, 213, 2, 0.12);
-  transform: scale(1.1);
+.order-action:disabled {
+  opacity: 0.6;
+  cursor: progress;
 }
 
-.action-btn.refuse {
-  color: #dc143c;
+.order-action--main {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: #fff;
 }
 
-.action-btn.refuse:hover {
-  background: rgba(220, 20, 60, 0.12);
-  transform: scale(1.1);
+.order-action--main:hover:not(:disabled) {
+  background: var(--color-accent-hover);
 }
 
-.action-btn svg {
-  width: 14px;
-  height: 14px;
+.order-action--danger {
+  color: #c62828;
+  border-color: rgba(198, 40, 40, 0.45);
 }
 
-.action-btn i {
-  color: inherit;
+.order-action--danger:hover:not(:disabled) {
+  background: rgba(198, 40, 40, 0.08);
+  border-color: #c62828;
+}
+
+/* The destructive action sits apart from the others, never next to Editar. */
+.order-action--apart {
+  margin-left: auto;
+}
+
+.order-action-menu-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.order-card:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.info-row .value.is-late {
+  color: #c62828;
+  font-weight: 600;
+}
+
+.orders-pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  margin-top: 24px;
+  flex-wrap: wrap;
+}
+
+/* Off-screen copy of the OS used when printing from the list. */
+.os-print-host {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  width: 800px;
+  pointer-events: none;
 }
 
 .MuiTableRow-head {

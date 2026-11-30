@@ -15,6 +15,7 @@ import { soldItemOptions, previewPaymentRows } from "../utils/osPreview";
 import { validateOsStep, stepAfterJump } from "../utils/osValidation";
 import { generateOsPdf } from "../utils/osPdf";
 import OsPrintPreview from "../components/os/OsPrintPreview";
+import { isReadOnly as isOrderReadOnly } from "../utils/orderPhase";
 import ItemListStep from "../components/os/ItemListStep";
 import AcessoriosStep from "../components/os/AcessoriosStep";
 import { capitalizeText } from "../utils/capitalizeText";
@@ -1323,7 +1324,7 @@ const OrdemServico = () => {
     return brand ? capitalizeText(brand.description) : "";
   };
 
-  const isReadOnly = !!(selectedOrder?.data_finalizado || selectedOrder?.data_recusa);
+  const isReadOnly = isOrderReadOnly(selectedOrder);
   const previewPayments = previewPaymentRows({
     sinalForms,
     paymentDetails: selectedOrder?.ordem_servico?.pagamento?.payment_details,
@@ -1354,10 +1355,7 @@ const OrdemServico = () => {
           <div className="spinner-border" role="status" aria-label="Carregando ordem de serviço"></div>
         </div>
       ) : !showForm ? (
-        <ServiceOrderList
-          onSelectOrder={handleSelectOrder}
-          error={error}
-        />
+        <ServiceOrderList error={error} />
       ) : (
         <div className="ordem-servico-container">
           <div className="ordem-servico-header mb-3">
