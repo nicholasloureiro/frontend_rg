@@ -335,3 +335,11 @@ textarea.osb-input { min-height: 60px; resize: vertical; }
   .osb-contract-text { border-color: #999; }
   .osb-contract-text__clause, .osb-contract-text__declaration { break-inside: avoid; }
 }
+
+/* Event picker */
+.osb-event .osb-search { max-width: none; }
+.osb-event__current {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 10px; border: 1px solid var(--color-border, #404040); border-radius: 8px; font-weight: 600;
+}
+.osb-event__finalized { font-weight: 400; font-size: 0.9rem; margin: 6px 0 0; }
