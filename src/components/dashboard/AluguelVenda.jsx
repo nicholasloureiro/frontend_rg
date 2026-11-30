@@ -71,6 +71,11 @@ export default function AluguelVenda({ itens, kpis, estado }) {
           )}
         </tbody>
       </table>
+      {/* backend-spec: total vendido and OS count CANCELADA, ticket médio does not,
+          so Total ÷ OS would not match the Ticket shown without this note. */}
+      {numeroOuNulo(kpis?.atendimentos_cancelados) > 0 && ticket(kpis?.ticket_medio) !== null && (
+        <p className="cartao__rodape">Total e OS incluem as canceladas; o ticket não.</p>
+      )}
     </CartaoGrafico>
   );
 }

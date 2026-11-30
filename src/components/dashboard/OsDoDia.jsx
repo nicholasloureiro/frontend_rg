@@ -5,7 +5,7 @@ import GrupoRadio from "./GrupoRadio";
 import { achatarOsDoDia, contarOsDoDia, FASES_OS } from "./lib/dados";
 import { tituloOsDoDia } from "./lib/titulos";
 import { abreviarNome, nomeCompleto, rotuloFase } from "./lib/nomes";
-import { formatBRL, formatInt } from "./lib/formatos";
+import { formatBRL, formatInt, numeroOuNulo } from "./lib/formatos";
 
 const CHIPS = {
   PENDENTE: "Pendentes",
@@ -32,7 +32,9 @@ export default function OsDoDia({ os, estado }) {
   const [fase, setFase] = useState(lerFase);
   const [aberta, setAberta] = useState(false);
 
-  if (estado !== "carregando" && !os) {
+  // An empty object is a partial response, not "no OS today".
+  const veioAlgo = Boolean(os) && (FASES_OS.some(([campo]) => Array.isArray(os[campo])) || numeroOuNulo(os.total_do_dia) !== null);
+  if (estado !== "carregando" && !veioAlgo) {
     return (
       <CartaoGrafico id="os-dia" className="col-os" titulo="OS de hoje indisponíveis">
         <p className="cartao__vazio">A lista de OS de hoje não veio nesta resposta do servidor.</p>

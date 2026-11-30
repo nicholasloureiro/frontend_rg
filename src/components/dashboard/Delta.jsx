@@ -12,11 +12,12 @@ export default function Delta({ delta, rotulo, className = "kpi__comparacao" }) 
   const legivel = `${numero} ${PALAVRA[delta.direcao]}${rotulo ? `, ${rotulo.replace(/^vs /, "comparado com ")}` : ""}`;
   return (
     <p className={className}>
-      <span aria-label={legivel}>
-        <span aria-hidden="true">
-          {delta.texto}
-          {rotulo ? ` ${rotulo}` : ""}
-        </span>
+      {/* Real hidden text, not aria-label: a name on a role-less span is
+          dropped by NVDA/VoiceOver, losing "acima"/"abaixo". */}
+      <span className="visually-hidden">{legivel}</span>
+      <span aria-hidden="true">
+        {delta.texto}
+        {rotulo ? ` ${rotulo}` : ""}
       </span>
     </p>
   );

@@ -22,18 +22,19 @@ describe("calcularDelta", () => {
 });
 
 describe("rotuloComparativo", () => {
+  // Sábado and domingo are masculine: "últimos 4 domingos".
   const dias = [
-    ["2026-11-29", "domingos"],
-    ["2026-11-30", "segundas"],
-    ["2026-12-01", "terças"],
-    ["2026-12-02", "quartas"],
-    ["2026-12-03", "quintas"],
-    ["2026-12-04", "sextas"],
-    ["2026-12-05", "sábados"],
+    ["2026-11-29", "últimos 4 domingos"],
+    ["2026-11-30", "últimas 4 segundas"],
+    ["2026-12-01", "últimas 4 terças"],
+    ["2026-12-02", "últimas 4 quartas"],
+    ["2026-12-03", "últimas 4 quintas"],
+    ["2026-12-04", "últimas 4 sextas"],
+    ["2026-12-05", "últimos 4 sábados"],
   ];
-  it.each(dias)("%s usa %s", (data, plural) => {
+  it.each(dias)("%s usa %s", (data, trecho) => {
     expect(rotuloComparativo({ tipo: "media_mesmo_dia_semana", dias_base: 4 }, data, data)).toBe(
-      `vs média das últimas 4 ${plural}`,
+      `vs média dos ${trecho}`.replace("dos últimas", "das últimas"),
     );
   });
   it("período anterior", () => {

@@ -3,7 +3,7 @@ import CartaoGrafico from "./CartaoGrafico";
 import { mesclarAtendentes } from "./lib/dados";
 import { abreviarNomes, nomeCompleto } from "./lib/nomes";
 import { tituloAtendentes } from "./lib/titulos";
-import { formatBRL, formatInt, formatPct, numeroOuNulo } from "./lib/formatos";
+import { formatBRL, formatInt, formatPct, numeroOuNulo, plural } from "./lib/formatos";
 
 const POUCOS = 5;
 const MAX = 10;
@@ -79,7 +79,7 @@ export default function TabelaAtendentes({ vendido, conversao, kpis, filtros, al
                   <span className="atend__conv-valor atend__num">{formatPct(conv)}</span>
                 </span>
                 <span className="atend__meta">
-                  {formatInt(a.num_atendimentos)} atend. · {formatInt(a.num_fechados)} fechados · {formatPct(conv)}
+                  {formatInt(a.num_atendimentos)} atend. · {a.num_fechados === null ? "— fechados" : plural(a.num_fechados, "fechado", "fechados")} · {formatPct(conv)}
                 </span>
               </button>
             </li>

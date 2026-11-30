@@ -41,6 +41,10 @@ describe("tituloTendencia", () => {
       "Recebido nos últimos 3 dias: hoje, R$ 3.240,00",
     );
   });
+  it("série de um ponto não escreve \"últimos 1 dias\"", () => {
+    const um = [{ data: "2026-11-30", no_periodo: true, total_recebido: 3240 }];
+    expect(sp(tituloTendencia(um, "total_recebido", { hoje: "2026-11-30" }))).toBe("Recebido hoje: R$ 3.240,00");
+  });
   it("dia único que não é hoje", () => {
     const p = pontos.map((x) => ({ ...x, no_periodo: x.data === "2026-11-28" }));
     expect(sp(tituloTendencia(p, "total_recebido", { hoje: "2026-11-30" }))).toBe(

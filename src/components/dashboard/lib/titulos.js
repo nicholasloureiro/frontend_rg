@@ -34,6 +34,7 @@ export function tituloTendencia(pontos = [], medida, { hoje, granularidade = "di
   if (!mensal && noPeriodo.length === 1) {
     const p = noPeriodo[0];
     const quando = p.data === hoje ? "hoje" : `em ${formatDataCurta(p.data)}`;
+    if (pontos.length === 1) return `${nome} ${quando}: ${formatMedida(medida, valor(p))}`;
     return `${nome} nos últimos ${pontos.length} dias: ${quando}, ${formatMedida(medida, valor(p))}`;
   }
   if (noPeriodo.length === 0) return fallback;
