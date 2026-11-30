@@ -64,6 +64,32 @@ describe("montarDesfechos", () => {
     expect(seg.segmentos.map((s) => s.chave)).toEqual(["fechados"]);
     expect(seg.base).toBe(10);
   });
+  it("fechados inclui as canceladas (backend-spec): o segmento fechados desconta as canceladas", () => {
+    const seg = montarDesfechos({
+      total_atendimentos: 10,
+      atendimentos_fechados: 6,
+      atendimentos_nao_fechados: 3,
+      atendimentos_cancelados: 1,
+    });
+    const por = Object.fromEntries(seg.segmentos.map((s) => [s.chave, s]));
+    expect(por.fechados.quantidade).toBe(5);
+    expect(por.cancelados.quantidade).toBe(1);
+    expect(por.cancelados.varios).toBe("cancelados após fechar");
+    expect(seg.base).toBe(10);
+    // The open order stays visible as the unlabelled remainder.
+    expect(seg.segmentos.reduce((a, s) => a + s.quantidade, 0)).toBe(9);
+  });
+  it("com em_aberto, sobreposição detectada pela soma também desconta", () => {
+    const seg = montarDesfechos({
+      total_atendimentos: 10,
+      atendimentos_fechados: 6,
+      atendimentos_em_aberto: 1,
+      atendimentos_nao_fechados: 3,
+      atendimentos_cancelados: 1,
+    });
+    expect(seg.segmentos.find((s) => s.chave === "fechados").quantidade).toBe(5);
+    expect(seg.segmentos.reduce((a, s) => a + s.quantidade, 0)).toBe(10);
+  });
   it("total zero → vazio", () => {
     expect(montarDesfechos({ total_atendimentos: 0 }).segmentos).toEqual([]);
     expect(montarDesfechos(undefined).segmentos).toEqual([]);

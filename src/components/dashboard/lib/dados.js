@@ -49,15 +49,33 @@ const DESFECHOS = [
 
 // A missing count is left out, never derived: until the API sends
 // atendimentos_em_aberto the bar shows an unlabelled remainder instead.
+//
+// backend-spec (settled) counts CANCELADA as closed, so atendimentos_fechados
+// includes the cancelled orders; the bar needs exclusive groups or it counts
+// them twice and hides the open ones. The design's API need 5 asks for
+// exclusive groups instead. Only when all four counts arrive and add up to the
+// total are they taken as exclusive; otherwise cancelados leave fechados.
 export function montarDesfechos(kpis) {
   const total = numeroOuNulo(kpis?.total_atendimentos) ?? 0;
   if (!(total > 0)) return { base: 0, segmentos: [] };
-  const presentes = DESFECHOS.map(([chave, campo, um, varios]) => ({
+  const todos = DESFECHOS.map(([chave, campo, um, varios]) => ({
     chave,
     um,
     varios,
     quantidade: numeroOuNulo(kpis[campo]),
-  })).filter((s) => s.quantidade !== null && s.quantidade > 0);
+  }));
+  const fech = todos[0];
+  const canc = todos[3];
+  const exclusivos =
+    todos.every((s) => s.quantidade !== null) && todos.reduce((a, s) => a + s.quantidade, 0) === total;
+  if (!exclusivos && fech.quantidade !== null && canc.quantidade > 0) {
+    fech.quantidade = Math.max(0, fech.quantidade - canc.quantidade);
+    // The headline "N fechados" still includes them, so the legend says why
+    // its fechados count is smaller.
+    canc.um = "cancelado após fechar";
+    canc.varios = "cancelados após fechar";
+  }
+  const presentes = todos.filter((s) => s.quantidade !== null && s.quantidade > 0);
   const soma = presentes.reduce((a, s) => a + s.quantidade, 0);
   const base = Math.max(total, soma);
   return { base, segmentos: presentes.map((s) => ({ ...s, pct: (s.quantidade / base) * 100 })) };
