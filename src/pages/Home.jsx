@@ -172,7 +172,7 @@ const Home = () => {
   if (loading) {
     return (
       <>
-        <Header nomeHeader="Home" />
+        <Header nomeHeader="Painel" />
         <div className="home">
           <div
             style={{
@@ -192,7 +192,7 @@ const Home = () => {
   // if (error) {
   //   return (
   //     <>
-  //       <Header nomeHeader="Home" />
+  //       <Header nomeHeader="Painel" />
   //       <div className="home">
   //         <div className="error-state-dashboard">
   //           <i className="bi bi-exclamation-triangle"></i>
@@ -490,7 +490,7 @@ const Home = () => {
 
   return (
     <>
-      <Header nomeHeader="Home" />
+      <Header nomeHeader="Painel" />
       <div className="home">
         {/* Primeira linha - Status */}
         <div className="dashboard-grid">

@@ -9,6 +9,7 @@ import PhoneInput from 'react-phone-number-input';
 import ptBR from 'react-phone-number-input/locale/pt-BR';
 import { useAuth } from '../hooks/useAuth';
 import Button from '../components/Button';
+import { loginErrorMessage, safeRedirect } from '../utils/authRedirect';
 
 const Login = () => {
   const { login, getCurrentUser } = useAuth();
@@ -91,15 +92,13 @@ const Login = () => {
       // Salva os tokens no Redux primeiro (sem dados do usuário)
       login(null, data.access, data.refresh);
 
-      // Busca as informações completas do usuário através da API /api/v1/auth/me/
-      const userInfo = await getCurrentUser();
+      await getCurrentUser();
 
-      // Redireciona para a página desejada ou dashboard
-      const redirectTo = searchParams.get('redirect') || '/dashboard';
-      navigate(redirectTo, { replace: true });
+      // Back to the page that sent the user here; only internal paths.
+      navigate(safeRedirect(searchParams.get('redirect')), { replace: true });
 
     } catch (error) {
-      setErrorMessage(error?.detail || 'Verifique suas credenciais e tente novamente.');
+      setErrorMessage(loginErrorMessage(error));
     } finally {
       setIsLoading(false);
     }
@@ -172,14 +171,15 @@ const Login = () => {
                 onChange={handleInputChange}
                 placeholder="Digite seu CPF"
                 required
-                autoComplete="off"
+                autoComplete="username"
+                inputMode="numeric"
                 className="form-input"
                 id='input-login'
               />
             </div>
           </div>
           <div className="input-group mb-2">
-            <label htmlFor="input-login" className='input-label'>Senha</label>
+            <label htmlFor="input-password" className='input-label'>Senha</label>
             <div className="input-wrapper">
               <Lock size={20} className="input-icon" />
               <input
@@ -189,14 +189,15 @@ const Login = () => {
                 onChange={handleInputChange}
                 placeholder="Digite sua senha"
                 required
-                autoComplete="off"
                 className="form-input"
-                id='input-login'
+                id='input-password'
+                autoComplete="current-password"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="password-toggle"
+                aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
               >
                 {!showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
@@ -205,10 +206,11 @@ const Login = () => {
 
           <div className='login-button-container w-100 mb-2 mt-3' style={{ display: 'flex', justifyContent: 'flex-end' }}>
 
-            <Button text="Entrar" onClick={handleSubmit} disabled={isLoading} />
+            {/* type=submit inside the form: Enter in any field logs in. */}
+            <Button text={isLoading ? 'Entrando…' : 'Entrar'} type="submit" disabled={isLoading} />
           </div>
           {errorMessage && (
-            <div className="error-message-login mt-3">
+            <div className="error-message-login mt-3" role="alert">
               {errorMessage}
             </div>
           )}
