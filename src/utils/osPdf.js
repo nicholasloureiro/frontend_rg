@@ -49,6 +49,12 @@ export function computePageBreaks(blockOffsets, pageHeightPx, totalHeight) {
   const breaks = [];
   let pageStart = 0;
   for (const block of blocks) {
+    // Content between blocks taller than a page has no safe cut point; cutting
+    // at page height at least keeps every slice on the paper.
+    while (block.top - pageStart > pageHeightPx) {
+      pageStart += pageHeightPx;
+      breaks.push(pageStart);
+    }
     if (block.bottom - pageStart <= pageHeightPx) continue;
     if (block.top > pageStart) {
       pageStart = block.top;

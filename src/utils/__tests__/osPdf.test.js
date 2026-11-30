@@ -42,6 +42,15 @@ describe('computePageBreaks', () => {
     expect(computePageBreaks([block(0, 300)], 500, 1200)).toEqual([500, 1000])
   })
 
+  it('trecho sem blocos maior que uma página também é cortado na altura da página', () => {
+    // Entre 100 e 2100 não há bloco: sem cortes ali a fatia teria 2000 px
+    // numa página de 1000 e a parte de baixo sairia do papel.
+    const breaks = computePageBreaks([block(0, 100), block(2100, 100)], 1000, 2200)
+    expect(breaks).toEqual([1000, 2000])
+    const slices = pageSlices(breaks, 2200)
+    expect(slices.every((s) => s.end - s.start <= 1000)).toBe(true)
+  })
+
   it('quebra sempre avança: blocos sobrepostos não criam página vazia', () => {
     const blocks = [block(0, 450), block(440, 100)]
     expect(computePageBreaks(blocks, 500)).toEqual([440])
