@@ -226,3 +226,8 @@ textarea.osb-input { min-height: 60px; resize: vertical; }
 .osb-pick:hover:not(:disabled), .osb-pick:focus-visible, .osb-pick.is-active { border-color: #60a5fa; outline: none; }
 .osb-pick:disabled { opacity: 0.55; cursor: not-allowed; }
 .osb-pick__main { font-weight: 700; }
+
+.osb-radios { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 4px 0 10px; }
+.osb-radio { display: flex; align-items: center; gap: 6px; cursor: pointer; min-height: 32px; }
+.osb-radio input { width: 18px; height: 18px; }
+.osb-radio.is-disabled { opacity: 0.55; cursor: not-allowed; }
