@@ -20,7 +20,7 @@ import {
   paymentMethodLabel,
   paymentMethodOptions,
 } from '../utils/paymentMethods';
-import { buildPaymentEntryPatch, entryDateParts, methodCards, transactionKey } from '../utils/financeTransactions';
+import { buildPaymentEntryPatch, entryDateParts, methodCards, normalizeFinanceSummary, transactionKey } from '../utils/financeTransactions';
 import { apiErrorMessage } from '../utils/apiError';
 import { appSwal, confirmDestructive } from '../utils/swal';
 
@@ -58,24 +58,6 @@ const getMonthRange = (value) => {
   };
 };
 
-const normalizeSummary = (payload) => {
-  const transactions = Array.isArray(payload?.transactions)
-    ? payload.transactions.map((tx) => ({ ...tx, amount: toNumber(tx.amount) }))
-    : [];
-  const hasVoucherTotal = payload && payload.total_voucher !== undefined && payload.total_voucher !== null;
-  const legacyVoucher = Object.entries(payload?.totals_by_method || {})
-    .filter(([method]) => normalizePaymentMethod(method) === 'voucher')
-    .reduce((acc, [, amount]) => acc + toNumber(amount), 0);
-  return {
-    total_transactions: payload?.total_transactions ?? transactions.length,
-    total_amount: toNumber(payload?.total_amount),
-    totals_by_method: payload?.totals_by_method || {},
-    total_voucher: hasVoucherTotal ? toNumber(payload.total_voucher) : legacyVoucher,
-    applied_method: payload?.applied_filters?.payment_method,
-    transactions,
-  };
-};
-
 const fieldStyle = {
   width: '100%',
   padding: '8px 12px',
@@ -90,7 +72,7 @@ const labelStyle = { display: 'block', marginBottom: '6px', fontWeight: 'bold', 
 
 // Rendered inside SweetAlert via createRoot; values flow out through `sink`
 // because preConfirm runs outside React.
-const ManualPaymentForm = ({ sink }) => {
+const ManualPaymentForm = ({ sink, allowParcelas }) => {
   const [tipoPagamento, setTipoPagamento] = useState('');
   const [valor, setValor] = useState('');
   const [formaPagamento, setFormaPagamento] = useState('');
@@ -245,7 +227,7 @@ const ManualPaymentForm = ({ sink }) => {
             ))}
           </select>
         </div>
-        {formaPagamento === 'credito' && (
+        {allowParcelas && formaPagamento === 'credito' && (
           <div style={{ flex: '1 1 100px' }}>
             <label htmlFor="manual-parcelas" style={labelStyle}>Parcelas</label>
             <select id="manual-parcelas" value={parcelas} onChange={(e) => setParcelas(e.target.value)} style={fieldStyle}>
@@ -283,6 +265,8 @@ const Financeiro = () => {
   const requestId = useRef(0);
 
   const isAdministrator = user?.person?.person_type?.type === 'ADMINISTRADOR';
+  // Off until the server proves it has the ledger release (see normalizeFinanceSummary).
+  const ledgerV2 = Boolean(summary?.ledgerV2);
 
   const fetchSummary = useCallback(async () => {
     if (!isAdministrator) return;
@@ -297,7 +281,7 @@ const Financeiro = () => {
 
       const response = await getFinanceSummary(params);
       if (id !== requestId.current) return;
-      const normalized = normalizeSummary(response);
+      const normalized = normalizeFinanceSummary(response);
       // A backend without the filter answers unfiltered totals; labelling them
       // "Filtrado por Pix" would be a lie, so drop the filter and say why.
       if (methodFilter && !normalized.applied_method) {
@@ -360,6 +344,7 @@ const Financeiro = () => {
 
   const averageAmount = summary?.total_transactions ? summary.total_amount / summary.total_transactions : 0;
   const filterLabel = methodFilter ? paymentMethodLabel(methodFilter) : '';
+  const filterAvailable = ledgerV2 && !filterUnsupported;
 
   const handleOpenManualPayment = () => {
     const formContainer = document.createElement('div');
@@ -375,7 +360,7 @@ const Financeiro = () => {
       width: 'min(520px, calc(100vw - 16px))',
       didOpen: () => {
         reactRoot = createRoot(formContainer);
-        reactRoot.render(<ManualPaymentForm sink={sink} />);
+        reactRoot.render(<ManualPaymentForm sink={sink} allowParcelas={ledgerV2} />);
       },
       didClose: () => {
         if (reactRoot) {
@@ -399,7 +384,7 @@ const Financeiro = () => {
         const pad = (n) => String(n).padStart(2, '0');
         const dataHoraISO = `${data}T${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
         const entry = { amount: valorFormatado, forma_pagamento: formaPagamento, data: dataHoraISO };
-        if (formaPagamento === 'credito') entry.parcelas = Number(parcelas) || 1;
+        if (ledgerV2 && formaPagamento === 'credito') entry.parcelas = Number(parcelas) || 1;
 
         const clientPayload = selectedClient.isCustom ? { client_name: selectedClient.label } : { renter_id: selectedClient.value };
         let payload;
@@ -491,16 +476,16 @@ const Financeiro = () => {
           <label style="font-weight:bold; font-size:14px;">Forma de pagamento
             <select id="swal-edit-forma" style="${style}">${formaOptions}</select>
           </label>
-          <label id="swal-edit-parcelas-wrap" style="font-weight:bold; font-size:14px; ${current === 'credito' ? '' : 'display:none;'}">Parcelas
+          ${ledgerV2 ? `<label id="swal-edit-parcelas-wrap" style="font-weight:bold; font-size:14px; ${current === 'credito' ? '' : 'display:none;'}">Parcelas
             <select id="swal-edit-parcelas" style="${style}">${parcelasOptions}</select>
-          </label>
+          </label>` : ''}
           <div style="display:flex; gap:12px; flex-wrap:wrap;">
             <label style="font-weight:bold; font-size:14px; flex:1 1 160px;">Data
               <input id="swal-edit-data" type="date" value="${escapeHtml(currentDate)}" style="${style}" />
             </label>
-            <label style="font-weight:bold; font-size:14px; flex:1 1 120px;">Hora
+            ${ledgerV2 ? `<label style="font-weight:bold; font-size:14px; flex:1 1 120px;">Hora
               <input id="swal-edit-hora" type="time" value="${escapeHtml(currentTime)}" style="${style}" />
-            </label>
+            </label>` : ''}
           </div>
         </div>
       `,
@@ -515,21 +500,33 @@ const Financeiro = () => {
           appSwal.getConfirmButton().textContent = buttonLabel(amountInput.value);
         });
         forma.addEventListener('change', () => {
-          wrap.style.display = forma.value === 'credito' ? '' : 'none';
+          if (wrap) wrap.style.display = forma.value === 'credito' ? '' : 'none';
         });
       },
-      preConfirm: () => {
+      preConfirm: async () => {
         const popup = appSwal.getPopup();
         const form = {
           amount: popup.querySelector('#swal-edit-amount').value,
           forma: popup.querySelector('#swal-edit-forma').value,
-          parcelas: popup.querySelector('#swal-edit-parcelas').value,
+          parcelas: popup.querySelector('#swal-edit-parcelas')?.value ?? '',
           date: popup.querySelector('#swal-edit-data').value,
-          time: popup.querySelector('#swal-edit-hora').value,
+          time: popup.querySelector('#swal-edit-hora')?.value ?? '',
         };
         if (!(toNumber(form.amount) > 0)) return appSwal.showValidationMessage('Informe um valor maior que zero');
         if (!form.date) return appSwal.showValidationMessage('Informe a data');
-        return buildPaymentEntryPatch(tx, form);
+        if (ledgerV2) return buildPaymentEntryPatch(tx, form);
+        if (form.date === currentDate) return buildPaymentEntryPatch(tx, form, { legacyLedger: true });
+        // Old server: its `time` is cut from UTC text, so a new day is written
+        // over the stored text itself to keep the original time and offset.
+        try {
+          const order = await serviceOrderService.getServiceOrderById(tx.order_id);
+          const details = order?.ordem_servico?.pagamento?.payment_details;
+          const stored = Array.isArray(details) ? details.find((e) => String(e?.id) === String(tx.entry_id)) : null;
+          if (!stored) return appSwal.showValidationMessage('Não encontramos este pagamento na OS. Recarregue a página e tente de novo.');
+          return buildPaymentEntryPatch(tx, form, { legacyLedger: true, rawData: stored.data });
+        } catch (error) {
+          return appSwal.showValidationMessage(apiErrorMessage(error, 'Não foi possível ler o pagamento para mudar a data. Tente de novo.'));
+        }
       },
     });
 
@@ -658,7 +655,9 @@ const Financeiro = () => {
           <div className="section-header">
             <div>
               <h3>Formas de pagamento</h3>
-              <p>Toque numa forma para ver só as transações dela. Os cartões sempre mostram o período inteiro.</p>
+              <p>{filterAvailable
+                ? 'Toque numa forma para ver só as transações dela. Os cartões sempre mostram o período inteiro.'
+                : 'Total de cada forma no período selecionado.'}</p>
             </div>
             {methodFilter && (
               <button type="button" className="financeiro-clear-filter" onClick={() => toggleMethod(methodFilter)}>
@@ -670,6 +669,21 @@ const Financeiro = () => {
           <div className="method-grid">
             {cards.map((card) => {
               const pressed = methodFilter === card.key;
+              const body = (
+                <>
+                  <span>{card.label}</span>
+                  <strong>{formatCurrency(card.amount)}</strong>
+                  <small>{card.percent.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}% do total</small>
+                </>
+              );
+              // Without server-side filtering a pressable card would promise a filter it cannot apply.
+              if (!filterAvailable) {
+                return (
+                  <div key={card.key} className={`method-card ${methodAccentClass[card.key] || 'default'}`}>
+                    {body}
+                  </div>
+                );
+              }
               return (
                 <button
                   type="button"
@@ -677,11 +691,8 @@ const Financeiro = () => {
                   className={`method-card ${methodAccentClass[card.key] || 'default'} ${pressed ? 'is-active' : ''}`}
                   aria-pressed={pressed}
                   onClick={() => toggleMethod(card.key)}
-                  disabled={filterUnsupported}
                 >
-                  <span>{card.label}</span>
-                  <strong>{formatCurrency(card.amount)}</strong>
-                  <small>{card.percent.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}% do total</small>
+                  {body}
                 </button>
               );
             })}
@@ -719,7 +730,7 @@ const Financeiro = () => {
                       <th>Forma</th>
                       <th className="num">Valor</th>
                       <th>Data</th>
-                      <th>Hora</th>
+                      {ledgerV2 && <th>Hora</th>}
                       <th>Descrição</th>
                       <th>Ações</th>
                     </tr>
@@ -746,7 +757,8 @@ const Financeiro = () => {
                             {isEstorno ? '− ' : ''}{formatCurrency(Math.abs(tx.amount))}
                           </td>
                           <td data-label="Data">{formatDateBR(entryDateParts(tx).date)}</td>
-                          <td data-label="Hora">{formatTimeBR(tx.time)}</td>
+                          {/* The old server's time is UTC text (20:10 shows as 23:10): hidden until the ledger release. */}
+                          {ledgerV2 && <td data-label="Hora">{formatTimeBR(tx.time)}</td>}
                           <td data-label="Descrição">{tx.description || '—'}</td>
                           <td data-label="Ações">{renderActions(tx)}</td>
                         </tr>
