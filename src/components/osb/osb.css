@@ -243,7 +243,7 @@ textarea.osb-input { min-height: 60px; resize: vertical; }
 .osb-search__box { position: relative; }
 .osb-search__icon {
   position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
-  font-size: 1.2rem; color: var(--color-text-secondary, #8f8f8f); pointer-events: none;
+  font-size: 1rem; color: var(--color-text-secondary, #8f8f8f); pointer-events: none;
 }
 .osb-search__input { padding-left: 38px; }
 .osb-search__panel {
@@ -270,7 +270,7 @@ textarea.osb-input { min-height: 60px; resize: vertical; }
   border: 1px solid transparent;
 }
 .osb-search__item.is-active { border-color: #60a5fa; background: rgba(96, 165, 250, 0.1); }
-.osb-search__title { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.osb-search__title { font-weight: 700; overflow-wrap: anywhere; }
 .osb-search__meta { grid-column: 1 / -1; font-size: 0.85rem; color: var(--color-text-secondary, #8f8f8f); }
 .osb-search__tabs {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
@@ -343,3 +343,24 @@ textarea.osb-input { min-height: 60px; resize: vertical; }
   padding: 8px 10px; border: 1px solid var(--color-border, #404040); border-radius: 8px; font-weight: 600;
 }
 .osb-event__finalized { font-weight: 400; font-size: 0.9rem; margin: 6px 0 0; }
+
+.osb-lead { font-weight: 700; margin: 0 0 8px; }
+.osb-facts dd.osb-muted { font-weight: 400; margin: 0; }
+/* The confirm button stays reachable on long dialogs and small phones. */
+.osb-dialog__footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--color-bg-card, #2d2d2d);
+  border-radius: 0 0 12px 12px;
+}
+
+/* Buttons do not inherit the page font by default. */
+.osb-btn, .osb-pick, .osb-input { font-family: inherit; }
+.osb-payrow { position: relative; padding-right: 48px; }
+.osb-payrow__remove { position: absolute; top: 30px; right: 0; margin-top: 0; }
+.osb-kv--money { grid-template-columns: max-content minmax(0, 140px); }
+.osb-kv--money dd { max-width: none; }
+@media (max-width: 600px) {
+  .osb-contract__actions .osb-btn--secondary { flex: 1 1 140px; }
+}
+.osb-search__item > .osb-badge { align-self: start; justify-self: end; }

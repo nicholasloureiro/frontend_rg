@@ -52,7 +52,8 @@ describe("CancelOrderModal", () => {
     expect(await screen.findByText("Faltam 12 dias para a retirada (menos de 30)")).toBeInTheDocument();
     expect(screen.getByText(formatCurrency(280.5))).toBeInTheDocument();
     expect(screen.getByText(/Cláusula 3: desistência com menos de 30 dias/)).toBeInTheDocument();
-    expect(screen.getByText(`${formatCurrency(140.25)} · válido até 30/11/2027`)).toBeInTheDocument();
+    expect(screen.getByText("válido até 30/11/2027")).toBeInTheDocument();
+    expect(screen.getByText("Multa sugerida (50%)")).toBeInTheDocument();
     expect(service.getReasons).toHaveBeenCalledWith("CANCELAMENTO");
     expect(screen.getByRole("dialog", { name: "Cancelar OS #12 · Maria Souza" })).toBeInTheDocument();
   });

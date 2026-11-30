@@ -143,6 +143,7 @@ function CancelOrderBody({ orderId, clientName, fallbackPaid, isAdmin, onClose, 
       }
     >
       <form id={formId} onSubmit={submit} noValidate>
+        {defaults.hasSuggestion && <p className="osb-lead">{pickupDaysText(defaults.diasAteRetirada)}</p>}
         <dl className="osb-facts">
           <div>
             <dt>Valor pago</dt>
@@ -151,19 +152,15 @@ function CancelOrderBody({ orderId, clientName, fallbackPaid, isAdmin, onClose, 
           {defaults.hasSuggestion && (
             <>
               <div>
-                <dt>Retirada</dt>
-                <dd>{pickupDaysText(defaults.diasAteRetirada)}</dd>
-              </div>
-              <div>
-                <dt>Multa sugerida</dt>
+                <dt>Multa sugerida{defaults.multaPercentual > 0 ? ` (${defaults.multaPercentual}%)` : ""}</dt>
                 <dd className="osb-num">{formatCurrency(defaults.multaSugerida)}</dd>
               </div>
               <div>
                 <dt>Crédito sugerido</dt>
-                <dd className="osb-num">
-                  {formatCurrency(defaults.voucher)}
-                  {defaults.voucherExpiraEm && ` · válido até ${formatDateBR(defaults.voucherExpiraEm)}`}
-                </dd>
+                <dd className="osb-num">{formatCurrency(defaults.voucher)}</dd>
+                {defaults.voucherExpiraEm && (
+                  <dd className="osb-muted">válido até {formatDateBR(defaults.voucherExpiraEm)}</dd>
+                )}
               </div>
             </>
           )}

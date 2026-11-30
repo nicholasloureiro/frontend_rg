@@ -70,9 +70,7 @@ export default function GlobalOrderSearch({ onSelect, onGoToTab, search, debounc
         Buscar OS
       </label>
       <div className="osb-search__box">
-        <span className="osb-search__icon" aria-hidden="true">
-          ⌕
-        </span>
+        <i className="bi bi-search osb-search__icon" aria-hidden="true" />
         <input
           id={`${id}-input`}
           type="search"

@@ -46,6 +46,7 @@ describe("cancellationDefaults", () => {
       valorPago: 280.5,
       voucher: 0,
       multaSugerida: 280.5,
+      multaPercentual: 50,
       estorno: 0,
       generateVoucher: true,
       hasSuggestion: true,
