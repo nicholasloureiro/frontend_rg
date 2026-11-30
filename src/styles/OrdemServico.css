@@ -338,6 +338,38 @@
   margin-bottom: 12px;
 }
 
+/* One card per piece; an OS with two suits wraps to a second row instead of
+   squeezing five cards into one. */
+.os-preview-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.os-preview-items .item-card {
+  flex: 0 1 calc(33.333% - 7px);
+  min-width: 150px;
+}
+
+.item-sold {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background-color: var(--color-accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.os-preview-empty {
+  margin: 0;
+  text-align: center;
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
 .item-title {
   color: var(--color-text-primary);
   font-size: 13px;
@@ -920,6 +952,12 @@
   flex-wrap: nowrap !important;
   justify-content: space-between !important;
   align-items: flex-start !important;
+}
+
+#os-preview[data-pdf-target="true"] .os-preview-items {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 10px !important;
 }
 
 #os-preview[data-pdf-target="true"] .item-card:first-child,

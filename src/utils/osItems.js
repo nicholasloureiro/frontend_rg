@@ -175,3 +175,32 @@ export function itemsReducer(state, action) {
       return state;
   }
 }
+
+// venda per piece only means something in "Aluguel + Venda"; a sale sells
+// everything and a rental nothing.
+export function isSoldIn(modalidade, item) {
+  if (modalidade === "Venda") return true;
+  if (modalidade === "Aluguel + Venda") return !!item.venda;
+  return false;
+}
+
+// What gets saved (and printed): accessories always, suit pieces when they
+// carry something — an empty piece would become a blank product row, but a
+// sold one still records the sale.
+export const isItemSent = (item, modalidade) =>
+  !isSuitType(item.tipo) || isSoldIn(modalidade, item) || !isItemEmpty(item);
+
+const SUIT_RANK = Object.fromEntries(SUIT_TYPES.map((t, i) => [t, i]));
+const ACCESSORY_RANK = Object.fromEntries(ACCESSORIES.map((a, i) => [a.key, i]));
+
+// Suit pieces grouped by conjunto (paletó, camisa, calça inside each), the
+// way the printed OS lists them. Expects a renumbered list.
+export const suitPiecesBySuit = (items) =>
+  items
+    .filter((i) => isSuitType(i.tipo))
+    .sort((a, b) => a.conjunto - b.conjunto || SUIT_RANK[a.tipo] - SUIT_RANK[b.tipo]);
+
+export const accessoriesInCatalogueOrder = (items) =>
+  items
+    .filter((i) => i.tipo in ACCESSORY_RANK)
+    .sort((a, b) => ACCESSORY_RANK[a.tipo] - ACCESSORY_RANK[b.tipo]);
