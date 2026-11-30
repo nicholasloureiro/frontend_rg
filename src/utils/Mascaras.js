@@ -1,6 +1,9 @@
 const mascaraCPF = (value) => {
-    return value
+    // Truncate before masking: without it a 12th digit produced
+    // "529.982.247-251"-like values that the backend rejects.
+    return String(value ?? "")
         .replace(/\D/g, "")
+        .slice(0, 11)
         .replace(/(\d{3})(\d)/, "$1.$2")
         .replace(/(\d{3})(\d)/, "$1.$2")
         .replace(/(\d{3})(\d{1,2})$/, "$1-$2");
