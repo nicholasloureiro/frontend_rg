@@ -70,7 +70,6 @@ export default function OsDoDia({ os, estado }) {
       className="col-os"
       titulo={tituloOsDoDia(contagem)}
       estado={estado}
-      vazio={contagem.total === 0 ? "Nenhuma OS aberta hoje." : null}
       alturaEsqueleto={260}
     >
       {todas.length > 0 && (
