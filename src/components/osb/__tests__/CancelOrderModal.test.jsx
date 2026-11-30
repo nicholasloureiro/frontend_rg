@@ -64,8 +64,12 @@ describe("CancelOrderModal", () => {
     expect(voucher).toBeDisabled();
     expect(voucher).toHaveValue("140,25");
     expect(screen.getByLabelText("Valor do estorno")).toBeDisabled();
-    expect(screen.getByText("Só o administrador pode alterar o valor.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Valor da cláusula 3. Só o administrador pode alterar ou dispensar o voucher.")
+    ).toBeInTheDocument();
+    // The attendant cannot drop the credit and keep everything that was paid.
     expect(screen.getByLabelText("Gerar voucher")).toBeChecked();
+    expect(screen.getByLabelText("Gerar voucher")).toBeDisabled();
 
     const confirm = screen.getByRole("button", { name: `Cancelar OS #12 e gerar voucher de ${fmt(140.25)}` });
     await user.click(confirm);
@@ -86,12 +90,17 @@ describe("CancelOrderModal", () => {
     await user.selectOptions(screen.getByLabelText("Motivo"), "1");
     await user.type(screen.getByLabelText("Valor do estorno"), "100");
     await user.selectOptions(screen.getByLabelText("Forma do estorno"), "pix");
+    // Clause-3 default follows the estorno: it comes out of the credit, the fine stays.
+    expect(voucher).toHaveValue("40,25");
+    expect(screen.getByText(formatCurrency(140.25), { selector: "strong" })).toBeInTheDocument();
     await user.clear(voucher);
     await user.type(voucher, "200");
     expect(screen.getByText(`O voucher pode ser no máximo ${formatCurrency(180.5)} (pago menos estorno).`)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Cancelar OS #12/ }));
     expect(service.cancelOrder).not.toHaveBeenCalled();
 
+    await user.click(screen.getByRole("button", { name: `Usar o valor sugerido (${fmt(40.25)})` }));
+    expect(voucher).toHaveValue("40,25");
     await user.clear(voucher);
     await user.type(voucher, "150");
     await user.click(screen.getByRole("button", { name: `Cancelar OS #12 e gerar voucher de ${fmt(150)}` }));
@@ -128,8 +137,8 @@ describe("CancelOrderModal", () => {
     await waitFor(() => expect(service.cancelOrder).toHaveBeenCalledWith(12, { reason_id: 2, generate_voucher: true }));
   });
 
-  it("unchecking 'Gerar voucher' cancels without voucher; Esc closes", async () => {
-    const { user, onClose } = setup();
+  it("admin: unchecking 'Gerar voucher' cancels without voucher; Esc closes", async () => {
+    const { user, onClose } = setup({ isAdmin: true });
     await user.click(await screen.findByLabelText("Gerar voucher"));
     expect(screen.getByRole("button", { name: "Cancelar OS #12" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Valor do voucher")).not.toBeInTheDocument();

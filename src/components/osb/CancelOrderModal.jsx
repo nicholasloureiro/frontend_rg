@@ -9,6 +9,7 @@ import {
   cancellationDefaults,
   multaRetida,
   pickupDaysText,
+  suggestedVoucher,
   validateCancellation,
 } from "../../utils/cancellation";
 import { formatCurrency } from "../../utils/format";
@@ -63,7 +64,10 @@ function CancelOrderBody({ orderId, clientName, fallbackPaid, isAdmin, onClose, 
       justification: "",
       estornoRaw: "",
       estornoMethod: "",
-      voucherRaw: moneyField(defaults.voucher),
+      // Until the admin types a voucher it follows the clause-3 credit for the
+      // current estorno (see suggestedVoucher); after that the typed value wins.
+      voucherRaw: "",
+      voucherEdited: false,
       generateVoucher: defaults.generateVoucher,
     });
   }, [defaults, form]);
@@ -78,14 +82,20 @@ function CancelOrderBody({ orderId, clientName, fallbackPaid, isAdmin, onClose, 
     );
   }
 
+  const estorno = toNumber(form.estornoRaw);
+  const suggested = suggestedVoucher(defaults, estorno);
+  const voucherEdited = isAdmin && form.voucherEdited;
+  const voucherValue = voucherEdited ? form.voucherRaw : moneyField(suggested);
   const state = {
     valorPago: defaults.valorPago,
     reasonId: form.reasonId === "" ? "" : Number(form.reasonId),
     justification: form.justification,
-    estorno: toNumber(form.estornoRaw),
+    estorno,
     estornoMethod: form.estornoMethod,
-    voucher: toNumber(form.voucherRaw),
-    generateVoucher: form.generateVoucher,
+    voucher: toNumber(voucherValue),
+    suggestedVoucher: suggested,
+    // Attendants cannot drop the credit; the checkbox is locked for them.
+    generateVoucher: isAdmin ? form.generateVoucher : true,
   };
   const { valid, errors } = validateCancellation(state, { isAdmin });
   // Money errors show while typing (K33); "pick a reason" only after a try.
@@ -170,7 +180,7 @@ function CancelOrderBody({ orderId, clientName, fallbackPaid, isAdmin, onClose, 
           <p className="osb-notice" role="status">
             {isAdmin
               ? "Não foi possível calcular a sugestão. Informe o valor do voucher."
-              : "Não foi possível calcular a sugestão. O valor pago vira voucher; o administrador pode ajustar depois."}
+              : "Não foi possível calcular a sugestão. Sem a multa, o voucher sai com todo o valor pago; para reter a multa, peça ao administrador."}
           </p>
         )}
 
@@ -223,7 +233,7 @@ function CancelOrderBody({ orderId, clientName, fallbackPaid, isAdmin, onClose, 
           <legend>Estorno em dinheiro</legend>
           {!isAdmin && (
             <p className="osb-muted" id={`${ids.estorno}-help`}>
-              Só o administrador pode lançar estorno. O valor pago vira crédito em voucher.
+              Só o administrador pode lançar estorno.
             </p>
           )}
           <div className="osb-row">
@@ -270,18 +280,20 @@ function CancelOrderBody({ orderId, clientName, fallbackPaid, isAdmin, onClose, 
           <label className="osb-check">
             <input
               type="checkbox"
-              checked={form.generateVoucher}
+              checked={state.generateVoucher}
               onChange={(e) => set({ generateVoucher: e.target.checked })}
+              disabled={!isAdmin}
+              aria-describedby={!isAdmin ? `${ids.voucher}-help` : undefined}
             />
             Gerar voucher
           </label>
-          {form.generateVoucher && (
+          {state.generateVoucher && (
             <div className="osb-field">
               <label htmlFor={ids.voucher}>Valor do voucher</label>
               <MoneyInput
                 id={ids.voucher}
-                value={form.voucherRaw}
-                onChange={(v) => set({ voucherRaw: v })}
+                value={voucherValue}
+                onChange={(v) => set({ voucherRaw: v, voucherEdited: true })}
                 disabled={!isAdmin}
                 invalid={Boolean(shown.voucher)}
                 describedBy={`${ids.voucher}-help`}
@@ -290,8 +302,13 @@ function CancelOrderBody({ orderId, clientName, fallbackPaid, isAdmin, onClose, 
                 {shown.voucher ||
                   (isAdmin
                     ? `Entre R$ 0,00 e ${formatCurrency(voucherCap)}.`
-                    : "Só o administrador pode alterar o valor.")}
+                    : "Valor da cláusula 3. Só o administrador pode alterar ou dispensar o voucher.")}
               </p>
+              {voucherEdited && toNumber(voucherValue) !== suggested && (
+                <button type="button" className="osb-link" onClick={() => set({ voucherEdited: false })}>
+                  Usar o valor sugerido ({formatCurrency(suggested)})
+                </button>
+              )}
             </div>
           )}
           <p className="osb-total">

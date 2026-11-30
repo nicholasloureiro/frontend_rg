@@ -7,6 +7,7 @@ import {
   multaRetida,
   cancelConfirmLabel,
   pickupDaysText,
+  suggestedVoucher,
 } from "../cancellation";
 import { formatCurrency } from "../format";
 
@@ -63,10 +64,23 @@ describe("cancellationDefaults", () => {
 });
 
 describe("validateCancellation", () => {
-  it("accepts a voucher between 0 and paid − estorno", () => {
-    expect(validateCancellation(base, { isAdmin: false }).valid).toBe(true);
-    expect(validateCancellation({ ...base, voucher: 0 }, { isAdmin: false }).valid).toBe(true);
-    expect(validateCancellation({ ...base, voucher: 300 }, { isAdmin: false }).valid).toBe(true);
+  it("admin: accepts a voucher between 0 and paid − estorno", () => {
+    expect(validateCancellation(base, { isAdmin: true }).valid).toBe(true);
+    expect(validateCancellation({ ...base, voucher: 0 }, { isAdmin: true }).valid).toBe(true);
+    expect(validateCancellation({ ...base, voucher: 300 }, { isAdmin: true }).valid).toBe(true);
+  });
+
+  it("attendant takes the suggestion as it is: cannot change or drop the voucher", () => {
+    const att = { ...base, voucher: 150, suggestedVoucher: 150 };
+    expect(validateCancellation(att, { isAdmin: false }).valid).toBe(true);
+    expect(validateCancellation({ ...att, voucher: 100 }, { isAdmin: false }).errors.voucher).toBe(
+      "Só o administrador pode alterar o valor do voucher."
+    );
+    expect(validateCancellation({ ...att, generateVoucher: false }, { isAdmin: false }).errors.voucher).toBe(
+      "Só o administrador pode dispensar o voucher."
+    );
+    // Same request from the admin is allowed.
+    expect(validateCancellation({ ...att, generateVoucher: false }, { isAdmin: true }).valid).toBe(true);
   });
 
   it("requires a reason", () => {
@@ -111,6 +125,38 @@ describe("validateCancellation", () => {
       { isAdmin: true }
     );
     expect(r.valid).toBe(true);
+  });
+});
+
+describe("suggestedVoucher", () => {
+  // Backend preview: paid 500, total 600, fine 300 (50%), credit 200.
+  const d = cancellationDefaults({
+    valor_pago: "500.00",
+    total_value: "600.00",
+    dias_ate_retirada: 10,
+    multa_percentual: 50,
+    multa_sugerida: "300.00",
+    voucher_sugerido: "200.00",
+  });
+
+  it("each real of estorno comes out of the credit, not the fine", () => {
+    expect(suggestedVoucher(d, 0)).toBe(200);
+    expect(suggestedVoucher(d, 100)).toBe(100);
+    expect(multaRetida({ valorPago: 500, estorno: 100, voucher: suggestedVoucher(d, 100), generateVoucher: true })).toBe(300);
+  });
+
+  it("never goes negative; a larger estorno eats into the fine", () => {
+    expect(suggestedVoucher(d, 400)).toBe(0);
+    const r = validateCancellation(
+      { valorPago: 500, reasonId: 1, estorno: 400, estornoMethod: "pix", voucher: suggestedVoucher(d, 400), generateVoucher: true },
+      { isAdmin: true }
+    );
+    expect(r.valid).toBe(true);
+  });
+
+  it("without a preview the credit is paid − estorno (backend rule)", () => {
+    const manual = cancellationDefaults(null, { valorPago: 300 });
+    expect(suggestedVoucher(manual, 0.1)).toBe(299.9);
   });
 });
 

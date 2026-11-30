@@ -40,6 +40,14 @@ export function cancellationDefaults(preview, { valorPago = 0 } = {}) {
   };
 }
 
+// Clause-3 credit for a given estorno. The estorno is money already returned,
+// so it comes out of the credit first; the fine only shrinks once the credit
+// is used up. Without a preview defaults.voucher is everything paid, which
+// gives the backend's own rule (paid − estorno).
+export function suggestedVoucher(defaults, estorno = 0) {
+  return fromCents(Math.max(0, cents(defaults.voucher) - cents(estorno)));
+}
+
 export function validateCancellation(state, { isAdmin }) {
   const errors = {};
   const pago = cents(state.valorPago);
@@ -60,7 +68,17 @@ export function validateCancellation(state, { isAdmin }) {
     errors.estornoMethod = "Escolha a forma do estorno.";
   }
 
-  if (state.generateVoucher) {
+  // The backend accepts any voucher from any user, so the attendant limit has
+  // to hold here: only the admin may drop or change the clause-3 credit.
+  if (!isAdmin && !state.generateVoucher) {
+    errors.voucher = "Só o administrador pode dispensar o voucher.";
+  } else if (
+    !isAdmin &&
+    state.suggestedVoucher !== undefined &&
+    cents(state.voucher) !== cents(state.suggestedVoucher)
+  ) {
+    errors.voucher = "Só o administrador pode alterar o valor do voucher.";
+  } else if (state.generateVoucher) {
     const cap = Math.max(0, pago - estorno);
     if (voucher < 0) {
       errors.voucher = "O voucher não pode ser negativo.";
