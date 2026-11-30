@@ -1092,7 +1092,7 @@
   color: var(--dash-ink-2);
 }
 
-@container cartao (max-width: 679px) {
+@container cartao (max-width: 759px) {
   .atend__cabecalho {
     display: none;
   }
@@ -1129,6 +1129,14 @@
 }
 
 /* ---------- aluguel × venda ---------- */
+.dash-tabela th[scope="row"] {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--dash-ink);
+  padding: 6px 8px 6px 0;
+}
+
+.av__linha-total th[scope="row"],
 .av__linha-total td {
   border-top: 1px solid var(--dash-grid);
   font-weight: 600;

@@ -6,6 +6,11 @@ import KpiAtendimentos from "./KpiAtendimentos";
 import KpiTicketMedio from "./KpiTicketMedio";
 import TendenciaDiaria from "./TendenciaDiaria";
 import TabelaAtendentes from "./TabelaAtendentes";
+import AluguelVenda from "./AluguelVenda";
+import MotivosNaoFechamento from "./MotivosNaoFechamento";
+import MotivosCancelamento from "./MotivosCancelamento";
+import CanalOrigem from "./CanalOrigem";
+import TipoCliente from "./TipoCliente";
 
 /**
  * Zone 2: everything here follows the filters. Self-contained so it can be
@@ -57,6 +62,7 @@ export default function ZonaResultados({
             </div>
           </div>
           <TendenciaDiaria serieDiaria={data?.serie_diaria} estado={estado} hoje={hoje} />
+          <AluguelVenda itens={data?.grafico_aluguel_venda} kpis={data?.kpis} estado={estado} />
           <TabelaAtendentes
             vendido={data?.atendentes_total_vendido}
             conversao={data?.atendentes_taxa_conversao}
@@ -65,6 +71,10 @@ export default function ZonaResultados({
             alterar={alterar}
             estado={estado}
           />
+          <MotivosNaoFechamento motivos={data?.motivos_nao_fechamento} kpis={data?.kpis} estado={estado} />
+          <MotivosCancelamento motivos={data?.motivos_cancelamento} kpis={data?.kpis} estado={estado} />
+          <CanalOrigem canais={data?.grafico_canal_origem} kpis={data?.kpis} alterar={alterar} estado={estado} />
+          <TipoCliente tipos={data?.grafico_tipo_cliente} kpis={data?.kpis} alterar={alterar} estado={estado} />
         </div>
       )}
     </section>
