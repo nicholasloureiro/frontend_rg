@@ -71,6 +71,26 @@ describe("validatePaymentRows", () => {
     expect(r.rowErrors[0]).toEqual({ valor: `O voucher V-3 tem saldo de ${formatCurrency(100)}.` });
   });
 
+  it("two rows on the same voucher are capped by its balance together", () => {
+    const v = { code: "V-3", balance: "100.00" };
+    const r = validatePaymentRows([
+      row({ valor: "60", forma: "voucher", voucher_id: 3, voucher: v }),
+      row({ valor: "60", forma: "voucher", voucher_id: 3, voucher: v }),
+      row({ valor: "10", forma: "pix" }),
+    ]);
+    const msg = `O voucher V-3 tem saldo de ${formatCurrency(100)}; as linhas com ele somam ${formatCurrency(120)}.`;
+    expect(r.rowErrors[0]).toEqual({ valor: msg });
+    expect(r.rowErrors[1]).toEqual({ valor: msg });
+    expect(r.rowErrors[2]).toEqual({});
+    expect(r.valid).toBe(false);
+    expect(
+      validatePaymentRows([
+        row({ valor: "40", forma: "voucher", voucher_id: 3, voucher: v }),
+        row({ valor: "60", forma: "voucher", voucher_id: 3, voucher: v }),
+      ]).valid
+    ).toBe(true);
+  });
+
   it("parcelas between 1 and 12 for crédito", () => {
     expect(validatePaymentRows([row({ valor: "10", forma: "credito", parcelas: 13 })]).rowErrors[0]).toEqual({
       parcelas: "Parcelas de 1x a 12x.",

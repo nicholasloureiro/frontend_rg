@@ -4,8 +4,10 @@ import VoucherPicker from "./VoucherPicker";
 import {
   applyVoucherToRow,
   emptyPaymentRow,
+  isOverVoucherBalance,
   paymentSummary,
   validatePaymentRows,
+  voucherUsage,
 } from "../../utils/paymentRows";
 import { INSTALLMENT_OPTIONS, needsInstallments, paymentMethodOptions } from "../../utils/paymentMethods";
 import { formatCurrency } from "../../utils/format";
@@ -31,6 +33,7 @@ export default function PaymentRows({
   const methods = paymentMethodOptions().filter((m) => allowVoucher || m.value !== "voucher");
   const mustEqual = restante === null ? undefined : restante;
   const { rowErrors, totalError } = validatePaymentRows(rows, { mustEqual });
+  const usage = voucherUsage(rows);
   const summary = restante === null ? null : paymentSummary(rows, restante);
 
   const update = (index, patch) => onChange(rows.map((r, i) => (i === index ? { ...r, ...patch } : r)));
@@ -52,7 +55,7 @@ export default function PaymentRows({
         const id = `${baseId}-${index}`;
         const all = rowErrors[index] || {};
         // Going over a voucher's balance is a money error: shown while typing.
-        const overBalance = row.voucher && toNumber(row.valor) > row.voucher.balance;
+        const overBalance = isOverVoucherBalance(row, usage);
         const errors = showErrors ? all : { valor: overBalance ? all.valor : undefined };
         const n = index + 1;
         return (

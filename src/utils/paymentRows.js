@@ -52,7 +52,26 @@ export function toApiPayments(rows) {
     });
 }
 
+// Cents taken from each voucher across all rows. Two rows can pick the same
+// voucher; the backend then refuses with 400, so the cap applies to the sum.
+export function voucherUsage(rows) {
+  const used = new Map();
+  for (const row of rows) {
+    if (isBlank(row) || normalizePaymentMethod(row.forma) !== "voucher") continue;
+    if (row.voucher_id === null || row.voucher_id === undefined) continue;
+    used.set(row.voucher_id, (used.get(row.voucher_id) || 0) + cents(row.valor));
+  }
+  return used;
+}
+
+export function isOverVoucherBalance(row, usage) {
+  if (!row.voucher || row.voucher_id === null || row.voucher_id === undefined) return false;
+  return (usage.get(row.voucher_id) ?? cents(row.valor)) > cents(row.voucher.balance);
+}
+
 export function validatePaymentRows(rows, { mustEqual } = {}) {
+  const usage = voucherUsage(rows);
+  const sharedVoucher = (id) => rows.filter((r) => !isBlank(r) && r.voucher_id === id).length > 1;
   const rowErrors = rows.map((row) => {
     if (isBlank(row)) return {};
     const errors = {};
@@ -62,8 +81,11 @@ export function validatePaymentRows(rows, { mustEqual } = {}) {
     if (forma === "voucher") {
       if (row.voucher_id === null || row.voucher_id === undefined) {
         errors.voucher = "Escolha o voucher do cliente.";
-      } else if (row.voucher && cents(row.valor) > cents(row.voucher.balance)) {
-        errors.valor = `O voucher ${row.voucher.code} tem saldo de ${formatCurrency(toNumber(row.voucher.balance))}.`;
+      } else if (isOverVoucherBalance(row, usage)) {
+        const saldo = `O voucher ${row.voucher.code} tem saldo de ${formatCurrency(toNumber(row.voucher.balance))}`;
+        errors.valor = sharedVoucher(row.voucher_id)
+          ? `${saldo}; as linhas com ele somam ${formatCurrency(usage.get(row.voucher_id) / 100)}.`
+          : `${saldo}.`;
       }
     }
     if (forma && needsInstallments(forma)) {
