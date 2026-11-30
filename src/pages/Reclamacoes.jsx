@@ -25,7 +25,7 @@ import {
 } from "../utils/complaints";
 import { shortName, prepareBarList } from "../utils/barList";
 import { formatDateBR, formatMonthLabel, todaySaoPaulo } from "../utils/dateTime";
-import { formatCount } from "../utils/adminFormat";
+import { countLabel, formatCount } from "../utils/adminFormat";
 import { apiErrorMessage } from "../utils/apiError";
 import { confirmDestructive, toastSuccess, alertError, escapeHtml } from "../utils/swal";
 import "../styles/AdminPages.css";
@@ -54,7 +54,8 @@ const formFrom = (complaint, defaultEmployeeId) =>
         orderId: "",
       };
 
-function ComplaintDialog({ show, editing, employees, defaultEmployeeId, onClose, onSaved }) {
+function ComplaintDialog({ show, editing, employees, defaultEmployee, onClose, onSaved }) {
+  const defaultEmployeeId = defaultEmployee?.person_id;
   const today = todaySaoPaulo();
   const [form, setForm] = useState(() => formFrom(editing, defaultEmployeeId));
   const [errors, setErrors] = useState({});
@@ -66,6 +67,21 @@ function ComplaintDialog({ show, editing, employees, defaultEmployeeId, onClose,
       setErrors({});
     }
   }, [show, editing, defaultEmployeeId]);
+
+  // The chosen person may be off the active list (inactive since, or the
+  // logged-in user isn't an "employee" there); the select must still show who
+  // will be saved instead of "Selecione" over a hidden id.
+  const selectOptions = useMemo(() => {
+    const id = form.employeeId;
+    if (!id || employees.some((e) => String(employeeIdOf(e)) === id)) return employees;
+    const name =
+      editing && String(editing.employee_id) === id
+        ? editing.employee_name
+        : String(defaultEmployee?.person_id) === id
+          ? defaultEmployee?.name
+          : null;
+    return [...employees, { person_id: id, name: `${name || `Funcionário #${id}`} (fora da lista de ativos)` }];
+  }, [employees, form.employeeId, editing, defaultEmployee]);
 
   const set = (key) => (e) => {
     setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -116,7 +132,7 @@ function ComplaintDialog({ show, editing, employees, defaultEmployeeId, onClose,
             <label htmlFor="cpl-employee">Vendedor *</label>
             <select id="cpl-employee" className={`adm-select ${errors.employeeId ? "has-error" : ""}`} value={form.employeeId} onChange={set("employeeId")}>
               <option value="">Selecione</option>
-              {employees.map((e) => (
+              {selectOptions.map((e) => (
                 <option key={employeeIdOf(e)} value={String(employeeIdOf(e))}>
                   {e.name}
                 </option>
@@ -180,7 +196,6 @@ function SummaryCharts({ summary, state, onRetry }) {
   const loading = state === "loading" && !summary;
   const empLeader = byEmployee && prepareBarList(byEmployee).find((r) => r.accent);
   const monthLeader = byMonth && prepareBarList(byMonth, { keepOrder: true }).find((r) => r.accent);
-  const countLabel = (n) => `${formatCount(n)} ${Number(n) === 1 ? "registro" : "registros"}`;
 
   const card = (id, title, rows, opts) => (
     <section className="adm-card" aria-labelledby={id} aria-busy={state === "loading"}>
@@ -209,7 +224,7 @@ function SummaryCharts({ summary, state, onRetry }) {
     <div style={{ display: "grid", gap: 8 }}>
       {summary && (summary.total !== undefined || summary.unresolved !== undefined) && (
         <p className="adm-sub">
-          {summary.total !== undefined ? countLabel(summary.total) : null}
+          {summary.total !== undefined ? countLabel(summary.total, "registro", "registros") : null}
           {summary.unresolved !== undefined ? ` · ${formatCount(summary.unresolved)} pendentes` : null}
           {summary.resolved !== undefined ? ` · ${formatCount(summary.resolved)} resolvidos` : null}
         </p>
@@ -504,7 +519,7 @@ function ReclamacoesContent({ isAdmin, user }) {
         show={dialog.show}
         editing={dialog.editing}
         employees={employeeOptions}
-        defaultEmployeeId={me?.person_id}
+        defaultEmployee={me}
         onClose={() => setDialog({ show: false, editing: null })}
         onSaved={(_, wasEdit) => {
           setDialog({ show: false, editing: null });

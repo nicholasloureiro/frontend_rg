@@ -10,9 +10,17 @@ const BarList = ({ rows, keepOrder = false, formatValue = (v) => v, ariaLabel })
         <li key={r.key ?? r.label} className={`adm-bar-row ${r.accent ? "is-accent" : ""}`} title={r.title || undefined}>
           <span className="adm-bar-label">{r.label}</span>
           <span className="adm-bar-track" aria-hidden="true">
-            <span className="adm-bar-fill" style={{ display: "block", width: `${Math.max(r.pct, r.value > 0 ? 1 : 0)}%` }} />
+            {/* No stub for a missing value: the 2px stub means a real zero. */}
+            {!r.missing && <span className="adm-bar-fill" style={{ display: "block", width: `${Math.max(r.pct, r.value > 0 ? 1 : 0)}%` }} />}
           </span>
-          <span className="adm-bar-value">{formatValue(r.value)}</span>
+          {r.missing ? (
+            <span className="adm-bar-value" title="Quantidade indisponível">
+              <span aria-hidden="true">—</span>
+              <span className="visually-hidden">indisponível</span>
+            </span>
+          ) : (
+            <span className="adm-bar-value">{formatValue(r.value)}</span>
+          )}
         </li>
       ))}
     </ul>

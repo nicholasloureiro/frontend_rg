@@ -484,7 +484,7 @@ function VouchersContent() {
             </table>
           </div>
         )}
-        {data && <Pager page={data.page} totalPages={data.totalPages} count={data.count} onChange={setPage} noun="vouchers" />}
+        {data && <Pager page={data.page} totalPages={data.totalPages} count={data.count} onChange={setPage} noun="vouchers" nounOne="voucher" />}
       </section>
       )}
 

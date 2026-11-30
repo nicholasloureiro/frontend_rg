@@ -157,15 +157,16 @@ function ReasonList({ kind }) {
   const onMove = async (reason, dir) => {
     const { list: moved, changed } = moveReason(active, reason.id, dir);
     if (!changed.length) return;
-    const previous = list;
-    // Optimistic: the row moves at once; a failure puts it back and says so.
+    // Optimistic: the row moves at once. A swap is two PATCHes, so a failure
+    // may leave the server half-swapped; reloading shows what it really has
+    // instead of restoring a local order that may no longer be true.
     setList([...moved, ...inactive]);
     setBusy(true);
     try {
       await Promise.all(changed.map((c) => updateReason(c.id, { sort_order: c.sort_order })));
     } catch (err) {
-      setList(previous);
-      alertError("Não foi possível mudar a ordem", apiErrorMessage(err, "A ordem anterior foi mantida."));
+      reload();
+      alertError("Não foi possível mudar a ordem", apiErrorMessage(err, "A lista foi recarregada com a ordem salva no servidor."));
     } finally {
       setBusy(false);
     }

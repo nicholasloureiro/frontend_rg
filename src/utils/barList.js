@@ -17,22 +17,27 @@ export function shortName(full) {
 }
 
 export function prepareBarList(rows, { keepOrder = false, max = MAX_ROWS } = {}) {
-  const clean = (rows || []).map((r) => ({ ...r, value: Number(r.value) || 0 }));
+  // A row without a number is "indisponível", not zero: drawing 0 would claim
+  // a fact the server never sent. Missing rows sit out of the scale and lead.
+  const clean = (rows || []).map((r) => {
+    const n = r.value === null || r.value === undefined || r.value === "" ? NaN : Number(r.value);
+    return Number.isFinite(n) ? { ...r, value: n, missing: false } : { ...r, value: null, missing: true };
+  });
   if (clean.length === 0) return [];
-  let list = keepOrder ? clean : [...clean].sort((a, b) => b.value - a.value);
+  let list = keepOrder ? clean : [...clean].sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
   if (!keepOrder && list.length > max) {
     const head = list.slice(0, max - 1);
     const tail = list.slice(max - 1);
     list = [
       ...head,
-      { label: `Outros (${tail.length} itens)`, value: tail.reduce((s, r) => s + r.value, 0), isOther: true },
+      { label: `Outros (${tail.length} itens)`, value: tail.reduce((s, r) => s + (r.value ?? 0), 0), isOther: true, missing: false },
     ];
   }
-  const top = Math.max(...list.map((r) => r.value));
-  const leaders = list.filter((r) => !r.isOther && r.value === top && top > 0);
+  const top = Math.max(0, ...list.map((r) => r.value ?? 0));
+  const leaders = list.filter((r) => !r.isOther && !r.missing && r.value === top && top > 0);
   return list.map((r) => ({
     ...r,
-    pct: top > 0 ? Math.round((r.value / top) * 100) : 0,
+    pct: top > 0 && !r.missing ? Math.round((r.value / top) * 100) : 0,
     accent: leaders.length === 1 && leaders[0] === r,
   }));
 }
