@@ -15,7 +15,9 @@ import { initialPaymentRows, toApiPayments, validatePaymentRows } from "../../ut
 // screen (PaymentRows: restante, informado, falta) and only closes once the
 // API accepted the pickup; on any error the typed payments stay.
 const PickupModal = ({ order, onClose, onDone }) => {
-  const remaining = toNumber(order.remaining_payment);
+  // Starts from the list row; replaced by the server's figure when the list was stale.
+  const [remainingRaw, setRemainingRaw] = useState(order.remaining_payment);
+  const remaining = toNumber(remainingRaw);
   const owes = remaining > 0;
   const [rows, setRows] = useState(() => initialPaymentRows(remaining));
   const [tried, setTried] = useState(false);
@@ -31,7 +33,7 @@ const PickupModal = ({ order, onClose, onDone }) => {
       paymentData = {
         receiveRemainingPayment: true,
         paymentForms: toApiPayments(rows),
-        remainingAmount: order.remaining_payment,
+        remainingAmount: remainingRaw,
       };
     }
 
@@ -49,6 +51,14 @@ const PickupModal = ({ order, onClose, onDone }) => {
     } catch (error) {
       console.error("Erro ao marcar como retirada:", error);
       setApiError(apiErrorMessage(error) || "Não foi possível registrar a retirada. Tente novamente.");
+      // The server computes the remaining from the ledger: a payment made after the list
+      // loaded makes it refuse the old figure and send the current one. Collect that.
+      const fresh = error?.response?.data?.restante_atual;
+      if (typeof fresh === "number" && Number.isFinite(fresh)) {
+        setRemainingRaw(fresh);
+        setRows(initialPaymentRows(fresh));
+        setTried(false);
+      }
       setIsProcessing(false);
     }
   };

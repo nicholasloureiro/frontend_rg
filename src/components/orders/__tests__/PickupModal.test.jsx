@@ -72,4 +72,39 @@ describe('PickupModal', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalled())
     expect(serviceOrderService.pickUpServiceOrder).toHaveBeenCalledWith(3, null)
   })
+
+  // Round 2: the server computes the remaining from the ledger and refuses a stale
+  // figure with 400 + restante_atual. The dialog takes the current figure so the
+  // attendant collects what is really owed instead of closing and guessing.
+  it('restante mudou depois que a tela abriu: adota o valor do servidor e mantém aberto', async () => {
+    serviceOrderService.pickUpServiceOrder.mockRejectedValueOnce({
+      response: {
+        status: 400,
+        data: {
+          error: 'O valor recebido (R$ 404,50) é maior que o restante atual da OS (R$ 354,50). Outro pagamento pode ter sido lançado depois que a tela abriu: confira o restante e tente de novo.',
+          restante_atual: 354.5,
+        },
+      },
+    })
+    const onClose = vi.fn()
+    render(<PickupModal order={order} onClose={onClose} onDone={() => {}} />)
+    fireEvent.change(screen.getByLabelText('Forma'), { target: { value: 'pix' } })
+    fireEvent.click(screen.getByRole('button', { ...H, name: /Confirmar retirada/ }))
+    await waitFor(() => expect(screen.getByRole('alert', H)).toHaveTextContent('restante atual da OS'))
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Valor')).toHaveValue('354,50')
+    expect(nbsp(screen.getByRole('button', { ...H, name: /Confirmar retirada/ }).textContent)).toBe(
+      'Confirmar retirada e receber R$ 354,50'
+    )
+
+    serviceOrderService.pickUpServiceOrder.mockResolvedValueOnce({})
+    fireEvent.change(screen.getByLabelText('Forma'), { target: { value: 'pix' } })
+    fireEvent.click(screen.getByRole('button', { ...H, name: /Confirmar retirada/ }))
+    await waitFor(() => expect(serviceOrderService.pickUpServiceOrder).toHaveBeenCalledTimes(2))
+    expect(serviceOrderService.pickUpServiceOrder).toHaveBeenLastCalledWith(12, {
+      receiveRemainingPayment: true,
+      paymentForms: [{ amount: 354.5, forma_pagamento: 'pix' }],
+      remainingAmount: 354.5,
+    })
+  })
 })
