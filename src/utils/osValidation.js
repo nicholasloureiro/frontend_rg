@@ -42,7 +42,12 @@ function validatePagamento(v, { items = [], sinalForms = [] }) {
   if (v.tipoPagamento === "Aluguel + Venda" && !items.some((i) => i.venda)) {
     errors.itensVendidos = "Selecione pelo menos um item vendido";
   }
-  if (blank(v.total) || parseFloat(v.total) <= 0) errors.total = "Total deve ser maior que zero";
+  // A partnership OS may close at R$ 0,00 (admin-only toggle).
+  if (v.isPartnership) {
+    if (parseFloat(v.total) < 0) errors.total = "Total não pode ser negativo";
+  } else if (blank(v.total) || parseFloat(v.total) <= 0) {
+    errors.total = "Total deve ser maior que zero";
+  }
 
   const sinalTotal = (sinalForms || []).reduce((sum, f) => sum + amountOf(f.amount), 0);
   if (sinalTotal > 0) {

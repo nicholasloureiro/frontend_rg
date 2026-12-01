@@ -36,6 +36,7 @@ import { sanitizeCpfInput, cpfError } from "../utils/cpf";
 import { mapClientLookup, fillEmptyFields } from "../utils/clientLookup";
 import { apiErrorMessage, isCpfErrorMessage } from "../utils/apiError";
 import PaymentRows from "../components/osb/PaymentRows";
+import PartnershipToggle from "../components/osb/PartnershipToggle";
 import { emptyPaymentRow, validatePaymentRows } from "../utils/paymentRows";
 import { sinalRowsFromOrder, sinalRowsToForms } from "../utils/sinalRows";
 import { toNumber } from "../utils/money";
@@ -535,6 +536,7 @@ const OrdemServico = () => {
         items,
         sinalForms,
         keepStoredSinal: sameSinal(storedSinalRef.current, sinalForms),
+        isAdmin: isAdministrator,
       });
       await serviceOrderService.updateServiceOrder(selectedOrder.id, payload);
       storedSinalRef.current = sinalForms;
@@ -575,6 +577,7 @@ const OrdemServico = () => {
         sinalForms,
         draft: true,
         keepStoredSinal: sameSinal(storedSinalRef.current, sinalForms),
+        isAdmin: isAdministrator,
       });
       await serviceOrderService.updateServiceOrder(selectedOrder.id, payload, true);
       storedSinalRef.current = sinalForms;
@@ -1109,40 +1112,25 @@ const OrdemServico = () => {
                   )}
                 </div>
               )}
-              {isAdministrator && (
-                <div className="form-group" style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                  <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", margin: 0 }}>
-                    <input
-                      type="checkbox"
-                      checked={formData.isPartnership}
-                      onChange={(e) => {
-                        handleInputChange("isPartnership", e.target.checked);
-                        handleInputBlur("isPartnership", e.target.checked);
-                        if (!e.target.checked) {
-                          handleInputChange("partnershipType", "");
-                          handleInputBlur("partnershipType", "");
-                        }
-                      }}
-                    />
-                    Parceria
-                  </label>
-                  {formData.isPartnership && (
-                    <select
-                      value={formData.partnershipType}
-                      onChange={(e) => {
-                        handleInputChange("partnershipType", e.target.value);
-                        handleInputBlur("partnershipType", e.target.value);
-                      }}
-                      className="form-control"
-                      style={{ width: 150 }}
-                    >
-                      <option value="">Tipo</option>
-                      <option value="PARCERIA">Parceria</option>
-                      <option value="VOUCHER">Voucher</option>
-                      <option value="LINK">Link</option>
-                    </select>
-                  )}
-                </div>
+              {(isAdministrator || formData.isPartnership) && (
+              <div className="form-group full-width">
+                <PartnershipToggle
+                  isAdmin={isAdministrator}
+                  value={{ isPartnership: formData.isPartnership, partnershipType: formData.partnershipType }}
+                  onChange={(v) => {
+                    handleInputChange("isPartnership", v.isPartnership);
+                    handleInputChange("partnershipType", v.partnershipType);
+                    // R$ 0,00 may have been refused before the toggle was on.
+                    if (v.isPartnership && validationErrors.total) {
+                      setValidationErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.total;
+                        return next;
+                      });
+                    }
+                  }}
+                />
+              </div>
               )}
               <div className="form-group">
                 <label htmlFor="os-total">

@@ -40,8 +40,6 @@ export function buildServiceOrderPayload(
       // Only sent when known: the list preselects whoever opens an OS with
       // no attendant, and a blank value must not clear a saved one.
       ...(f.employeeId ? { employee_id: f.employeeId } : {}),
-      is_partnership: f.isPartnership || false,
-      partnership_type: f.partnershipType || "",
       itens,
       acessorios,
       pagamento: {

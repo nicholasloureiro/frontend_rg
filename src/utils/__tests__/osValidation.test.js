@@ -68,6 +68,12 @@ describe('validateOsStep — Pagamento', () => {
     expect(validateOsStep(5, { ...pagamento, total: '0.00' }, ctx).total).toBe('Total deve ser maior que zero')
   })
 
+  it('OS de parceria pode ter total R$ 0,00; negativo continua erro', () => {
+    expect(validateOsStep(5, { ...pagamento, total: '0.00', isPartnership: true }, ctx).total).toBeUndefined()
+    expect(validateOsStep(5, { ...pagamento, total: '', isPartnership: true }, ctx).total).toBeUndefined()
+    expect(validateOsStep(5, { ...pagamento, total: '-1', isPartnership: true }, ctx).total).toBe('Total não pode ser negativo')
+  })
+
   it('retirada depois do evento é erro', () => {
     const errors = validateOsStep(5, { ...pagamento, dataRetirada: '2026-12-13' }, ctx)
     expect(errors.dataRetirada).toBe('A data de retirada não pode ser maior que a data do evento')

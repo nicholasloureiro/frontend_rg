@@ -62,8 +62,6 @@ describe('buildOsPayload — aluguel com todos os itens', () => {
         data_devolucao: '2026-12-15',
         ocasiao: 'NOIVO',
         modalidade: 'Aluguel',
-        is_partnership: false,
-        partnership_type: '',
         itens: [
           {
             tipo: 'paleto',
@@ -284,6 +282,17 @@ describe('rascunho vindo da triagem', () => {
     })
   })
 
+  it('parceria só vai no payload de administrador (o backend recusa de atendente)', () => {
+    const form = { ...orderToForm(rascunho), isPartnership: true, partnershipType: 'LINK' }
+    expect(buildOsPayload({ form }).ordem_servico).not.toHaveProperty('is_partnership')
+    expect(buildOsPayload({ form, isAdmin: true }).ordem_servico).toMatchObject({
+      is_partnership: true,
+      partnership_type: 'LINK',
+    })
+    const off = buildOsPayload({ form: { ...form, isPartnership: false }, isAdmin: true }).ordem_servico
+    expect(off).toMatchObject({ is_partnership: false, partnership_type: '' })
+  })
+
   it('rascunho não manda datas vazias nem itens', () => {
     const p = payloadFor(rascunho, { draft: true })
     expect(p.ordem_servico).toEqual({
@@ -295,8 +304,6 @@ describe('rascunho vindo da triagem', () => {
       ocasiao: 'NOIVO',
       modalidade: 'Aluguel',
       employee_id: undefined,
-      is_partnership: false,
-      partnership_type: '',
       itens: [],
       acessorios: [],
       pagamento: {

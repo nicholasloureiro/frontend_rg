@@ -7,6 +7,7 @@ import {
   suitPiecesBySuit,
 } from "./osItems";
 import { buildServiceOrderPayload } from "./osPayload";
+import { partnershipPayload } from "./partnership";
 
 // Loading an OS and saving it lived inside OrdemServico.jsx, interleaved with
 // React state. Keeping both directions here lets the fixtures in
@@ -230,11 +231,15 @@ export function itemsToPayload(items, modalidade) {
 
 // Same payload for "Finalizar OS" and "Salvar Rascunho"; `draft` only hides
 // blank header fields so a draft never wipes what is already saved.
-export function buildOsPayload({ form, items = [], sinalForms = [], draft = false, keepStoredSinal = false }) {
-  return buildServiceOrderPayload(form, {
+// Partnership fields only go out for an admin: the backend answers 403/400
+// when anyone else sends them, even unchanged.
+export function buildOsPayload({ form, items = [], sinalForms = [], draft = false, keepStoredSinal = false, isAdmin = false }) {
+  const payload = buildServiceOrderPayload(form, {
     sinalForms,
     ...itemsToPayload(items, form.tipoPagamento),
     draft,
     keepStoredSinal,
   });
+  Object.assign(payload.ordem_servico, partnershipPayload(form, isAdmin));
+  return payload;
 }
