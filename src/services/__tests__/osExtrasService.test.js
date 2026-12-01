@@ -59,6 +59,22 @@ describe("osExtrasService", () => {
     });
   });
 
+  it("searchEvents falls back to the open-events list when events/search/ is missing", async () => {
+    vi.mocked(api.get)
+      .mockRejectedValueOnce({ response: { status: 404 } })
+      .mockResolvedValueOnce({ data: { events: [{ id: 4 }] } });
+    expect(await searchEvents("baile")).toEqual([{ id: 4 }]);
+    expect(api.get).toHaveBeenLastCalledWith("/api/v1/events/list-with-status/?page_size=20&search=baile", {
+      signal: undefined,
+    });
+  });
+
+  it("searchEvents propagates errors other than a missing route", async () => {
+    vi.mocked(api.get).mockRejectedValueOnce({ response: { status: 500 } });
+    await expect(searchEvents("baile")).rejects.toEqual({ response: { status: 500 } });
+    expect(api.get).toHaveBeenCalledTimes(1);
+  });
+
   it("vouchers and the current contract come from their own services", async () => {
     expect(getClientVouchers).toBe(listClientVouchers);
     expect(getCurrentContract).toBe(contractServiceCurrent);

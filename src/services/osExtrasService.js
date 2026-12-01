@@ -59,5 +59,14 @@ export async function getRefusalReasons() {
 export const searchOrders = (q, { signal, page = 1, pageSize = 10 } = {}) =>
   buscarOrdensServicoComTotal(q, { signal, page, pageSize });
 
-export const searchEvents = (q, { signal, includeFinalized = false, limit = 20 } = {}) =>
-  eventService.buscarEventos(q, { signal, includeFinalized, limit });
+// The production backend has no events/search/ yet; its open-events list with
+// `search` is the closest match (open events only, finalized never included).
+export async function searchEvents(q, { signal, includeFinalized = false, limit = 20 } = {}) {
+  try {
+    return await eventService.buscarEventos(q, { signal, includeFinalized, limit });
+  } catch (error) {
+    if (error?.response?.status !== 404) throw error;
+    const data = await eventService.listarEventosAbertos({ search: q, page_size: limit }, { signal });
+    return Array.isArray(data) ? data : data?.events || asList(data);
+  }
+}

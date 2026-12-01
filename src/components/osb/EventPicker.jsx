@@ -10,9 +10,21 @@ const isAbort = (e) => e?.name === "CanceledError" || e?.name === "AbortError" |
 
 // Searchable event select. Replaces the open-events dropdown that loaded every
 // event once and cached it: here each pause in typing asks the server, stale
-// requests are aborted, and finalized events are opt-in.
-export default function EventPicker({ value, onChange, search = searchEvents, debounceMs = 350, label = "Evento" }) {
+// requests are aborted, and finalized events are opt-in. Inside a form that
+// already renders its own label (Triagem), pass label={null} and inputId.
+export default function EventPicker({
+  value,
+  onChange,
+  search = searchEvents,
+  debounceMs = 350,
+  label = "Evento",
+  inputId,
+  invalid = false,
+  allowFinalized = true,
+  clearLabel = "Desvincular",
+}) {
   const id = useId();
+  const fieldId = inputId || `${id}-input`;
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [includeFinalized, setIncludeFinalized] = useState(false);
@@ -65,12 +77,12 @@ export default function EventPicker({ value, onChange, search = searchEvents, de
 
   return (
     <div className="osb-field osb-event">
-      <label htmlFor={`${id}-input`}>{label}</label>
+      {label && <label htmlFor={fieldId}>{label}</label>}
       {value && (
         <div className="osb-event__current">
           <span>{eventLabel(value)}</span>
           <button type="button" className="osb-btn osb-btn--secondary osb-btn--small" onClick={() => onChange(null)}>
-            Desvincular
+            {clearLabel}
           </button>
         </div>
       )}
@@ -81,9 +93,10 @@ export default function EventPicker({ value, onChange, search = searchEvents, de
       )}
       <div className="osb-search">
         <input
-          id={`${id}-input`}
+          id={fieldId}
           type="search"
-          className="osb-input"
+          className={`osb-input${invalid ? " is-invalid" : ""}`}
+          aria-invalid={invalid || undefined}
           placeholder={value ? "Trocar evento: buscar pelo nome" : "Buscar evento pelo nome"}
           autoComplete="off"
           role="combobox"
@@ -136,10 +149,12 @@ export default function EventPicker({ value, onChange, search = searchEvents, de
           </div>
         )}
       </div>
-      <label className="osb-check osb-event__finalized">
-        <input type="checkbox" checked={includeFinalized} onChange={(e) => setIncludeFinalized(e.target.checked)} />
-        Incluir eventos finalizados
-      </label>
+      {allowFinalized && (
+        <label className="osb-check osb-event__finalized">
+          <input type="checkbox" checked={includeFinalized} onChange={(e) => setIncludeFinalized(e.target.checked)} />
+          Incluir eventos finalizados
+        </label>
+      )}
     </div>
   );
 }

@@ -63,4 +63,29 @@ describe("EventPicker", () => {
     expect(spy).toHaveBeenCalledWith(null);
     expect(screen.queryByText(/já passou/)).not.toBeInTheDocument();
   });
+
+  it("embeds in a form that owns the label: outside label, error state, no finalized toggle", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const spy = vi.fn();
+    render(
+      <>
+        <label htmlFor="event_id">Evento da triagem</label>
+        <EventPicker
+          inputId="event_id"
+          label={null}
+          invalid
+          allowFinalized={false}
+          clearLabel="Remover"
+          value={events[1]}
+          onChange={spy}
+          search={vi.fn().mockResolvedValue([])}
+        />
+      </>
+    );
+    const input = screen.getByRole("combobox", { name: "Evento da triagem" });
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByLabelText("Incluir eventos finalizados")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Remover" }));
+    expect(spy).toHaveBeenCalledWith(null);
+  });
 });

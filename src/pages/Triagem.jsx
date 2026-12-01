@@ -12,7 +12,7 @@ import { cpfError } from '../utils/cpf';
 import { triagemService } from '../services/triagemService';
 import { getEmployees } from '../services/employeeService';
 import { clientService } from '../services/clientService';
-import EventSearchPicker from '../components/EventSearchPicker';
+import EventPicker from '../components/osb/EventPicker';
 import { useAuth } from '../hooks/useAuth';
 import { apiErrorMessage } from '../utils/apiError';
 import { appSwal } from '../utils/swal';
@@ -776,11 +776,15 @@ const Triagem = () => {
                                     <label htmlFor="event_id" className="form-label">
                                         Evento
                                     </label>
-                                    <EventSearchPicker
-                                        id="event_id"
+                                    {/* A new triagem is for an upcoming event: no finalized toggle. */}
+                                    <EventPicker
+                                        inputId="event_id"
+                                        label={null}
                                         value={selectedEvent}
                                         onChange={handleSelectEvent}
-                                        error={errors.event_id}
+                                        invalid={Boolean(errors.event_id)}
+                                        allowFinalized={false}
+                                        clearLabel="Remover evento"
                                     />
                                     {errors.event_id && (
                                         <span className="error-message">{errors.event_id}</span>
