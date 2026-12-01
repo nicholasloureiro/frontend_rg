@@ -115,9 +115,19 @@ describe("correctionSavesAsDraft", () => {
   });
 
   it("já produzida ou fechada salva de vez (o backend não muda a fase)", () => {
-    expect(correctionSavesAsDraft({ production_date: "2026-11-02" }, undefined)).toBe(false);
     expect(correctionSavesAsDraft({ data_finalizado: "2026-11-20" }, undefined)).toBe(false);
+    expect(correctionSavesAsDraft({}, "EM_PRODUCAO")).toBe(false);
     expect(correctionSavesAsDraft({}, "AGUARDANDO_RETIRADA")).toBe(false);
     expect(correctionSavesAsDraft({}, "CANCELADA")).toBe(false);
+  });
+
+  it("sem a fase da lista, data de produção não basta: OS recusada e voltada para pendentes mantém a data", () => {
+    expect(correctionSavesAsDraft({ production_date: "2026-11-10" }, undefined)).toBe(true);
+    expect(correctionSavesAsDraft({ production_date: "2026-11-10" }, null)).toBe(true);
+  });
+
+  it("venda em produção salva como rascunho: o salvamento estrito a mandaria para aguardando retirada", () => {
+    expect(correctionSavesAsDraft({}, "EM_PRODUCAO", { sale: true })).toBe(true);
+    expect(correctionSavesAsDraft({}, "AGUARDANDO_RETIRADA", { sale: true })).toBe(false);
   });
 });

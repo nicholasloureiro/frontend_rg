@@ -40,13 +40,16 @@ export function wizardJump(search) {
 
 // Saving a correction made from the contract must not move the OS: a strict
 // save of a PENDENTE order with items sends it to production (that is what
-// "Finalizar OS" is for), so those are saved as drafts. Later phases and
-// closed orders keep their phase on a strict save. Without the list's phase,
-// a production date is the sign the order left PENDENTE.
-export function correctionSavesAsDraft(order, listPhase) {
-  if (listPhase) return listPhase === "PENDENTE";
-  if (orderPhase(order)) return false;
-  return !order?.production_date;
+// "Finalizar OS" is for), and a strict save of a sale still in production
+// sends it to AGUARDANDO_RETIRADA, so those are saved as drafts. Later phases
+// and closed orders keep their phase on a strict save.
+// Without the list's phase (a reload, a link, the client history) only the
+// closing dates are trustworthy: a production date survives a refusal from
+// EM_PRODUCAO and "Voltar para pendentes", so a PENDENTE order can carry one.
+export function correctionSavesAsDraft(order, listPhase, { sale = false } = {}) {
+  const phase = listPhase || orderPhase(order);
+  if (!phase) return true;
+  return phase === "PENDENTE" || (sale && phase === "EM_PRODUCAO");
 }
 
 export function isContractOutdated(orderContract, currentContract) {

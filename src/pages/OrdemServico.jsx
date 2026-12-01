@@ -657,7 +657,9 @@ const OrdemServico = () => {
       setValidationErrors(invalid.errors);
       return;
     }
-    const draft = correctionSavesAsDraft(selectedOrder, location.state?.phase);
+    const draft = correctionSavesAsDraft(selectedOrder, location.state?.phase, {
+      sale: ["Venda", "Compra"].includes(formData.tipoPagamento),
+    });
     submittingRef.current = true;
     setLoading(true);
     try {

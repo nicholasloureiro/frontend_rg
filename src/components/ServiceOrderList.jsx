@@ -257,9 +257,13 @@ const ServiceOrderList = ({ error }) => {
       } catch {
         // Without storage the list reopens at the top; nothing else breaks.
       }
-      navigate(`/ordens/${order.id}`, { state: { from: location.search } });
+      // The phase travels with the OS so its "Contrato" → "Editar" knows a
+      // PENDENTE order must be saved as a draft (the detail has no phase).
+      navigate(`/ordens/${order.id}`, {
+        state: { from: location.search, phase: order.phase || rowsPhase || activeTab },
+      });
     },
-    [navigate, location.search]
+    [navigate, location.search, rowsPhase, activeTab]
   );
 
   // The detail has no phase; the tab tells the contract view whether the OS
