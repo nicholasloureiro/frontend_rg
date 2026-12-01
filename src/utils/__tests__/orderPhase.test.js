@@ -67,6 +67,17 @@ describe('isLateInPhase', () => {
     expect(isLateInPhase(order, 'AGUARDANDO_DEVOLUCAO', NOW)).toBe(false)
   })
 
+  it('aguardando devolução sem data de devolução: evento que já passou é atraso', () => {
+    // Same fallback as the backend's late_return_q: no return date, so the event decides.
+    expect(isLateInPhase({ devolucao_date: null, event_date: '2026-12-05' }, 'AGUARDANDO_DEVOLUCAO', NOW)).toBe(true)
+    expect(isLateInPhase({ devolucao_date: null, event_date: '2026-12-12' }, 'AGUARDANDO_DEVOLUCAO', NOW)).toBe(false)
+  })
+
+  it('aguardando devolução com data de devolução no prazo: evento passado não decide', () => {
+    const order = { devolucao_date: '2026-12-12', event_date: '2026-12-05' }
+    expect(isLateInPhase(order, 'AGUARDANDO_DEVOLUCAO', NOW)).toBe(false)
+  })
+
   it('devolução hoje ainda não está atrasada', () => {
     expect(isLateInPhase({ devolucao_date: '2026-12-10' }, 'AGUARDANDO_DEVOLUCAO', NOW)).toBe(false)
   })

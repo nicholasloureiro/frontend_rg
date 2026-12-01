@@ -35,7 +35,12 @@ export const isReadOnly = (order) => !!(order?.data_finalizado || order?.data_re
 export function isLateInPhase(order, tab, now = new Date()) {
   if (!order) return false;
   if (tab === "AGUARDANDO_DEVOLUCAO") {
-    return !order.data_devolvido && isBeforeToday(order.devolucao_date, now);
+    if (order.data_devolvido) return false;
+    // Same rule as the backend's late-return flag: the return date decides;
+    // only an order without one falls back to the event having passed.
+    return order.devolucao_date
+      ? isBeforeToday(order.devolucao_date, now)
+      : isBeforeToday(order.event_date, now);
   }
   if (tab === "AGUARDANDO_RETIRADA") {
     if (order.data_retirado) return false;

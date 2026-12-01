@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { MaterialReactTable } from "material-react-table";
+import { MRT_Localization_PT_BR } from "material-react-table/locales/pt-BR";
 import { Pagination } from "@mui/material";
 import Swal from "sweetalert2";
 import { serviceOrderService } from "../services/serviceOrderService";
@@ -11,7 +12,7 @@ import { orderHasPayment } from "../utils/orderHasPayment";
 import { formatDateBR, parseLocalDate } from "../utils/dateTime";
 import { formatCurrency } from "../utils/format";
 import { toNumber } from "../utils/money";
-import { TABS, tabByKey, isLateInPhase, bulkActionsFor } from "../utils/orderPhase";
+import { TABS, tabByKey, isLateInPhase, isReadOnly, bulkActionsFor } from "../utils/orderPhase";
 import { runBulk, splitPickupEligible, bulkSummary } from "../utils/bulk";
 import { canBeAttendant } from "../utils/attendant";
 import {
@@ -200,10 +201,12 @@ const ServiceOrderList = ({ error }) => {
     }
   }, [loading, rowsPhase, activeTab, location.search]);
 
-  // A selection only makes sense for the rows it was made on.
+  // A selection only makes sense for the rows it was made on: a new search or
+  // filter that still shows a selected OS would otherwise keep it selected
+  // without the attendant noticing.
   useEffect(() => {
     setRowSelection({});
-  }, [activeTab, params.pagina]);
+  }, [paramsKey]);
 
   const reloadOrders = useCallback(() => {
     setReloadTick((t) => t + 1);
@@ -247,7 +250,9 @@ const ServiceOrderList = ({ error }) => {
   // someone who cannot be the attendant is asked to choose one first.
   const handleEditOrder = async (order) => {
     const hasAttendant = Boolean(order.employee_name && order.employee_name.trim());
-    if (hasAttendant || canBeAttendant(user)) {
+    // A finished or refused OS opens read-only: assigning an attendant would
+    // write to a closed order just to look at it.
+    if (hasAttendant || canBeAttendant(user) || isReadOnly(order)) {
       openOrder(order);
       return;
     }
@@ -637,11 +642,23 @@ const ServiceOrderList = ({ error }) => {
           enableRowSelection
           state={{ rowSelection }}
           onRowSelectionChange={setRowSelection}
-          muiSelectCheckboxProps={({ row }) => ({
-            onClick: (e) => e.stopPropagation(),
-            inputProps: { "aria-label": row ? `Selecionar OS #${row.original.id}` : "Selecionar todas da página" },
-          })}
-          muiSelectAllCheckboxProps={{ inputProps: { "aria-label": "Selecionar todas da página" } }}
+          // MRT puts its localization text on the checkbox root and tooltip,
+          // not only on the input; without both overrides English leaks out.
+          localization={MRT_Localization_PT_BR}
+          muiSelectCheckboxProps={({ row }) => {
+            const label = row ? `Selecionar OS #${row.original.id}` : "Selecionar todas da página";
+            return {
+              onClick: (e) => e.stopPropagation(),
+              title: label,
+              "aria-label": label,
+              inputProps: { "aria-label": label },
+            };
+          }}
+          muiSelectAllCheckboxProps={{
+            title: "Selecionar todas da página",
+            "aria-label": "Selecionar todas da página",
+            inputProps: { "aria-label": "Selecionar todas da página" },
+          }}
           initialState={{ density: "compact", columnPinning: { right: ["actions"] } }}
           muiTableContainerProps={{ className: "orders-table-container" }}
           muiTableBodyCellProps={{ sx: { whiteSpace: "nowrap" } }}

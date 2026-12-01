@@ -500,6 +500,12 @@ const OrdemServico = () => {
     // Se há um ID na URL, carrega a ordem específica; a lista busca os próprios dados
     if (id) {
       loadOrderById(id);
+    } else {
+      // /ordens and /ordens/:id share this instance: the browser's Back only
+      // drops the id, so the open form has to be closed here.
+      setShowForm(false);
+      setSelectedOrder(null);
+      setCurrentStep(0);
     }
   }, [id]);
 
