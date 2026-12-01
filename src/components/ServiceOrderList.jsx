@@ -141,12 +141,19 @@ const ServiceOrderList = ({ error }) => {
   }, []);
 
   // With eight phases the strip scrolls on narrow screens; the selected tab
-  // (from the URL, "Ver na aba" or Back) must be the one in view.
+  // (from the URL, "Ver na aba" or Back) must be the one in view. The counts
+  // arrive after the first paint and widen every tab, so it is centred again
+  // then; only the strip scrolls (scrollIntoView also moved the page).
   useEffect(() => {
-    const active = tabsContainerRef.current?.querySelector('[aria-selected="true"]');
-    active?.scrollIntoView?.({ block: "nearest", inline: "center" });
+    const container = tabsContainerRef.current;
+    const active = container?.querySelector('[aria-selected="true"]');
+    if (container && active) {
+      const box = container.getBoundingClientRect();
+      const tab = active.getBoundingClientRect();
+      container.scrollLeft += tab.left + tab.width / 2 - (box.left + box.width / 2);
+    }
     checkTabsScroll();
-  }, [activeTab]);
+  }, [activeTab, tabCounts]);
 
   const setParamsRef = useRef(setParams);
   setParamsRef.current = setParams;
