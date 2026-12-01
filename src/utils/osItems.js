@@ -63,8 +63,10 @@ export function createItem(tipo, attrs = {}) {
     venda: false,
     conjunto: 1,
     // A calça copies cor/marca from its paletó until the attendant picks its
-    // own; most suits are one colour and one brand.
+    // own; most suits are one colour and one brand. paletoUid pins the copy to
+    // one paletó, so removing or reordering paletós never repoints it.
     seguePaleto: tipo === "calca",
+    paletoUid: null,
     ...attrs,
   };
 }
@@ -97,10 +99,12 @@ export function itemLabel(item, items) {
   return `${base} ${indexInType(items, item) + 1}`;
 }
 
-// The paletó a calça takes cor/marca from: same position, else the first one.
+// The paletó a calça takes cor/marca from: the one it is pinned to, else the
+// same position, else the first one.
 export function suitSourceFor(items, calca) {
   const paletos = items.filter((i) => i.tipo === "paleto");
   if (paletos.length === 0) return null;
+  if (calca.paletoUid) return paletos.find((p) => p.uid === calca.paletoUid) || null;
   return paletos[indexInType(items, calca)] || paletos[0];
 }
 
@@ -120,51 +124,80 @@ function renumber(items) {
   });
 }
 
-function syncFollowers(items) {
-  return items.map((item) => {
-    if (item.tipo !== "calca" || !item.seguePaleto) return item;
-    const source = suitSourceFor(items, item);
-    if (!source || (source.cor === item.cor && source.marca === item.marca)) return item;
-    return copySuitAttrs(item, source);
-  });
+// Copies into a following calça only. A following calça holds nothing the
+// attendant typed (empty, or a previous copy from the same paletó), so this
+// never overwrites a decision.
+function follow(item, source) {
+  if (item.tipo !== "calca" || !item.seguePaleto || !source) return item;
+  const pinned = item.paletoUid === source.uid ? item : { ...item, paletoUid: source.uid };
+  if (source.cor === pinned.cor && source.marca === pinned.marca) return pinned;
+  return copySuitAttrs(pinned, source);
 }
 
-const settle = (items) => syncFollowers(renumber(items));
+// Runs only when a paletó's own cor/marca changes; adding, removing or
+// reordering pieces must not copy anything (that is how removing Paletó 1
+// used to repaint Calça 1 with the next paletó's colour).
+function followPaleto(items, paleto) {
+  return items.map((item) =>
+    item.tipo === "calca" && suitSourceFor(items, item)?.uid === paleto.uid
+      ? follow(item, paleto)
+      : item
+  );
+}
+
+// A calça pinned to a removed paletó keeps its values and stops following.
+function releaseOrphans(items) {
+  const paletoUids = new Set(items.filter((i) => i.tipo === "paleto").map((i) => i.uid));
+  return items.map((item) =>
+    item.tipo === "calca" && item.paletoUid && !paletoUids.has(item.paletoUid)
+      ? { ...item, paletoUid: null, seguePaleto: false }
+      : item
+  );
+}
 
 export function itemsReducer(state, action) {
   switch (action.type) {
     case "hydrate":
       // Loaded data is shown as saved: no copying from the paletó here.
       return renumber(action.items || []);
-    case "add":
-      return settle([...state, createItem(action.tipo, action.attrs)]);
+    case "add": {
+      const added = createItem(action.tipo, action.attrs);
+      const items = renumber([...state, added]);
+      if (added.tipo !== "calca") return items;
+      return items.map((item) => (item.uid === added.uid ? follow(item, suitSourceFor(items, item)) : item));
+    }
     case "remove":
-      return settle(state.filter((i) => i.uid !== action.uid));
-    case "update":
-      return settle(
-        state.map((item) => {
-          if (item.uid !== action.uid) return item;
-          const next = { ...item, ...action.changes };
-          const touchedOwnColour =
-            item.tipo === "calca" &&
-            ("cor" in action.changes || "marca" in action.changes) &&
-            !("seguePaleto" in action.changes);
-          return touchedOwnColour ? { ...next, seguePaleto: false } : next;
-        })
-      );
+      return releaseOrphans(renumber(state.filter((i) => i.uid !== action.uid)));
+    case "update": {
+      let changed = null;
+      const items = state.map((item) => {
+        if (item.uid !== action.uid) return item;
+        const next = { ...item, ...action.changes };
+        changed = next;
+        const touchedOwnColour =
+          item.tipo === "calca" &&
+          ("cor" in action.changes || "marca" in action.changes) &&
+          !("seguePaleto" in action.changes);
+        return touchedOwnColour ? { ...next, seguePaleto: false } : next;
+      });
+      const paletoColour =
+        changed?.tipo === "paleto" && ("cor" in action.changes || "marca" in action.changes);
+      return paletoColour ? followPaleto(items, changed) : items;
+    }
     case "copyFromPaleto":
-      return settle(
-        state.map((item) => {
-          if (item.uid !== action.uid) return item;
-          const source = suitSourceFor(state, item);
-          return source ? { ...copySuitAttrs(item, source), seguePaleto: true } : item;
-        })
-      );
+      // The attendant asked for it, so overwriting is the point here.
+      return state.map((item) => {
+        if (item.uid !== action.uid) return item;
+        const source = suitSourceFor(state, item);
+        return source
+          ? { ...copySuitAttrs(item, source), paletoUid: source.uid, seguePaleto: true }
+          : item;
+      });
     case "toggleType": {
       const has = state.some((i) => i.tipo === action.tipo);
       const on = action.on ?? !has;
-      if (on) return has ? state : settle([...state, createItem(action.tipo)]);
-      return settle(state.filter((i) => i.tipo !== action.tipo));
+      if (on) return has ? state : renumber([...state, createItem(action.tipo)]);
+      return releaseOrphans(renumber(state.filter((i) => i.tipo !== action.tipo)));
     }
     case "setSold":
       return state.map((item) => {

@@ -217,3 +217,75 @@ describe('replicar cor e marca do paletó na calça', () => {
     expect(ofType(s, 'calca')[0]).toMatchObject({ cor: 'Cinza', marca: '9' })
   })
 })
+
+describe('remover ou renumerar paletó não reescreve a calça', () => {
+  // Repro da revisão: Paletó 1 Preto/19, Paletó 2 Branco/sem marca, duas calças
+  // que acompanham; remover o Paletó 1 trocava a Calça 1 para Branco.
+  const montar = () => {
+    let s = itemsReducer([], { type: 'add', tipo: 'paleto' })
+    s = itemsReducer(s, { type: 'update', uid: ofType(s, 'paleto')[0].uid, changes: { cor: 'Preto', marca: '19' } })
+    s = itemsReducer(s, { type: 'add', tipo: 'calca' })
+    s = itemsReducer(s, { type: 'add', tipo: 'paleto' })
+    s = itemsReducer(s, { type: 'update', uid: ofType(s, 'paleto')[1].uid, changes: { cor: 'Branco', marca: '' } })
+    s = itemsReducer(s, { type: 'add', tipo: 'calca' })
+    return s
+  }
+
+  it('cada calça nova copia o seu paletó', () => {
+    const s = montar()
+    expect(ofType(s, 'calca').map((c) => [c.cor, c.marca])).toEqual([
+      ['Preto', '19'],
+      ['Branco', ''],
+    ])
+  })
+
+  it('remover o Paletó 1 mantém cor e marca da Calça 1', () => {
+    let s = montar()
+    s = itemsReducer(s, { type: 'remove', uid: ofType(s, 'paleto')[0].uid })
+    expect(ofType(s, 'calca').map((c) => [c.cor, c.marca])).toEqual([
+      ['Preto', '19'],
+      ['Branco', ''],
+    ])
+  })
+
+  it('a calça do paletó removido deixa de acompanhar qualquer paletó', () => {
+    let s = montar()
+    s = itemsReducer(s, { type: 'remove', uid: ofType(s, 'paleto')[0].uid })
+    const paleto = ofType(s, 'paleto')[0]
+    s = itemsReducer(s, { type: 'update', uid: paleto.uid, changes: { cor: 'Azul', marca: '7' } })
+    expect(ofType(s, 'calca')[0]).toMatchObject({ cor: 'Preto', marca: '19', seguePaleto: false })
+    // A Calça 2 continua ligada ao paletó em que nasceu.
+    expect(ofType(s, 'calca')[1]).toMatchObject({ cor: 'Azul', marca: '7' })
+  })
+
+  it('desligar o tipo paletó não mexe nas calças', () => {
+    let s = montar()
+    s = itemsReducer(s, { type: 'toggleType', tipo: 'paleto', on: false })
+    expect(ofType(s, 'calca').map((c) => [c.cor, c.marca])).toEqual([
+      ['Preto', '19'],
+      ['Branco', ''],
+    ])
+  })
+
+  it('remover uma calça não mexe nas outras', () => {
+    let s = montar()
+    s = itemsReducer(s, { type: 'remove', uid: ofType(s, 'calca')[0].uid })
+    expect(ofType(s, 'calca').map((c) => [c.cor, c.marca])).toEqual([['Branco', '']])
+  })
+
+  it('editar um paletó só mexe na calça ligada a ele', () => {
+    let s = montar()
+    s = itemsReducer(s, { type: 'update', uid: ofType(s, 'paleto')[1].uid, changes: { cor: 'Cinza' } })
+    expect(ofType(s, 'calca').map((c) => c.cor)).toEqual(['Preto', 'Cinza'])
+  })
+
+  it('calça gravada com cor nunca é preenchida pelo paletó', () => {
+    const items = [
+      createItem('paleto', { cor: 'Preto', marca: '3' }),
+      createItem('calca', { cor: 'Cinza', marca: '', seguePaleto: false }),
+    ]
+    let s = itemsReducer([], { type: 'hydrate', items })
+    s = itemsReducer(s, { type: 'update', uid: ofType(s, 'paleto')[0].uid, changes: { marca: '8' } })
+    expect(ofType(s, 'calca')[0]).toMatchObject({ cor: 'Cinza', marca: '' })
+  })
+})
