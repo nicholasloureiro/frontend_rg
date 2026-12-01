@@ -78,10 +78,13 @@ export const serviceOrderService = {
                 requestData.receive_remaining_payment = true;
                 requestData.remaining_amount = paymentData.remainingAmount;
                 
-                // Enviar array de formas de pagamento
+                // Parcelas (crédito) and voucher_id (voucher redemption) go
+                // through untouched; the backend validates both.
                 requestData.payment_forms = paymentData.paymentForms.map(form => ({
                     amount: form.amount,
-                    forma_pagamento: form.forma_pagamento
+                    forma_pagamento: form.forma_pagamento,
+                    ...(form.parcelas ? { parcelas: form.parcelas } : {}),
+                    ...(form.voucher_id !== undefined && form.voucher_id !== null ? { voucher_id: form.voucher_id } : {}),
                 }));
             }
             

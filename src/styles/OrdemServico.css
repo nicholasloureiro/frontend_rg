@@ -1379,3 +1379,22 @@
 #os-preview[data-pdf-target="true"] .info-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
 }
+
+/* Sinal editor (PaymentRows) spans the whole payment grid. */
+.os-sinal {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.os-sinal legend {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  margin-bottom: 4px;
+}
+.os-sinal-note {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  margin: 4px 0 0;
+}

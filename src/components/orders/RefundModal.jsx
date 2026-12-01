@@ -5,6 +5,11 @@ import Modal from "../Modal";
 import Button from "../Button";
 import { toastSuccess } from "../../utils/swal";
 import { serviceOrderService } from "../../services/serviceOrderService";
+import { paymentMethodOptions } from "../../utils/paymentMethods";
+
+// Same canonical keys as every other payment dialog; money given back is
+// never a voucher.
+const REFUND_METHODS = paymentMethodOptions().filter((m) => m.value !== "voucher");
 
 const RefundModal = ({ order, onClose, onDone }) => {
   const [amount, setAmount] = useState("");
@@ -63,11 +68,11 @@ const RefundModal = ({ order, onClose, onDone }) => {
               className="form-control"
             >
               <option value="">Selecione</option>
-              <option value="PIX">PIX</option>
-              <option value="DINHEIRO">Dinheiro</option>
-              <option value="CREDITO">Crédito</option>
-              <option value="DEBITO">Débito</option>
-              <option value="TRANSFERENCIA">Transferência</option>
+              {REFUND_METHODS.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
             </select>
           </div>
           <div className="form-group" style={{ marginBottom: 16 }}>

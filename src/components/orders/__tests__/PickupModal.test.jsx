@@ -6,6 +6,7 @@ vi.mock('../../../services/serviceOrderService', () => ({
   serviceOrderService: { pickUpServiceOrder: vi.fn() },
 }))
 vi.mock('../../../utils/swal', () => ({ toastSuccess: vi.fn() }))
+vi.mock('../../../services/osExtrasService', () => ({ getClientVouchers: vi.fn().mockResolvedValue([]) }))
 
 import PickupModal from '../PickupModal'
 import { serviceOrderService } from '../../../services/serviceOrderService'
@@ -22,7 +23,7 @@ describe('PickupModal', () => {
 
   it('abre com o restante já preenchido e o botão diz o valor', () => {
     render(<PickupModal order={order} onClose={() => {}} onDone={() => {}} />)
-    expect(screen.getByLabelText('Valor (R$)')).toHaveValue('404,50')
+    expect(screen.getByLabelText('Valor')).toHaveValue('404,50')
     expect(nbsp(screen.getByRole('button', { ...H, name: /Confirmar retirada/ }).textContent)).toBe(
       'Confirmar retirada e receber R$ 404,50'
     )
@@ -31,13 +32,27 @@ describe('PickupModal', () => {
   it('sem forma de pagamento não fecha: mostra o erro no campo e mantém o valor', () => {
     const onClose = vi.fn()
     render(<PickupModal order={order} onClose={onClose} onDone={() => {}} />)
-    fireEvent.change(screen.getByLabelText('Valor (R$)'), { target: { value: '300' } })
+    fireEvent.change(screen.getByLabelText('Valor'), { target: { value: '300' } })
     fireEvent.click(screen.getByRole('button', { ...H, name: /Confirmar retirada/ }))
     expect(onClose).not.toHaveBeenCalled()
     expect(serviceOrderService.pickUpServiceOrder).not.toHaveBeenCalled()
     expect(screen.getByText('Escolha a forma de pagamento.')).toBeInTheDocument()
-    expect(nbsp(screen.getByRole('alert', H).textContent)).toBe('Faltam R$ 104,50 para fechar o restante.')
-    expect(screen.getByLabelText('Valor (R$)')).toHaveValue('300')
+    expect(nbsp(screen.getByText('Falta R$ 104,50.').textContent)).toBe('Falta R$ 104,50.')
+    expect(screen.getByLabelText('Valor')).toHaveValue('300')
+  })
+
+  it('crédito parcelado vai com as parcelas para a API', async () => {
+    serviceOrderService.pickUpServiceOrder.mockResolvedValue({})
+    render(<PickupModal order={order} onClose={() => {}} onDone={() => {}} />)
+    fireEvent.change(screen.getByLabelText('Forma'), { target: { value: 'credito' } })
+    fireEvent.change(screen.getByLabelText('Parcelas'), { target: { value: '3' } })
+    fireEvent.click(screen.getByRole('button', { ...H, name: /Confirmar retirada/ }))
+    await waitFor(() => expect(serviceOrderService.pickUpServiceOrder).toHaveBeenCalled())
+    expect(serviceOrderService.pickUpServiceOrder).toHaveBeenCalledWith(12, {
+      receiveRemainingPayment: true,
+      paymentForms: [{ amount: 404.5, forma_pagamento: 'credito', parcelas: 3 }],
+      remainingAmount: '404.50',
+    })
   })
 
   it('erro da API mantém o diálogo aberto com a mensagem do servidor', async () => {

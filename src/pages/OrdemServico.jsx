@@ -35,6 +35,10 @@ import { useAuth } from "../hooks/useAuth";
 import { sanitizeCpfInput, cpfError } from "../utils/cpf";
 import { mapClientLookup, fillEmptyFields } from "../utils/clientLookup";
 import { apiErrorMessage, isCpfErrorMessage } from "../utils/apiError";
+import PaymentRows from "../components/osb/PaymentRows";
+import { emptyPaymentRow, validatePaymentRows } from "../utils/paymentRows";
+import { sinalRowsFromOrder, sinalRowsToForms } from "../utils/sinalRows";
+import { toNumber } from "../utils/money";
 
 const OrdemServico = () => {
   const { id } = useParams();
@@ -110,11 +114,13 @@ const OrdemServico = () => {
     dataDevolucao: "",
   });
 
-  // Lista simples de formas de pagamento do sinal (UI: valor + forma)
-  const [sinalForms, setSinalForms] = useState([
-    { amount: "", forma_pagamento: "" },
-  ]);
-  const sinalAmountRefs = useRef([]);
+  // Sinal lines as PaymentRows edits them (valor/forma/parcelas, plus the
+  // ledger id/data of loaded entries); sinalForms is the payload shape.
+  const [sinalRows, setSinalRows] = useState(() => [emptyPaymentRow()]);
+  const sinalForms = useMemo(() => sinalRowsToForms(sinalRows), [sinalRows]);
+  // Paid outside the editable sinal (parcial, restante, voucher, estorno):
+  // still counts against the total so Restante matches the list.
+  const [otherPaid, setOtherPaid] = useState(0);
 
   // Every item of the OS (suit pieces and accessories); see
   // docs/adr/0005-os-items-as-arrays.md.
@@ -345,26 +351,11 @@ const OrdemServico = () => {
     }
   };
 
-  // Helpers para Sinal (simples: lista de pares valor+forma)
-  const parseCurrencyValue = (rawStr) => {
-    if (rawStr == null) return 0;
-    const num = parseFloat(String(rawStr).replace(",", ".")) || 0;
-    return num;
-  };
-
-  const computeSinalTotal = (forms) => {
-    if (!forms || forms.length === 0) return 0;
-    return forms.reduce(
-      (sum, f) => sum + (parseCurrencyValue(f.amount) || 0),
-      0
-    );
-  };
-
   // Atualiza restante e sincroniza formData.sinal
   useEffect(() => {
     const total = parseFloat(inputValues.total) || 0;
-    const sinalTotal = computeSinalTotal(sinalForms);
-    const restante = total - sinalTotal;
+    const sinalTotal = sinalForms.reduce((sum, f) => sum + toNumber(f.amount), 0);
+    const restante = total - otherPaid - sinalTotal;
     const restanteStr = restante.toFixed(2);
     // atualizar estados
     setInputValues((prev) => ({
@@ -377,52 +368,16 @@ const OrdemServico = () => {
       restante: restanteStr,
       sinal: sinalTotal.toFixed(2),
     }));
-  }, [sinalForms, inputValues.total]);
+  }, [sinalForms, inputValues.total, otherPaid]);
 
-  // Toggle: se houver apenas 1 forma, adiciona segunda; se já houver 2, remove a segunda
-  const toggleSecondSinalForm = () => {
-    setSinalForms((prev) => {
-      const copy = [...prev];
-      if (copy.length < 2) {
-        const newArr = [...copy, { amount: "", forma_pagamento: "" }];
-        // foco automático no novo input de valor após render
-        setTimeout(() => {
-          const idx = newArr.length - 1;
-          const el = sinalAmountRefs.current[idx];
-          if (el && typeof el.focus === "function") el.focus();
-        }, 50);
-        return newArr;
-      } else {
-        // manter apenas a primeira
-        return [copy[0]];
-      }
+  const changeSinalRows = (rows) => {
+    setSinalRows(rows);
+    // The row errors are recomputed on the next Próximo/Finalizar.
+    setValidationErrors((prev) => {
+      const next = { ...prev };
+      for (const key of Object.keys(next)) if (key.startsWith("sinal")) delete next[key];
+      return next;
     });
-  };
-
-  const updateSinalForm = (index, field, value) => {
-    setSinalForms((prev) => {
-      const copy = [...prev];
-      copy[index] = { ...copy[index], [field]: value };
-      return copy;
-    });
-    // limpar erro específico da forma de pagamento quando o usuário preencher valor ou escolher forma
-    if (field === "forma_pagamento" && value) {
-      setValidationErrors((prev) => {
-        if (!prev) return prev;
-        const copy = { ...prev };
-        delete copy[`sinalForma_${index}`];
-        return copy;
-      });
-    }
-    if (field === "amount") {
-      // se zerou ou alterou, remover erro da forma (será revalidado no submit)
-      setValidationErrors((prev) => {
-        if (!prev) return prev;
-        const copy = { ...prev };
-        delete copy[`sinalForma_${index}`];
-        return copy;
-      });
-    }
   };
 
   // Sincronizar formData com inputValues quando restante for calculado
@@ -519,22 +474,14 @@ const OrdemServico = () => {
     const attendant = preselectAttendant(order.ordem_servico?.employee_id, user);
     const mappedData = { ...orderToForm(order), employeeId: attendant.employeeId };
     setAttendantPreselected(attendant.preselected);
-    storedSinalRef.current = Array.isArray(mappedData.sinalForms) ? mappedData.sinalForms : null;
+    const sinal = sinalRowsFromOrder(order);
+    storedSinalRef.current = sinalRowsToForms(sinal.rows);
     dispatchItems({ type: "hydrate", items: orderToItems(order) });
 
     setFormData(mappedData);
     setInputValues(mappedData);
-    // sincronizar sinalForms com dados mapeados
-    if (mappedData.sinalForms && Array.isArray(mappedData.sinalForms)) {
-      setSinalForms(mappedData.sinalForms);
-    } else {
-      setSinalForms([
-        {
-          amount: mappedData.sinal || "",
-          forma_pagamento: mappedData.formaPagamento || "",
-        },
-      ]);
-    }
+    setSinalRows(sinal.rows);
+    setOtherPaid(sinal.otherPaid);
     setCurrentStep(0);
     setShowForm(true);
   };
@@ -647,8 +594,19 @@ const OrdemServico = () => {
     }
   };
 
-  const validateFields = () =>
-    validateOsStep(currentStep, inputValues, { items, sinalForms });
+  const validateFields = () => {
+    const errors = validateOsStep(currentStep, inputValues, { items, sinalForms });
+    // An untouched loaded sinal is not re-sent (sameSinal), so it is not
+    // re-validated either: a legacy method string must not block the save.
+    if (
+      currentStep === 5 &&
+      !sameSinal(storedSinalRef.current, sinalForms) &&
+      !validatePaymentRows(sinalRows).valid
+    ) {
+      errors.sinalRows = "Confira as formas de pagamento do sinal.";
+    }
+    return errors;
+  };
 
   const nextStep = () => {
     if (currentStep < steps.length - 1) {
@@ -1208,92 +1166,29 @@ const OrdemServico = () => {
                   <div className="error-message">{validationErrors.total}</div>
                 )}
               </div>
-              <div className="form-group">
-                {(sinalForms || []).map((f, idx) => (
-                  <React.Fragment key={idx}>
-                    <div
-                      style={{
-                        display: "flex",
-                        gap: "8px",
-                        alignItems: "center",
-                      }}
-                    >
-                      <div style={{ width: "50%" }}>
-                        <label>Valor do Sinal</label>
-                        <input
-                          ref={(el) => (sinalAmountRefs.current[idx] = el)}
-                          type="text"
-                          value={
-                            f.amount !== ""
-                              ? formatCurrency(Number(f.amount))
-                              : ""
-                          }
-                          onChange={(e) => {
-                            let raw = e.target.value.replace(/[^\d]/g, "");
-                            if (raw === "") raw = "0";
-                            const valor = (Number(raw) / 100).toFixed(2);
-                            updateSinalForm(idx, "amount", valor);
-                          }}
-                          placeholder="Valor"
-                          style={{ flex: 1 }}
-                        />
-                      </div>
-                      <div style={{ width: "50%" }}>
-                        <label>Forma de Pagamento</label>
-                        <CustomSelect
-                          value={f.forma_pagamento || ""}
-                          onChange={(v) =>
-                            updateSinalForm(idx, "forma_pagamento", v)
-                          }
-                          options={[
-                            { value: "", label: "Forma Pgt." },
-                            { value: "credito", label: "Crédito" },
-                            { value: "debito", label: "Débito" },
-                            { value: "pix", label: "PIX" },
-                            { value: "dinheiro", label: "Dinheiro" },
-                            { value: "voucher", label: "Voucher" },
-                          ]}
-                          placeholder="Selecione"
-                          error={!!validationErrors[`sinalForma_${idx}`]}
-                        />
-                      </div>
-                    </div>
-                    {validationErrors[`sinalForma_${idx}`] && (
-                      <div className="error-message">
-                        {validationErrors[`sinalForma_${idx}`]}
-                      </div>
-                    )}
-                  </React.Fragment>
-                ))}
-
-                <div
-                  style={{
-                    display: "flex",
-                    width: "100%",
-                    justifyContent: "flex-end",
-                  }}
-                >
-                  <small
-                    style={{
-                      cursor: "pointer",
-                      color: "var(--color-accent)",
-                      display: "inline-block",
-                      marginBottom: "8px",
-                      fontSize: "12px",
-                    }}
-                    onClick={toggleSecondSinalForm}
-                  >
-                    {(sinalForms || []).length < 2
-                      ? "Combinar forma de pagamento"
-                      : "Remover meio de pagamento"}
-                  </small>
-                </div>
-                {validationErrors.sinal && (
-                  <div className="error-message" style={{ marginTop: "8px" }}>
-                    {validationErrors.sinal}
-                  </div>
+              <fieldset className="form-group full-width os-sinal">
+                <legend>Sinal</legend>
+                <PaymentRows
+                  rows={sinalRows}
+                  onChange={changeSinalRows}
+                  restante={null}
+                  // The update refuses a new voucher entry (400): vouchers are
+                  // redeemed through Pagamento or Retirada in the list.
+                  allowVoucher={false}
+                  clientId={selectedOrder?.client?.id ?? null}
+                  clientName={capitalizeText(formData.nome || "")}
+                  showErrors={Object.keys(validationErrors).some((k) => k.startsWith("sinal"))}
+                />
+                {otherPaid !== 0 && (
+                  <p className="os-sinal-note">
+                    Já recebido fora do sinal (pagamentos, retirada, voucher, estornos):{" "}
+                    {formatCurrency(otherPaid)}.
+                  </p>
                 )}
-              </div>
+                {validationErrors.sinal && (
+                  <div className="error-message">{validationErrors.sinal}</div>
+                )}
+              </fieldset>
               <div className="form-group">
                 <label>Restante</label>
                 <input

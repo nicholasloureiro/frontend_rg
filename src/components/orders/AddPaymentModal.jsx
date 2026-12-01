@@ -1,36 +1,46 @@
 import React, { useState } from "react";
 import PropTypes from "prop-types";
-import Swal from "sweetalert2";
 import Modal from "../Modal";
 import Button from "../Button";
+import PaymentRows from "../osb/PaymentRows";
 import { toastSuccess } from "../../utils/swal";
 import { serviceOrderService } from "../../services/serviceOrderService";
+import { formatCurrency } from "../../utils/format";
+import { toNumber } from "../../utils/money";
+import { apiErrorMessage } from "../../utils/apiError";
+import { capitalizeText } from "../../utils/capitalizeText";
+import { emptyPaymentRow, toApiPayments, validatePaymentRows } from "../../utils/paymentRows";
 
+// A partial payment: any amount, one or more methods, parcelas for crédito
+// and the client's vouchers. Closes only after the API accepted it.
 const AddPaymentModal = ({ order, onClose, onDone }) => {
-  const [forms, setForms] = useState([{ amount: "", forma_pagamento: "" }]);
+  const remaining = toNumber(order.remaining_payment);
+  const [rows, setRows] = useState(() => [emptyPaymentRow()]);
+  const [tried, setTried] = useState(false);
+  const [apiError, setApiError] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
 
-  const update = (idx, field, value) =>
-    setForms(forms.map((f, i) => (i === idx ? { ...f, [field]: value } : f)));
+  const payments = toApiPayments(rows);
+  const total = payments.reduce((sum, p) => sum + p.amount, 0);
 
   const handleSubmit = async () => {
-    const valid = forms.filter((f) => f.amount && parseFloat(f.amount) > 0 && f.forma_pagamento);
-    if (valid.length === 0) {
-      Swal.fire({ title: "Dados incompletos", text: "Adicione pelo menos um pagamento com valor e forma.", icon: "warning" });
+    if (isProcessing) return;
+    setTried(true);
+    if (!validatePaymentRows(rows).valid) return;
+    if (payments.length === 0) {
+      setApiError("Informe o valor e a forma de pelo menos um pagamento.");
       return;
     }
     setIsProcessing(true);
+    setApiError("");
     try {
-      await serviceOrderService.addPayment(
-        order.id,
-        valid.map((f) => ({ amount: parseFloat(f.amount), forma_pagamento: f.forma_pagamento }))
-      );
+      await serviceOrderService.addPayment(order.id, payments);
       onClose();
-      toastSuccess(`Pagamento registrado na OS #${order.id}`);
+      toastSuccess(`${formatCurrency(total)} lançado na OS #${order.id}`);
       onDone();
     } catch (error) {
-      Swal.fire({ title: "Erro", text: error.response?.data?.error || "Erro ao registrar pagamento.", icon: "error" });
-    } finally {
+      console.error("Erro ao registrar pagamento:", error);
+      setApiError(apiErrorMessage(error) || "Não foi possível lançar o pagamento. Tente novamente.");
       setIsProcessing(false);
     }
   };
@@ -38,72 +48,38 @@ const AddPaymentModal = ({ order, onClose, onDone }) => {
   return (
     <Modal
       show
-      onCloseX={onClose}
-      title={`Adicionar Pagamento - OS #${order.id}`}
+      onClose={isProcessing ? undefined : onClose}
+      onCloseX={isProcessing ? undefined : onClose}
+      title={`Pagamento da OS #${order.id}`}
       bodyContent={
-        <div>
-          <p style={{ fontSize: 14, marginBottom: 16 }}>
-            Valor restante: <strong>R$ {parseFloat(order.remaining_payment || 0).toFixed(2)}</strong>
+        <div className="pickup-form">
+          <p className="pickup-note">
+            Restante a receber: <strong>{formatCurrency(remaining)}</strong>
           </p>
-          {forms.map((form, idx) => (
-            <div key={idx} style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "center" }}>
-              <input
-                type="number"
-                step="0.01"
-                min="0.01"
-                placeholder="Valor"
-                value={form.amount}
-                onChange={(e) => update(idx, "amount", e.target.value)}
-                className="form-control"
-                style={{ flex: 1 }}
-              />
-              <select
-                value={form.forma_pagamento}
-                onChange={(e) => update(idx, "forma_pagamento", e.target.value)}
-                className="form-control"
-                style={{ flex: 1 }}
-              >
-                <option value="">Forma</option>
-                <option value="PIX">PIX</option>
-                <option value="DINHEIRO">Dinheiro</option>
-                <option value="CREDITO">Crédito</option>
-                <option value="DEBITO">Débito</option>
-                <option value="TRANSFERENCIA">Transferência</option>
-              </select>
-              {forms.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => setForms(forms.filter((_, i) => i !== idx))}
-                  style={{ border: "none", background: "none", color: "#d33", cursor: "pointer", fontSize: 18 }}
-                >
-                  &times;
-                </button>
-              )}
-            </div>
-          ))}
-          <button
-            type="button"
-            onClick={() => setForms([...forms, { amount: "", forma_pagamento: "" }])}
-            style={{
-              border: "1px dashed #ccc",
-              background: "none",
-              padding: "6px 12px",
-              borderRadius: 4,
-              cursor: "pointer",
-              marginBottom: 16,
-              fontSize: 13,
+          <PaymentRows
+            rows={rows}
+            onChange={(next) => {
+              setRows(next);
+              setApiError("");
             }}
-          >
-            + Adicionar forma de pagamento
-          </button>
+            restante={null}
+            clientId={order.client?.id ?? null}
+            clientName={capitalizeText(order.client?.name || "")}
+            showErrors={tried}
+          />
+          {apiError && (
+            <p className="field-error pickup-api-error" role="alert">
+              {apiError}
+            </p>
+          )}
           <div className="form-actions">
-            <Button variant="light" text="Cancelar" onClick={onClose} disabled={isProcessing} />
+            <Button variant="light" text="Voltar" onClick={onClose} disabled={isProcessing} />
             <Button
               variant="primary"
-              text={isProcessing ? "Processando..." : "Confirmar Pagamento"}
+              text={isProcessing ? "Lançando..." : total > 0 ? `Lançar pagamento de ${formatCurrency(total)}` : "Lançar pagamento"}
               onClick={handleSubmit}
               disabled={isProcessing}
-              style={{ background: "#4caf50", border: "none" }}
+              aria-busy={isProcessing}
             />
           </div>
         </div>

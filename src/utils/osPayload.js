@@ -1,5 +1,5 @@
 import { toNumber } from "./money";
-import { normalizePaymentMethod } from "./paymentMethods";
+import { needsInstallments, normalizePaymentMethod } from "./paymentMethods";
 
 // Finalize and "Salvar Rascunho" used two hand-copied payload builders that
 // drifted apart (the draft one divided every amount by 100). One builder keeps
@@ -18,9 +18,14 @@ export function buildServiceOrderPayload(
   const f = formData;
   // A draft must not wipe fields the attendant has not filled yet.
   const header = (value) => (draft ? value || undefined : value);
+  // id/data come back from the ledger so the backend matches the same entry
+  // (keeps its date) instead of creating a new one dated today.
   const pagamentos = (sinalForms || []).map((p) => ({
     amount: toNumber(p.amount),
     forma_pagamento: p.forma_pagamento || null,
+    ...(needsInstallments(p.forma_pagamento) && p.parcelas ? { parcelas: Number(p.parcelas) } : {}),
+    ...(p.id ? { id: p.id } : {}),
+    ...(p.data ? { data: p.data } : {}),
   }));
 
   return {
@@ -74,7 +79,14 @@ export function buildServiceOrderPayload(
 
 const sinalRows = (forms) =>
   (Array.isArray(forms) ? forms : [])
-    .map((f) => ({ cents: Math.round(toNumber(f?.amount) * 100), forma: normalizePaymentMethod(f?.forma_pagamento) || "" }))
+    .map((f) => {
+      const forma = normalizePaymentMethod(f?.forma_pagamento) || "";
+      return {
+        cents: Math.round(toNumber(f?.amount) * 100),
+        forma,
+        parcelas: needsInstallments(forma) ? Number(f?.parcelas) || 1 : 1,
+      };
+    })
     .filter((r) => r.cents !== 0 || r.forma !== "");
 
 // Did the attendant leave the sinal as it was loaded? Then the save must not
@@ -90,5 +102,8 @@ export function sameSinal(loaded, current) {
   if (!Array.isArray(loaded)) return false;
   const a = sinalRows(loaded);
   const b = sinalRows(current);
-  return a.length === b.length && a.every((r, i) => r.cents === b[i].cents && r.forma === b[i].forma);
+  return (
+    a.length === b.length &&
+    a.every((r, i) => r.cents === b[i].cents && r.forma === b[i].forma && r.parcelas === b[i].parcelas)
+  );
 }

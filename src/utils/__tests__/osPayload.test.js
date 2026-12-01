@@ -59,6 +59,26 @@ describe('buildServiceOrderPayload — dinheiro', () => {
   })
 })
 
+describe('buildServiceOrderPayload — sinal com id, data e parcelas', () => {
+  it('devolve id e data das linhas carregadas para o backend conciliar em vez de recriar', () => {
+    const p = buildServiceOrderPayload(baseForm, {
+      sinalForms: [
+        { amount: '100.00', forma_pagamento: 'credito', parcelas: 3, id: 'e1', data: '2026-11-01T10:00:00-03:00' },
+        { amount: '20', forma_pagamento: 'pix' },
+      ],
+    })
+    expect(p.ordem_servico.pagamento.sinal.pagamentos).toEqual([
+      { amount: 100, forma_pagamento: 'credito', parcelas: 3, id: 'e1', data: '2026-11-01T10:00:00-03:00' },
+      { amount: 20, forma_pagamento: 'pix' },
+    ])
+  })
+
+  it('parcelas só vão no crédito', () => {
+    const p = buildServiceOrderPayload(baseForm, { sinalForms: [{ amount: '50', forma_pagamento: 'pix', parcelas: 3 }] })
+    expect(p.ordem_servico.pagamento.sinal.pagamentos[0]).toEqual({ amount: 50, forma_pagamento: 'pix' })
+  })
+})
+
 describe('buildServiceOrderPayload — rascunho x finalização', () => {
   it('rascunho omite datas vazias para não apagar o que já está salvo', () => {
     const p = buildServiceOrderPayload(baseForm, { sinalForms, draft: true })
@@ -175,5 +195,11 @@ describe('sameSinal', () => {
     expect(sameSinal(loaded, [{ amount: '150', forma_pagamento: 'dinheiro' }])).toBe(false)
     expect(sameSinal(loaded, [{ amount: '100', forma_pagamento: 'pix' }, { amount: '50', forma_pagamento: 'dinheiro' }])).toBe(false)
     expect(sameSinal(null, loaded)).toBe(false)
+  })
+
+  it('mudar só as parcelas do crédito também é mudança', () => {
+    const loaded = [{ amount: '150', forma_pagamento: 'credito', parcelas: 1 }]
+    expect(sameSinal(loaded, [{ amount: '150', forma_pagamento: 'credito', parcelas: 3 }])).toBe(false)
+    expect(sameSinal(loaded, [{ amount: '150.00', forma_pagamento: 'credito' }])).toBe(true)
   })
 })
