@@ -95,6 +95,10 @@ export function orderToForm(order) {
     dataDevolucao: os.data_devolucao || order.devolucao_date || "",
     isPartnership: os.is_partnership || false,
     partnershipType: os.partnership_type || "",
+    // The event date shown in the form is the linked event's date; the
+    // update only stores event_id (null unlinks).
+    eventId: os.event_id ?? null,
+    eventName: os.event_name || order.event_name || "",
   };
 }
 

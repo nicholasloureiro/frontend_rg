@@ -5,8 +5,9 @@ import { mascaraTelefoneInternacional } from "../../utils/Mascaras";
 import { formatDateBR } from "../../utils/dateTime";
 import { formatCurrency } from "../../utils/format";
 import { toNumber } from "../../utils/money";
-import { tabByKey } from "../../utils/orderPhase";
+import { canLinkEvent, tabByKey } from "../../utils/orderPhase";
 import OrderRowActions from "./OrderRowActions";
+import EventLinkButton from "./EventLinkButton";
 
 const Row = ({ label, children, className = "" }) => (
   <div className="info-row">
@@ -66,7 +67,12 @@ const OrderCard = ({ order, phase, isAdmin, late, busyAction, selected, onToggle
         <div className="order-info">
           <Row label="Cliente:">{capitalizeText(order.client?.name)}</Row>
           {phone && <Row label="Telefone:">{mascaraTelefoneInternacional(phone)}</Row>}
-          {order.event_name && <Row label="Evento:">{capitalizeText(order.event_name)}</Row>}
+          {(order.event_name || canLinkEvent(phase)) && (
+            <Row label="Evento:">
+              {order.event_name ? capitalizeText(order.event_name) : "—"}
+              {canLinkEvent(phase) && <EventLinkButton order={order} onAction={onAction} />}
+            </Row>
+          )}
           {order.retirada_date && (
             <Row label="Data da Retirada:" className={late && phase === "AGUARDANDO_RETIRADA" ? "is-late" : ""}>
               {formatDateBR(order.retirada_date)}

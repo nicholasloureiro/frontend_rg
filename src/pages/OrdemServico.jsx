@@ -37,6 +37,7 @@ import { mapClientLookup, fillEmptyFields } from "../utils/clientLookup";
 import { apiErrorMessage, isCpfErrorMessage } from "../utils/apiError";
 import PaymentRows from "../components/osb/PaymentRows";
 import PartnershipToggle from "../components/osb/PartnershipToggle";
+import EventPicker from "../components/osb/EventPicker";
 import { emptyPaymentRow, validatePaymentRows } from "../utils/paymentRows";
 import { sinalRowsFromOrder, sinalRowsToForms } from "../utils/sinalRows";
 import { toNumber } from "../utils/money";
@@ -343,9 +344,8 @@ const OrdemServico = () => {
       [field]: value,
     }));
 
-    // Clear date fields when switching to Venda
+    // A sale has no return; it keeps its event (and that event's date).
     if (field === "tipoPagamento" && value === "Venda") {
-      handleInputChange("dataEvento", "");
       handleInputChange("dataDevolucao", "");
     }
 
@@ -1022,44 +1022,31 @@ const OrdemServico = () => {
                   </div>
                 )}
               </div>
-              {!isVenda && (
-                <div className="form-group">
-                  <label>
-                    Data do Evento <span style={{ color: "red" }}>*</span>
-                  </label>
-                  <InputDate
-                    selectedDate={
-                      inputValues.dataEvento
-                        ? new Date(inputValues.dataEvento + "T00:00:00")
-                        : null
+              {/* One picker for the event: its date fills "Data do evento" (the
+                  devolução suggestion and the retirada check use it) and the
+                  save sends event_id, null to unlink. Sales keep their event. */}
+              <div className="form-group full-width">
+                <EventPicker
+                  value={
+                    formData.eventId
+                      ? { id: formData.eventId, name: formData.eventName, event_date: formData.dataEvento }
+                      : null
+                  }
+                  onChange={(ev) => {
+                    const date = ev?.event_date ? String(ev.event_date).slice(0, 10) : "";
+                    const patch = { eventId: ev?.id ?? null, eventName: ev?.name ?? "", dataEvento: date };
+                    setFormData((f) => ({ ...f, ...patch }));
+                    setInputValues((v) => ({ ...v, ...patch }));
+                    if (validationErrors.dataRetirada) {
+                      setValidationErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.dataRetirada;
+                        return next;
+                      });
                     }
-                    onDateChange={(date) => {
-                      const isoDate = date
-                        ? date.toISOString().split("T")[0]
-                        : "";
-                      handleInputChange("dataEvento", isoDate);
-                      handleInputBlur("dataEvento", isoDate);
-
-                      // Preencher dataDevolucao automaticamente se estiver vazia
-                      if (!inputValues.dataDevolucao && date) {
-                        const devolucao = addBusinessDays(date, 2);
-                        const devolucaoIso = devolucao
-                          .toISOString()
-                          .split("T")[0];
-                        handleInputChange("dataDevolucao", devolucaoIso);
-                        handleInputBlur("dataDevolucao", devolucaoIso);
-                      }
-                    }}
-                    placeholderText="Selecione a data do evento"
-                    className={validationErrors.dataEvento ? "error" : ""}
-                  />
-                  {validationErrors.dataEvento && (
-                    <div className="error-message">
-                      {validationErrors.dataEvento}
-                    </div>
-                  )}
-                </div>
-              )}
+                  }}
+                />
+              </div>
               <div className="form-group">
                 <label>
                   Data da Retirada <span style={{ color: "red" }}>*</span>

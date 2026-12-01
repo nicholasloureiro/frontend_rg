@@ -145,6 +145,11 @@ export function actionsFor(phase, { isAdmin = false, order } = {}) {
     .map((action) => (action.id === "cancelar" ? { ...action, label: CANCEL_LABELS[cancelKind] } : action));
 }
 
+// Where the list offers "Vincular evento": orders still in progress. Closed
+// ones are corrected by an admin from the OS itself.
+const EVENT_LINK_PHASES = ["PENDENTE", "EM_PRODUCAO", "AGUARDANDO_RETIRADA", "AGUARDANDO_DEVOLUCAO", "ATRASADO"];
+export const canLinkEvent = (phase) => EVENT_LINK_PHASES.includes(phase);
+
 const BULK = {
   produzidas: { id: "produzidas", label: "Marcar como produzidas" },
   retiradas: { id: "retiradas", label: "Marcar como retiradas" },

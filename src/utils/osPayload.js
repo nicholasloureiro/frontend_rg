@@ -40,6 +40,9 @@ export function buildServiceOrderPayload(
       // Only sent when known: the list preselects whoever opens an OS with
       // no attendant, and a blank value must not clear a saved one.
       ...(f.employeeId ? { employee_id: f.employeeId } : {}),
+      // null unlinks the event, in drafts too; a form that never loaded the
+      // field (undefined) leaves the link alone.
+      ...(f.eventId !== undefined ? { event_id: f.eventId } : {}),
       itens,
       acessorios,
       pagamento: {

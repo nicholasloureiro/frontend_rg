@@ -1236,3 +1236,23 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* "Vincular evento" / "Trocar" next to the event name. */
+.order-event-link {
+  margin-left: 8px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-accent);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cell-event {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+}

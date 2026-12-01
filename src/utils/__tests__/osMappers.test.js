@@ -47,6 +47,8 @@ describe('orderToForm — aluguel com todos os itens', () => {
       dataDevolucao: '2026-12-15',
       isPartnership: false,
       partnershipType: '',
+      eventId: 8,
+      eventName: 'Casamento Silva',
     })
   })
 })
@@ -62,6 +64,7 @@ describe('buildOsPayload — aluguel com todos os itens', () => {
         data_devolucao: '2026-12-15',
         ocasiao: 'NOIVO',
         modalidade: 'Aluguel',
+        event_id: 8,
         itens: [
           {
             tipo: 'paleto',
@@ -293,6 +296,15 @@ describe('rascunho vindo da triagem', () => {
     expect(off).toMatchObject({ is_partnership: false, partnership_type: '' })
   })
 
+  it('o evento vai como event_id; sem evento vai null, que desvincula (também no rascunho)', () => {
+    const form = orderToForm(rascunho)
+    expect(buildOsPayload({ form: { ...form, eventId: 4 } }).ordem_servico.event_id).toBe(4)
+    expect(buildOsPayload({ form: { ...form, eventId: null }, draft: true }).ordem_servico.event_id).toBeNull()
+    const { eventId, ...semCampo } = form
+    expect(eventId === undefined || eventId === null).toBe(true)
+    expect(buildOsPayload({ form: semCampo }).ordem_servico).not.toHaveProperty('event_id')
+  })
+
   it('rascunho não manda datas vazias nem itens', () => {
     const p = payloadFor(rascunho, { draft: true })
     expect(p.ordem_servico).toEqual({
@@ -304,6 +316,7 @@ describe('rascunho vindo da triagem', () => {
       ocasiao: 'NOIVO',
       modalidade: 'Aluguel',
       employee_id: undefined,
+      event_id: null,
       itens: [],
       acessorios: [],
       pagamento: {

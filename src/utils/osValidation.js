@@ -30,7 +30,8 @@ function validatePagamento(v, { items = [], sinalForms = [] }) {
   const isVenda = v.tipoPagamento === "Venda";
   if (blank(v.dataPedido)) errors.dataPedido = "Data do pedido é obrigatória";
   if (!isVenda) {
-    if (blank(v.dataEvento)) errors.dataEvento = "Data do evento é obrigatória";
+    // No event check: the event is optional and its date comes with it
+    // (the update stores event_id, never a loose date).
     if (blank(v.dataDevolucao)) errors.dataDevolucao = "Data da devolução é obrigatória";
   }
   if (blank(v.dataRetirada)) errors.dataRetirada = "Data da retirada é obrigatória";

@@ -5,6 +5,7 @@ import {
   isReadOnly,
   isLateInPhase,
   actionsFor,
+  canLinkEvent,
   bulkActionsFor,
   phaseLabel,
   phaseClassName,
@@ -237,5 +238,16 @@ describe('phaseLabel / phaseClassName', () => {
   it('gives a stable CSS class per phase', () => {
     expect(phaseClassName('CANCELADA')).toBe('phase-chip phase-cancelada')
     expect(phaseClassName(undefined)).toBe('phase-chip phase-desconhecida')
+  })
+})
+
+describe('canLinkEvent', () => {
+  it('OS em andamento pode trocar ou vincular evento; fechada não', () => {
+    for (const phase of ['PENDENTE', 'EM_PRODUCAO', 'AGUARDANDO_RETIRADA', 'AGUARDANDO_DEVOLUCAO', 'ATRASADO']) {
+      expect(canLinkEvent(phase)).toBe(true)
+    }
+    for (const phase of ['FINALIZADO', 'RECUSADA', 'CANCELADA', undefined]) {
+      expect(canLinkEvent(phase)).toBe(false)
+    }
   })
 })

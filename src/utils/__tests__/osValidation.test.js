@@ -74,6 +74,10 @@ describe('validateOsStep — Pagamento', () => {
     expect(validateOsStep(5, { ...pagamento, total: '-1', isPartnership: true }, ctx).total).toBe('Total não pode ser negativo')
   })
 
+  it('aluguel sem evento vinculado não é erro: o evento é opcional e a data vem dele', () => {
+    expect(validateOsStep(5, { ...pagamento, dataEvento: '' }, ctx).dataEvento).toBeUndefined()
+  })
+
   it('retirada depois do evento é erro', () => {
     const errors = validateOsStep(5, { ...pagamento, dataRetirada: '2026-12-13' }, ctx)
     expect(errors.dataRetirada).toBe('A data de retirada não pode ser maior que a data do evento')

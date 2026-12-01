@@ -12,7 +12,7 @@ import { orderHasPayment } from "../utils/orderHasPayment";
 import { formatDateBR, parseLocalDate } from "../utils/dateTime";
 import { formatCurrency } from "../utils/format";
 import { toNumber } from "../utils/money";
-import { TABS, tabByKey, isLateInPhase, isReadOnly, bulkActionsFor } from "../utils/orderPhase";
+import { TABS, tabByKey, isLateInPhase, isReadOnly, bulkActionsFor, canLinkEvent } from "../utils/orderPhase";
 import { runBulk, splitPickupEligible, bulkSummary } from "../utils/bulk";
 import { canBeAttendant } from "../utils/attendant";
 import { decideRefuseOrCancel } from "../utils/refusal";
@@ -41,6 +41,8 @@ import AssignAttendantModal from "./orders/AssignAttendantModal";
 import ChangePhaseModal from "./orders/ChangePhaseModal";
 import CancelOrderModal from "./osb/CancelOrderModal";
 import GlobalOrderSearch from "./osb/GlobalOrderSearch";
+import LinkEventModal from "./orders/LinkEventModal";
+import EventLinkButton from "./orders/EventLinkButton";
 import { useAuth } from "../hooks/useAuth";
 import { useOrderPrinter } from "../hooks/useOrderPrinter";
 import { useOrderListParams } from "../hooks/useOrderListParams";
@@ -529,7 +531,12 @@ const ServiceOrderList = ({ error }) => {
         id: "event",
         header: "Evento",
         size: 180,
-        Cell: ({ cell }) => <Truncated text={cell.getValue()} />,
+        Cell: ({ cell, row }) => (
+          <span className="cell-event">
+            <Truncated text={cell.getValue()} />
+            {canLinkEvent(rowsPhase || activeTab) && <EventLinkButton order={row.original} onAction={onAction} />}
+          </span>
+        ),
       },
       // Only the Canceladas tab has a cancellation date to show.
       ...((rowsPhase || activeTab) === "CANCELADA"
@@ -888,6 +895,9 @@ const ServiceOrderList = ({ error }) => {
           reloadOrders();
         }}
       />
+      {dialog?.type === "evento" && (
+        <LinkEventModal order={dialog.order} onClose={closeDialog} onDone={reloadOrders} />
+      )}
       {dialog?.type === "atendente" && (
         <AssignAttendantModal order={dialog.order} onClose={closeDialog} onDone={reloadOrders} />
       )}
