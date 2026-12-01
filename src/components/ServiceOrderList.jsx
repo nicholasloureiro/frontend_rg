@@ -11,7 +11,8 @@ import { orderHasPayment } from "../utils/orderHasPayment";
 import { formatDateBR, parseLocalDate } from "../utils/dateTime";
 import { formatCurrency } from "../utils/format";
 import { toNumber } from "../utils/money";
-import { TABS, tabByKey, isLateInPhase } from "../utils/orderPhase";
+import { TABS, tabByKey, isLateInPhase, bulkActionsFor } from "../utils/orderPhase";
+import { runBulk, splitPickupEligible, bulkSummary } from "../utils/bulk";
 import { canBeAttendant } from "../utils/attendant";
 import {
   ORDERING_OPTIONS,
@@ -22,7 +23,7 @@ import {
   withFilters,
   withTab,
 } from "../utils/orderListParams";
-import { confirmDialog, showError, showToast } from "../utils/swal";
+import { confirmDialog, showError, showToast, showWarning } from "../utils/swal";
 import Button from "./Button";
 import InputDate from "./InputDate";
 import CustomSelect from "./CustomSelect";
@@ -104,6 +105,9 @@ const ServiceOrderList = ({ error }) => {
   const [printingId, setPrintingId] = useState(null);
   const [viewMode, setViewMode] = useState(readView);
   const [showPeriod, setShowPeriod] = useState(Boolean(params.de || params.ate));
+  // Same shape as material-react-table's rowSelection: { "<id>": true }.
+  const [rowSelection, setRowSelection] = useState({});
+  const [bulkRunning, setBulkRunning] = useState(false);
 
   const tabsContainerRef = useRef(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -195,6 +199,11 @@ const ServiceOrderList = ({ error }) => {
       // Storage blocked (private mode): the list simply opens at the top.
     }
   }, [loading, rowsPhase, activeTab, location.search]);
+
+  // A selection only makes sense for the rows it was made on.
+  useEffect(() => {
+    setRowSelection({});
+  }, [activeTab, params.pagina]);
 
   const reloadOrders = useCallback(() => {
     setReloadTick((t) => t + 1);
@@ -365,6 +374,90 @@ const ServiceOrderList = ({ error }) => {
 
   const closeDialog = () => setDialog(null);
 
+  const onToggleSelect = useCallback(
+    (id) =>
+      setRowSelection((current) => {
+        const key = String(id);
+        const next = { ...current };
+        if (next[key]) delete next[key];
+        else next[key] = true;
+        return next;
+      }),
+    []
+  );
+
+  const selectedOrders = orders.filter((o) => rowSelection[String(o.id)]);
+
+  const BULK_RUNS = {
+    produzidas: {
+      fn: (id) => serviceOrderService.markAsReady(id),
+      title: (n) => `Marcar ${n} OS como produzidas?`,
+      text: "Elas vão para Aguardando retirada.",
+    },
+    devolvidas: {
+      fn: (id) => serviceOrderService.finishServiceOrder(id),
+      title: (n) => `Marcar ${n} OS como devolvidas?`,
+      text: "Elas vão para Finalizadas.",
+    },
+    retiradas: {
+      fn: (id) => serviceOrderService.pickUpServiceOrder(id, null),
+      title: (n) => `Marcar ${n} OS como retiradas?`,
+      text: "Elas vão para Aguardando devolução.",
+    },
+    imprimir: {
+      fn: (id) => printOrder(id),
+      title: (n) => `Imprimir ${n} OS?`,
+      text: "Cada OS gera um PDF com as duas vias.",
+      // One off-screen preview at a time.
+      concurrency: 1,
+      refetch: false,
+    },
+  };
+
+  const runBulkAction = async (action) => {
+    const run = BULK_RUNS[action.id];
+    if (!run || selectedOrders.length === 0 || bulkRunning) return;
+    let targets = selectedOrders;
+    let skipped = [];
+    if (action.id === "retiradas") {
+      ({ eligible: targets, skipped } = splitPickupEligible(selectedOrders));
+      if (targets.length === 0) {
+        showWarning(
+          "Nenhuma OS quitada na seleção",
+          "Todas as selecionadas têm saldo a receber: abra individualmente para receber o restante."
+        );
+        return;
+      }
+    }
+    const skippedNote = skipped.length
+      ? ` ${skipped.length === 1 ? "A OS" : "As OS"} ${skipped.map((o) => `#${o.id}`).join(", ")} ${
+          skipped.length === 1 ? "tem" : "têm"
+        } saldo a receber e fica${skipped.length === 1 ? "" : "m"} de fora: abra individualmente para receber o restante.`
+      : "";
+    const confirmed = await confirmDialog({
+      title: run.title(targets.length),
+      text: `${run.text}${skippedNote}`,
+      confirmText: action.label,
+    });
+    if (!confirmed) return;
+
+    setBulkRunning(true);
+    const result = await runBulk(
+      targets.map((o) => o.id),
+      run.fn,
+      { concurrency: run.concurrency || 3 }
+    );
+    setBulkRunning(false);
+    result.failed.forEach((f) => console.error(`Ação em lote falhou na OS #${f.id}:`, f.error));
+
+    const summary = bulkSummary(result, { skipped });
+    if (summary.icon === "success") showToast(summary.title);
+    else Swal.fire({ icon: summary.icon, title: summary.title, text: summary.text, confirmButtonText: "Entendi", confirmButtonColor: "#1F3B4D" });
+
+    setRowSelection({});
+    if (run.refetch !== false) reloadOrders();
+  };
+
   // Only the date that is overdue in the phase on screen turns red.
   const lateIn = useCallback(
     (order, phase) => (rowsPhase || activeTab) === phase && isLateInPhase(order, phase),
@@ -517,6 +610,8 @@ const ServiceOrderList = ({ error }) => {
             isAdmin={isAdministrator}
             late={isLateInPhase(order, rowsTab)}
             busyAction={printingId === order.id ? "imprimir" : undefined}
+            selected={Boolean(rowSelection[String(order.id)])}
+            onToggleSelect={onToggleSelect}
             onOpen={onOpen}
             onAction={onAction}
           />
@@ -539,6 +634,14 @@ const ServiceOrderList = ({ error }) => {
           enableColumnActions={false}
           enableColumnPinning
           enableDensityToggle={false}
+          enableRowSelection
+          state={{ rowSelection }}
+          onRowSelectionChange={setRowSelection}
+          muiSelectCheckboxProps={({ row }) => ({
+            onClick: (e) => e.stopPropagation(),
+            inputProps: { "aria-label": row ? `Selecionar OS #${row.original.id}` : "Selecionar todas da página" },
+          })}
+          muiSelectAllCheckboxProps={{ inputProps: { "aria-label": "Selecionar todas da página" } }}
           initialState={{ density: "compact", columnPinning: { right: ["actions"] } }}
           muiTableContainerProps={{ className: "orders-table-container" }}
           muiTableBodyCellProps={{ sx: { whiteSpace: "nowrap" } }}
@@ -558,10 +661,6 @@ const ServiceOrderList = ({ error }) => {
 
   return (
     <div className="service-order-list-container">
-      <div className="list-header">
-        <h2 style={{ fontSize: "18px", color: "var(--color-text-primary)" }}>Ordens de serviço</h2>
-      </div>
-
       <div className="tabs-wrapper mb-3">
         <button
           className="tabs-nav-btn"
@@ -651,6 +750,35 @@ const ServiceOrderList = ({ error }) => {
             <button type="button" onClick={reloadOrders}>
               Tentar novamente
             </button>
+          </div>
+        )}
+        {selectedOrders.length > 0 && showRows && (
+          <div className="bulk-bar" role="region" aria-label="Ações em lote">
+            <strong>
+              {selectedOrders.length} {selectedOrders.length === 1 ? "selecionada" : "selecionadas"}
+            </strong>
+            <div className="bulk-bar-actions">
+              {bulkActionsFor(rowsTab).map((action) => (
+                <button
+                  key={action.id}
+                  type="button"
+                  className="order-action order-action--default"
+                  onClick={() => runBulkAction(action)}
+                  disabled={bulkRunning}
+                >
+                  {action.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="bulk-bar-clear"
+                onClick={() => setRowSelection({})}
+                disabled={bulkRunning}
+              >
+                Limpar seleção
+              </button>
+            </div>
+            {bulkRunning && <span className="bulk-bar-status">Processando...</span>}
           </div>
         )}
         {content}

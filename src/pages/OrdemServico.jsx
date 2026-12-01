@@ -1345,7 +1345,7 @@ const OrdemServico = () => {
   const headerTitle =
     showForm && selectedOrder?.id
       ? [`OS #${selectedOrder.id}`, capitalizeText(formData.nome || "")].filter(Boolean).join(" · ")
-      : "Ordem de Serviço";
+      : "Ordens de serviço";
   const nextStepLabel = steps[currentStep + 1]?.label;
   const stepIssues = Object.keys(validationErrors).length
     ? { [currentStep]: Object.keys(validationErrors).length }

@@ -417,11 +417,13 @@
 /* Orders Grid */
 .orders-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  /* min(): on a 390 px phone a 340 px floor plus padding overflowed. */
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
   gap: 16px;
 }
 
 .order-card {
+  min-width: 0;
   background: var(--color-bg-primary) !important;
   border-radius: 12px;
   padding: 16px;
@@ -458,6 +460,7 @@
 
 .order-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
@@ -610,7 +613,8 @@
   font-size: 16px;
 }
 
-.payment-row .value.remaining {
+/* Red only when something is actually owed; R$ 0,00 is not an alarm. */
+.payment-row .value.remaining.is-owed {
   color: #dc3545;
 }
 
@@ -1138,4 +1142,64 @@
   .pickup-row-fields {
     grid-template-columns: 1fr;
   }
+}
+
+/* Bulk selection: stays on top of the rows while scrolling. */
+.bulk-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-accent);
+  border-radius: 8px;
+  background: var(--color-bg-card);
+  color: var(--color-text-primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.bulk-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bulk-bar-clear {
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  text-decoration: underline;
+  padding: 4px 6px;
+}
+
+.bulk-bar-status {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.order-select {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+/* Pinned "Ações" column: MRT paints pinned cells with a near-white layer,
+   which hid the white header text and let scrolled headers show through. */
+.orders-table-container thead th[data-pinned="true"],
+.orders-table-container thead th[data-pinned="true"]::before {
+  background-color: var(--color-accent) !important;
+}
+
+.orders-table-container tbody td[data-pinned="true"]::before {
+  background-color: var(--background-inputs, #ffffff) !important;
+}
+
+.orders-table-container thead th[data-pinned="true"] {
+  z-index: 3 !important;
+  opacity: 1 !important;
 }

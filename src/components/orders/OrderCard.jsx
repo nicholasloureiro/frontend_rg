@@ -17,7 +17,7 @@ const Row = ({ label, children, className = "" }) => (
 
 // The whole card opens the OS (keyboard too); the action buttons stop the
 // click before it gets here.
-const OrderCard = ({ order, phase, isAdmin, late, busyAction, onOpen, onAction }) => {
+const OrderCard = ({ order, phase, isAdmin, late, busyAction, selected, onToggleSelect, onOpen, onAction }) => {
   const tab = tabByKey(phase);
   const phone = order.client?.contacts?.[0]?.phone;
   const open = () => onOpen(order);
@@ -35,6 +35,17 @@ const OrderCard = ({ order, phase, isAdmin, late, busyAction, onOpen, onAction }
     >
       <div className="order-header">
         <div className="order-id">
+          {onToggleSelect && (
+            <input
+              type="checkbox"
+              className="order-select"
+              checked={Boolean(selected)}
+              onChange={() => onToggleSelect(order.id)}
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+              aria-label={`Selecionar OS #${order.id}`}
+            />
+          )}
           <span>OS #{order.id}</span>
           {order.order_date && (
             <span className="order-attendance">Atendimento {formatDateBR(order.order_date)}</span>
@@ -96,7 +107,9 @@ const OrderCard = ({ order, phase, isAdmin, late, busyAction, onOpen, onAction }
           </div>
           <div className="payment-row">
             <span className="label">Restante:</span>
-            <span className="value remaining">{formatCurrency(toNumber(order.remaining_payment))}</span>
+            <span className={`value remaining ${toNumber(order.remaining_payment) > 0 ? "is-owed" : ""}`}>
+              {formatCurrency(toNumber(order.remaining_payment))}
+            </span>
           </div>
         </div>
       </div>
@@ -121,6 +134,8 @@ OrderCard.propTypes = {
   isAdmin: PropTypes.bool,
   late: PropTypes.bool,
   busyAction: PropTypes.string,
+  selected: PropTypes.bool,
+  onToggleSelect: PropTypes.func,
   onOpen: PropTypes.func.isRequired,
   onAction: PropTypes.func.isRequired,
 };
