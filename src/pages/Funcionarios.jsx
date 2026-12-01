@@ -7,7 +7,7 @@ import {
 } from "../utils/Mascaras";
 import { capitalizeText } from "../utils/capitalizeText";
 import PhoneInput from "react-phone-number-input";
-import ptBR from "react-phone-number-input/locale/pt-BR";
+import { PHONE_INPUT_PROPS, phoneToApi, toPhoneInputValue } from "../utils/phone";
 import Swal from "sweetalert2";
 import { escapeHtml } from "../utils/swal";
 import "../styles/Funcionarios.css";
@@ -113,7 +113,7 @@ const Funcionarios = () => {
         const updateData = {
           name: formData.name,
           email: formData.email,
-          phone: formData.phone ? formData.phone.replace(/\D/g, "") : "",
+          phone: phoneToApi(formData.phone),
           role: formData.role,
         };
         await updateEmployee(editingId, updateData);
@@ -135,7 +135,7 @@ const Funcionarios = () => {
           name: formData.name,
           cpf: cpfSemMascara,
           email: formData.email,
-          phone: formData.phone ? formData.phone.replace(/\D/g, "") : "",
+          phone: phoneToApi(formData.phone),
           role: formData.role,
         };
 
@@ -201,11 +201,7 @@ const Funcionarios = () => {
     const funcionarioData = {
       name: funcionario.name || "",
       cpf: funcionario.cpf || "",
-      phone: funcionario.phone
-        ? funcionario.phone.startsWith("+")
-          ? funcionario.phone
-          : `+55${funcionario.phone.substring(2)}`
-        : "", // Remover 55 do início e adicionar +55
+      phone: toPhoneInputValue(funcionario.phone),
       email: funcionario.email || "",
       role: funcionario.role || "",
     };
@@ -358,12 +354,10 @@ const Funcionarios = () => {
               <div className="form-group">
                 <label htmlFor="telefone">Telefone *</label>
                 <PhoneInput
-                  international
-                  defaultCountry="BR"
+                  {...PHONE_INPUT_PROPS}
+                  id="telefone"
                   value={formData.phone}
                   onChange={handlePhoneChange}
-                  placeholder="(00) 00000-0000"
-                  labels={ptBR}
                   className="phone-input"
                   disabled={isLoading}
                 />

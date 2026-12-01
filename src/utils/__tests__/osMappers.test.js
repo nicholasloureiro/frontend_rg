@@ -582,3 +582,22 @@ describe('buildOsPayload — regras dos itens (antes em osPayload)', () => {
     ])
   })
 })
+
+// Round-2 H8: the loader cut the first two digits assuming "55", so a phone the
+// old Triagem stored without the country code lost its DDD on the next save.
+describe('telefone sem código do país', () => {
+  const withPhone = (phone) => ({
+    ...aluguelCompleto,
+    client: { ...aluguelCompleto.client, contacts: [{ ...aluguelCompleto.client.contacts[0], phone }] },
+  })
+
+  it.each([
+    ['34900000902', '+5534900000902', '5534900000902'],
+    ['5534999998888', '+5534999998888', '5534999998888'],
+    ['+5534999998888', '+5534999998888', '5534999998888'],
+  ])('%s abre como %s e salva como %s (o DDD fica)', (stored, shown, sent) => {
+    const form = orderToForm(withPhone(stored))
+    expect(form.telefone).toBe(shown)
+    expect(payloadFor(withPhone(stored)).cliente.contatos).toEqual([{ tipo: 'telefone', valor: sent }])
+  })
+})

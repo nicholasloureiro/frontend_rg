@@ -187,10 +187,12 @@ describe('Clientes: cadastrar com CPF existente', () => {
     await renderTela()
     await userEvent.type(screen.getByLabelText('Nome Completo *'), 'DUPLICADO X')
     await userEvent.type(screen.getByLabelText('CPF *'), '90000010138')
-    await userEvent.type(screen.getByPlaceholderText('(00) 00000-0000'), '34999998888')
+    // Typed without +55 (as copied from WhatsApp): the DDD must reach the API (round-2 H8).
+    await userEvent.type(screen.getByLabelText('Telefone *'), '34999998888')
     await userEvent.click(screen.getByRole('button', { name: /cadastrar|salvar/i }))
 
     await waitFor(() => expect(firedWith().some((o) => o.icon === 'error')).toBe(true))
+    expect(mocks.criar.mock.calls[0][0]).toMatchObject({ telefone: '5534999998888' })
     const erro = firedWith().find((o) => o.icon === 'error')
     expect(erro.text).toBe('CPF já cadastrado para ALBERTO FICTICIO DA SILVA. Use o cadastro existente ou corrija o CPF.')
     expect(erro.text).not.toMatch(/Request failed/)

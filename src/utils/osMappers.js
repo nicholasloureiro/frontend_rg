@@ -8,6 +8,7 @@ import {
 } from "./osItems";
 import { buildServiceOrderPayload } from "./osPayload";
 import { partnershipPayload } from "./partnership";
+import { toPhoneInputValue } from "./phone";
 
 // Loading an OS and saving it lived inside OrdemServico.jsx, interleaved with
 // React state. Keeping both directions here lets the fixtures in
@@ -21,13 +22,8 @@ export function orderToForm(order) {
   const address = client.addresses?.[0] || {};
   const city = address.cidade || {};
 
-  // Stored phones carry the 55 prefix without "+"; PhoneInput wants E.164.
-  let telefoneFormatado = "";
-  if (contact.phone) {
-    telefoneFormatado = contact.phone.startsWith("+")
-      ? contact.phone
-      : `+55${contact.phone.substring(2)}`;
-  }
+  // Cutting two digits as "55" dropped the DDD of phones stored without it.
+  const telefoneFormatado = toPhoneInputValue(contact.phone);
 
   const os = order.ordem_servico || {};
   const modalidade = os.modalidade || "Aluguel";

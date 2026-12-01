@@ -1,5 +1,6 @@
 import { toNumber } from "./money";
 import { needsInstallments, normalizePaymentMethod } from "./paymentMethods";
+import { phoneToApi } from "./phone";
 
 // Finalize and "Salvar Rascunho" used two hand-copied payload builders that
 // drifted apart (the draft one divided every amount by 100). One builder keeps
@@ -62,7 +63,7 @@ export function buildServiceOrderPayload(
       cpf: f.isInfant ? null : digits(f.cpf),
       is_infant: f.isInfant === true,
       email: f.email,
-      contatos: [{ tipo: "telefone", valor: digits(f.telefone) }],
+      contatos: [{ tipo: "telefone", valor: phoneToApi(f.telefone) }],
       // The address is optional; an all-blank one would be filed by the
       // server as a new address under a city named "".
       enderecos: ADDRESS_KEYS.some((k) => String(f[k] ?? "").trim() !== "")

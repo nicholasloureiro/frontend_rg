@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import PhoneInput from 'react-phone-number-input';
 import 'react-phone-number-input/style.css';
+import { PHONE_INPUT_PROPS, phoneToApi } from '../utils/phone';
 import Header from '../components/Header';
 import Button from '../components/Button';
 import InputDate from '../components/InputDate';
@@ -271,7 +272,7 @@ const Triagem = () => {
     const prepararDadosParaAPI = () => {
         return {
             cliente_nome: formData.nomeCliente.toUpperCase(),
-            telefone: formData.telefone ? formData.telefone.replace(/\D/g, '') : null,
+            telefone: phoneToApi(formData.telefone) || null,
             email: formData.email || null,
             is_infant: formData.isInfant,
             cpf: formData.isInfant ? null : (formData.cpf ? removerMascara(formData.cpf) : null),
@@ -691,12 +692,11 @@ const Triagem = () => {
                                         Telefone
                                     </label>
                                     <PhoneInput
-                                        international
-                                        defaultCountry="BR"
+                                        {...PHONE_INPUT_PROPS}
+                                        id="telefone"
                                         value={formData.telefone}
                                         onChange={(value) => handleInputChange('telefone', value)}
                                         className={`phone-input ${errors.telefone ? 'error' : ''}`}
-                                        placeholder="Digite o telefone"
                                     />
                                     {errors.telefone && (
                                         <span className="error-message">{errors.telefone}</span>

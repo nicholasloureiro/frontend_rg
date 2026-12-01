@@ -34,6 +34,7 @@ import CustomSelect from "../components/CustomSelect";
 import { useAuth } from "../hooks/useAuth";
 import { sanitizeCpfInput, cpfError } from "../utils/cpf";
 import { mapClientLookup } from "../utils/clientLookup";
+import { PHONE_INPUT_PROPS } from "../utils/phone";
 import { apiErrorMessage, isCpfErrorMessage } from "../utils/apiError";
 import {
   CPF_TAKEN_CODE,
@@ -980,8 +981,7 @@ const OrdemServico = () => {
                   Telefone <span style={{ color: "red" }}>*</span>
                 </label>
                 <PhoneInput
-                  international
-                  defaultCountry="BR"
+                  {...PHONE_INPUT_PROPS}
                   value={inputValues.telefone}
                   // PhoneInput reports a cleared field as undefined; the
                   // validators call .trim() on it.
@@ -989,7 +989,6 @@ const OrdemServico = () => {
                   onBlur={() =>
                     handleInputBlur("telefone", inputValues.telefone || "")
                   }
-                  placeholder="Digite o telefone"
                   className={validationErrors.telefone ? "error" : ""}
                 />
                 {validationErrors.telefone && (

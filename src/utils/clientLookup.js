@@ -2,16 +2,10 @@
 // ({ name, phone, email, address: { street, ... } }). The OS form expected an
 // array with contacts/addresses, so the lookup never filled anything.
 
-// The API stores phones with the 55 prefix; PhoneInput needs E.164.
-export function toPhoneInputValue(phone) {
-  if (!phone) return "";
-  const raw = String(phone);
-  if (raw.startsWith("+")) return raw;
-  const digits = raw.replace(/\D/g, "");
-  if (!digits) return "";
-  if (digits.startsWith("55") && digits.length >= 12) return `+${digits}`;
-  return `+55${digits}`;
-}
+import { toPhoneInputValue } from "./phone";
+
+// Kept here so existing imports keep working; phone.js owns the rule.
+export { toPhoneInputValue };
 
 export function mapClientLookup(cliente) {
   if (!cliente || Array.isArray(cliente)) return null;

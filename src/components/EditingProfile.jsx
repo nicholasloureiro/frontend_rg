@@ -5,7 +5,7 @@ import InputDate from './InputDate';
 import { capitalizeText } from '../utils/capitalizeText';
 import { mascaraCPF } from '../utils/Mascaras';
 import PhoneInput from 'react-phone-number-input'
-import ptBR from 'react-phone-number-input/locale/pt-BR'
+import { PHONE_INPUT_PROPS, phoneToApi, toPhoneInputValue } from '../utils/phone';
 import imageCompression from 'browser-image-compression';
 import { PencilSimple, PencilSimpleSlash, PencilSimpleLine } from '@phosphor-icons/react';
 import { useAuth } from '../hooks/useAuth';
@@ -32,7 +32,7 @@ const EditingProfile = ({ handleCloseModal }) => {
         natural_person_id: user?.person?.id?.toString() || '',
         name: user?.person?.name || '',
         email: getFirstContact().email || user?.email || '',
-        phone: getFirstContact().phone || '',
+        phone: toPhoneInputValue(getFirstContact().phone),
         profile_picture: '',
         cpf: user?.person?.cpf || user?.username || ''
     });
@@ -41,19 +41,10 @@ const EditingProfile = ({ handleCloseModal }) => {
     useEffect(() => {
         const firstContact = getFirstContact();
         
-        // Converte o telefone para o formato internacional se necessário
-        let phoneNumber = firstContact.phone || '';
-        if (phoneNumber && !phoneNumber.startsWith('+')) {
-            // Se o telefone não tem código do país, adiciona o +55 do Brasil
-            phoneNumber = phoneNumber.replace(/\D/g, ''); // Remove caracteres não numéricos
-            if (phoneNumber.length === 11) {
-                phoneNumber = `+55${phoneNumber}`;
-            } else if (phoneNumber.length === 10) {
-                phoneNumber = `+55${phoneNumber}`;
-            }
-        }
+        // Stored as "55…" without "+": the old check only handled 10/11 digits and
+        // left the usual 13-digit value unreadable by the phone field.
+        const phoneNumber = toPhoneInputValue(firstContact.phone);
 
-        
         setFormData({
             natural_person_id: user?.person?.id?.toString() || '',
             name: user?.person?.name || '',
@@ -134,7 +125,7 @@ const EditingProfile = ({ handleCloseModal }) => {
         dataToSubmit.append('natural_person_id', formData.natural_person_id);
         dataToSubmit.append('name', formData.name);
         dataToSubmit.append('email', formData.email);
-        dataToSubmit.append('phone', formData.phone);
+        dataToSubmit.append('phone', phoneToApi(formData.phone));
         dataToSubmit.append('cpf', formData.cpf);
 
         if (selectedFile) {
@@ -199,23 +190,10 @@ const EditingProfile = ({ handleCloseModal }) => {
         
         // Verifica se os dados foram modificados comparando com os dados originais
         const firstContact = getFirstContact();
-        const originalPhone = firstContact.phone || '';
-        let originalPhoneFormatted = originalPhone;
-        
-        // Formata o telefone original para comparação
-        if (originalPhone && !originalPhone.startsWith('+')) {
-            originalPhoneFormatted = originalPhone.replace(/\D/g, '');
-            if (originalPhoneFormatted.length === 11) {
-                originalPhoneFormatted = `+55${originalPhoneFormatted}`;
-            } else if (originalPhoneFormatted.length === 10) {
-                originalPhoneFormatted = `+55${originalPhoneFormatted}`;
-            }
-        }
-        
         return (
             formData.name !== (user?.person?.name || '') ||
             formData.email !== (firstContact.email || user?.email || '') ||
-            formData.phone !== originalPhoneFormatted
+            phoneToApi(formData.phone) !== phoneToApi(firstContact.phone)
         );
     };
 
@@ -247,13 +225,11 @@ const EditingProfile = ({ handleCloseModal }) => {
                         </div>
                         <div className="col-md-6">
                             <label>Telefone</label>
-                            <PhoneInput 
-                                className={isEditable ? 'inputTelefone' : 'inputTelefone-disabled'} 
-                                placeholder="Telefone" 
-                                value={formData.phone} 
-                                labels={ptBR} 
-                                onChange={handlePhoneChange} 
-                                defaultCountry="BR" 
+                            <PhoneInput
+                                {...PHONE_INPUT_PROPS}
+                                className={isEditable ? 'inputTelefone' : 'inputTelefone-disabled'}
+                                value={formData.phone}
+                                onChange={handlePhoneChange}
                                 style={{ height: '40px' }}
                                 disabled={!isEditable}
                             />

@@ -232,3 +232,14 @@ describe('sameSinal', () => {
     expect(sameSinal(loaded, [{ amount: '150.00', forma_pagamento: 'credito' }])).toBe(true)
   })
 })
+
+describe('telefone vai sempre com 55 + DDD', () => {
+  it.each([
+    ['34999990000', '5534999990000'],
+    ['(34) 99999-0000', '5534999990000'],
+    ['+5534999990000', '5534999990000'],
+  ])('%s → %s', (telefone, valor) => {
+    const p = buildServiceOrderPayload({ ...baseForm, telefone }, { sinalForms })
+    expect(p.cliente.contatos).toEqual([{ tipo: 'telefone', valor }])
+  })
+})
