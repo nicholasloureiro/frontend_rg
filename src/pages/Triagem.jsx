@@ -15,6 +15,9 @@ import { clientService } from '../services/clientService';
 import EventPicker from '../components/osb/EventPicker';
 import { useAuth } from '../hooks/useAuth';
 import { apiErrorMessage } from '../utils/apiError';
+import { mapClientLookup } from '../utils/clientLookup';
+import { conflictFromError, cpfOwnerConflict, fillFromOwner } from '../utils/cpfOwner';
+import CpfOwnerNotice from '../components/CpfOwnerNotice';
 import { appSwal } from '../utils/swal';
 import { capitalizeText } from '../utils/capitalizeText';
 import '../styles/Triagem.css';
@@ -58,7 +61,9 @@ const EMPTY_FORM = {
     origem: '',
     event_id: '',
     papelNoEvento: '',
-    dataEvento: null
+    dataEvento: null,
+    // Set by "Usar este cliente": id of the person who owns the typed CPF.
+    clienteExistenteId: null
 };
 
 const Triagem = () => {
@@ -78,6 +83,13 @@ const Triagem = () => {
     const [cpfValido, setCpfValido] = useState(true);
     const [emailValido, setEmailValido] = useState(true);
     const [buscandoCliente, setBuscandoCliente] = useState(false);
+    // Another person already has the typed CPF ({id, name, message?}).
+    const [cpfOwner, setCpfOwner] = useState(null);
+    const [loadingOwner, setLoadingOwner] = useState(false);
+    const cpfCheckRef = useRef(0);
+    // What was typed before "Usar este cliente", restored by "Corrigir CPF".
+    const typedClientRef = useRef(null);
+    const ownerChosen = Boolean(cpfOwner) && formData.clienteExistenteId === cpfOwner.id;
 
     const cpfInputRef = useRef(null);
 
@@ -267,6 +279,11 @@ const Triagem = () => {
             origem: formData.origem ? formData.origem.toUpperCase() : null,
             event_id: formData.event_id ? parseInt(formData.event_id) : null,
             papel_evento: formData.papelNoEvento ? formData.papelNoEvento.toUpperCase() : null,
+            // Without the explicit choice the server answers 409 for a CPF of
+            // another person instead of attaching the OS to them.
+            ...(formData.clienteExistenteId && !formData.isInfant
+                ? { usar_cliente_existente: true, cliente_id: formData.clienteExistenteId }
+                : {}),
             endereco: {
                 cep: formData.cep ? removerMascara(formData.cep) : null,
                 rua: formData.rua ? formData.rua.toUpperCase() : null,
@@ -298,6 +315,7 @@ const Triagem = () => {
             setFormData(EMPTY_FORM);
             setSelectedEvent(null);
             setErrors({});
+            clearCpfOwner();
 
             setLoading(false);
             // The new OS used to vanish into the list; offer it right away (OS-1).
@@ -317,6 +335,16 @@ const Triagem = () => {
 
         } catch (error) {
             console.error('Erro ao salvar triagem:', error);
+            // CPF of another person: the server's message stays next to the
+            // field with the two choices; everything typed is kept.
+            const conflict = conflictFromError(error);
+            if (conflict) {
+                setCpfOwner(conflict.person ? { ...conflict.person, message: conflict.message } : null);
+                setFormData(prev => ({ ...prev, clienteExistenteId: null }));
+                setErrors(prev => ({ ...prev, cpf: conflict.message }));
+                cpfInputRef.current?.scrollIntoView?.({ block: 'center' });
+                return;
+            }
             appSwal.fire({
                 icon: 'error',
                 title: 'Não foi possível salvar a triagem',
@@ -354,6 +382,7 @@ const Triagem = () => {
 
         // Quando marcar como criança, limpar CPF e resetar validação
         if (field === 'isInfant' && value === true) {
+            clearCpfOwner();
             setFormData(prev => ({
                 ...prev,
                 cpf: '',
@@ -370,78 +399,75 @@ const Triagem = () => {
         }
     };
 
-    // Função para buscar dados do cliente por CPF.
-    // Non-blocking: the CPF input stays editable during the lookup so staff can
-    // keep tabbing. Autofill is also non-destructive — only fills fields the
-    // user hasn't already typed into, so a fast typist won't lose work to a
-    // late-arriving response.
-    const buscarClientePorCPF = async (cpf) => {
+    // A changed CPF (or the criança box) drops both the warning and the
+    // choice: "Usar este cliente" was about one specific person.
+    const clearCpfOwner = () => {
+        cpfCheckRef.current += 1;
+        typedClientRef.current = null;
+        setCpfOwner(null);
+        setFormData(prev => (prev.clienteExistenteId ? { ...prev, clienteExistenteId: null } : prev));
+    };
+
+    // Filling the form from whoever owned the CPF kept the typed name on
+    // screen while the server attached the OS to that person. Now nothing is
+    // filled until the attendant picks "Usar este cliente". Non-blocking: the
+    // fields stay editable during the check.
+    const verificarDonoDoCPF = async (cpf) => {
+        const check = ++cpfCheckRef.current;
         setBuscandoCliente(true);
         try {
-            const cliente = await clientService.buscarPorCPF(cpf);
-
-            if (cliente) {
-                let telefoneFormatado = '';
-                if (cliente.phone) {
-                    telefoneFormatado = cliente.phone.startsWith('+') ? cliente.phone : `+55${cliente.phone.substring(2)}`;
-                }
-
-                const filledFields = [];
-                setFormData(prev => {
-                    const next = { ...prev };
-                    const fillIfEmpty = (key, value) => {
-                        if (value && !prev[key]) {
-                            next[key] = value;
-                            filledFields.push(key);
-                        }
-                    };
-                    fillIfEmpty('nomeCliente', cliente.name);
-                    fillIfEmpty('telefone', telefoneFormatado);
-                    fillIfEmpty('cep', cliente.address?.cep);
-                    fillIfEmpty('rua', cliente.address?.street);
-                    fillIfEmpty('bairro', cliente.address?.neighborhood);
-                    fillIfEmpty('cidade', cliente.address?.city);
-                    fillIfEmpty('numero', cliente.address?.number);
-                    fillIfEmpty('complemento', cliente.address?.complement);
-                    fillIfEmpty('email', cliente.email);
-                    return next;
-                });
-
-                if (filledFields.length > 0) {
-                    appSwal.fire({
-                        icon: 'success',
-                        title: 'Cliente encontrado',
-                        text: `${filledFields.length} campo(s) preenchido(s) automaticamente`,
-                        toast: true,
-                        position: 'top-end',
-                        showConfirmButton: false,
-                        timer: 2000,
-                    });
-                }
-                // Skip the redundant ViaCEP round-trip — the client record already
-                // carries street/bairro/cidade. Only call ViaCEP if we have a CEP
-                // but the address fields are still empty.
-                if (cliente.address?.cep && !cliente.address?.street) {
-                    const cepFormatado = mascaraCEP(cliente.address.cep);
-                    buscarCEP(cepFormatado);
-                }
-            }
+            const validation = await clientService.validarCPF(cpf);
+            if (check !== cpfCheckRef.current) return;
+            setCpfOwner(cpfOwnerConflict(validation, null));
         } catch (error) {
-            // 404 just means the CPF isn't registered yet — a normal new client.
-            if (error.response?.status !== 404) {
-                console.error('Erro ao buscar cliente:', error);
-                appSwal.fire({
-                    icon: 'error',
-                    title: 'Erro!',
-                    text: 'Erro ao buscar dados do cliente.',
-                    toast: true,
-                    position: 'top-end',
-                    showConfirmButton: false,
-                    timer: 3000
-                });
-            }
+            // The check is a courtesy: the save still gets the server's 409.
+            console.error('Erro ao verificar o CPF:', error);
         } finally {
-            setBuscandoCliente(false);
+            if (check === cpfCheckRef.current) setBuscandoCliente(false);
+        }
+    };
+
+    const handleUseOwner = async () => {
+        if (!cpfOwner) return;
+        setLoadingOwner(true);
+        try {
+            const found = mapClientLookup(await clientService.buscarPorCPF(removerMascara(formData.cpf)));
+            const owner = found ? { ...found, cep: found.cep ? mascaraCEP(found.cep) : '' } : { nome: cpfOwner.name };
+            typedClientRef.current = { ...formData };
+            setFormData(prev => ({
+                ...fillFromOwner(prev, owner, { nameKey: 'nomeCliente' }),
+                clienteExistenteId: cpfOwner.id,
+            }));
+            setErrors(prev => ({ ...prev, cpf: '', nomeCliente: '' }));
+        } catch (error) {
+            console.error('Erro ao carregar o cadastro do cliente:', error);
+            appSwal.fire({
+                icon: 'error',
+                title: 'Não foi possível carregar o cadastro',
+                text: apiErrorMessage(error, 'Confira a conexão e clique em “Usar este cliente” de novo.'),
+                confirmButtonText: 'Entendi',
+            });
+        } finally {
+            setLoadingOwner(false);
+        }
+    };
+
+    const handleFixCpf = () => {
+        const typed = typedClientRef.current;
+        if (typed && ownerChosen) {
+            const keys = ['nomeCliente', 'telefone', 'email', 'cep', 'rua', 'numero', 'bairro', 'cidade', 'complemento'];
+            setFormData(prev => {
+                const next = { ...prev };
+                keys.forEach((key) => { next[key] = typed[key]; });
+                return next;
+            });
+        }
+        clearCpfOwner();
+        setErrors(prev => ({ ...prev, cpf: '' }));
+        const input = cpfInputRef.current;
+        if (input) {
+            input.focus();
+            input.select();
         }
     };
 
@@ -452,6 +478,7 @@ const Triagem = () => {
 
         const value = e.target.value;
         const maskedValue = mascaraCPF(value);
+        if (removerMascara(maskedValue) !== removerMascara(formData.cpf || '')) clearCpfOwner();
         handleInputChange('cpf', maskedValue);
 
         // Validar CPF se tiver 11 dígitos
@@ -460,9 +487,9 @@ const Triagem = () => {
             const ehValido = cpfError(cpfLimpo) === null;
             setCpfValido(ehValido);
 
-            // Se o CPF for válido, buscar dados do cliente
+            // Se o CPF for válido, ver se já é de alguém
             if (ehValido) {
-                buscarClientePorCPF(cpfLimpo);
+                verificarDonoDoCPF(cpfLimpo);
             }
         } else {
             setCpfValido(true); // Reset quando não tem 11 dígitos
@@ -494,7 +521,7 @@ const Triagem = () => {
     };
 
     // Componente para renderizar campo de input
-    const renderInput = (id, label, type = 'text', placeholder = '', required = false, maxLength = null) => (
+    const renderInput = (id, label, type = 'text', placeholder = '', required = false, maxLength = null, { readOnly = false, hint = '', describedBy } = {}) => (
         <div className="form-group">
             <label htmlFor={id} className="form-label">
                 {label} {required && '*'}
@@ -508,7 +535,10 @@ const Triagem = () => {
                 placeholder={placeholder}
                 maxLength={maxLength}
                 autoComplete="off"
+                readOnly={readOnly}
+                aria-describedby={describedBy}
             />
+            {hint && <small className="cpf-owner-hint">{hint}</small>}
             {errors[id] && (
                 <span className="error-message">{errors[id]}</span>
             )}
@@ -541,7 +571,7 @@ const Triagem = () => {
                         >
                             <i className="bi bi-lightning-charge-fill" style={{ color: 'var(--color-accent)', fontSize: '16px' }}></i>
                             <span>
-                                <strong>Comece pelo CPF</strong> — se o cliente já existe, os outros campos são preenchidos automaticamente.
+                                <strong>Comece pelo CPF</strong> — se o CPF já tiver cadastro, você escolhe usar esse cliente ou corrigir o CPF.
                             </span>
                             <span style={{ marginLeft: 'auto', color: '#52525b', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                                 <kbd
@@ -608,18 +638,31 @@ const Triagem = () => {
                                             autoFocus
                                         />
                                         {buscandoCliente && (
-                                            <div className="cpf-loading" title="Buscando cliente...">
+                                            <div className="cpf-loading" title="Verificando CPF...">
                                                 <i className="bi bi-arrow-clockwise"></i>
                                             </div>
                                         )}
                                     </div>
                                     {buscandoCliente && (
                                         <small style={{ color: 'var(--color-accent)', fontSize: '11px' }}>
-                                            Buscando cliente... pode continuar digitando
+                                            Verificando CPF... pode continuar digitando
                                         </small>
                                     )}
-                                    {errors.cpf && (
+                                    {errors.cpf && !(cpfOwner && !ownerChosen) && (
                                         <span className="error-message">{errors.cpf}</span>
+                                    )}
+                                    {cpfOwner && !formData.isInfant && (
+                                        <div id="triagem-cpf-owner">
+                                            <CpfOwnerNotice
+                                                owner={cpfOwner}
+                                                chosen={ownerChosen}
+                                                message={errors.cpf || cpfOwner.message || ''}
+                                                subject="A triagem"
+                                                onUse={handleUseOwner}
+                                                onFix={handleFixCpf}
+                                                busy={loadingOwner}
+                                            />
+                                        </div>
                                     )}
                                     {formData.cpf && !cpfValido && !formData.isInfant && !errors.cpf && (
                                         <small className="error-message">CPF inválido</small>
@@ -637,7 +680,11 @@ const Triagem = () => {
                                     </div>
                                 </div>
 
-                                {renderInput('nomeCliente', 'Nome do Cliente', 'text', 'Digite o nome completo', true)}
+                                {/* The server keeps the chosen record's name, so the field is locked
+                                    instead of silently dropping an edit. */}
+                                {renderInput('nomeCliente', 'Nome do Cliente', 'text', 'Digite o nome completo', true, null, ownerChosen
+                                    ? { readOnly: true, hint: 'Nome do cadastro existente. Para mudar, use a tela Clientes.', describedBy: 'triagem-cpf-owner' }
+                                    : {})}
 
                                 <div className="form-group">
                                     <label htmlFor="telefone" className="form-label">

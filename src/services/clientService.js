@@ -15,6 +15,13 @@ export const clientService = {
         }
     },
 
+    // Always 200: {valid, normalized, formatted, exists, person: {id, name, is_infant} | null, message}.
+    // Used to warn before saving that a CPF already belongs to someone else.
+    validarCPF: async (cpf) => {
+        const response = await api.get('/api/v1/clients/validate-cpf/', { params: { cpf } });
+        return response.data;
+    },
+
     // Buscar cliente por ID
     buscarPorId: async (id) => {
         try {

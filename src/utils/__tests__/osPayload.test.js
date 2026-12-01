@@ -119,6 +119,29 @@ describe('buildServiceOrderPayload — cliente', () => {
     expect(p.cliente.is_infant).toBe(true)
   })
 
+  it.each([[true], [false]])(
+    'sem escolha de cadastro existente não manda id nem usar_cliente_existente (draft=%s)',
+    (draft) => {
+      const p = buildServiceOrderPayload(baseForm, { sinalForms, draft })
+      expect('id' in p.cliente).toBe(false)
+      expect('usar_cliente_existente' in p.cliente).toBe(false)
+    },
+  )
+
+  it.each([[true], [false]])(
+    '"Usar este cliente" manda o id do dono do CPF e usar_cliente_existente (draft=%s)',
+    (draft) => {
+      const p = buildServiceOrderPayload({ ...baseForm, clienteExistenteId: 9 }, { sinalForms, draft })
+      expect(p.cliente.id).toBe(9)
+      expect(p.cliente.usar_cliente_existente).toBe(true)
+    },
+  )
+
+  it('criança nunca vai vinculada a um cadastro por CPF', () => {
+    const p = buildServiceOrderPayload({ ...baseForm, isInfant: true, clienteExistenteId: 9 }, { sinalForms })
+    expect('usar_cliente_existente' in p.cliente).toBe(false)
+  })
+
   it('telefone apagado (undefined do PhoneInput) não quebra', () => {
     const p = buildServiceOrderPayload({ ...baseForm, telefone: undefined }, { sinalForms })
     expect(p.cliente.contatos[0].valor).toBe('')

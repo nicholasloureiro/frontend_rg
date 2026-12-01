@@ -33,8 +33,16 @@ import useBrands from "../hooks/useBrands";
 import CustomSelect from "../components/CustomSelect";
 import { useAuth } from "../hooks/useAuth";
 import { sanitizeCpfInput, cpfError } from "../utils/cpf";
-import { mapClientLookup, fillEmptyFields } from "../utils/clientLookup";
+import { mapClientLookup } from "../utils/clientLookup";
 import { apiErrorMessage, isCpfErrorMessage } from "../utils/apiError";
+import {
+  CPF_TAKEN_CODE,
+  conflictFromError,
+  cpfOwnerConflict,
+  fillFromOwner,
+  splitDraftWarnings,
+} from "../utils/cpfOwner";
+import CpfOwnerNotice from "../components/CpfOwnerNotice";
 import PaymentRows from "../components/osb/PaymentRows";
 import PartnershipToggle from "../components/osb/PartnershipToggle";
 import EventPicker from "../components/osb/EventPicker";
@@ -42,7 +50,7 @@ import { emptyPaymentRow, validatePaymentRows } from "../utils/paymentRows";
 import { sinalRowsFromOrder, sinalRowsToForms } from "../utils/sinalRows";
 import { toNumber } from "../utils/money";
 import { correctionSavesAsDraft, wizardJump } from "../utils/contractView";
-import { toastSuccess } from "../utils/swal";
+import { appSwal, toastSuccess } from "../utils/swal";
 import { getCurrentContract } from "../services/contractService";
 
 const OrdemServico = () => {
@@ -57,6 +65,14 @@ const OrdemServico = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [validationErrors, setValidationErrors] = useState({});
+  // The other person who owns the typed CPF ({id, name, message?}); the
+  // attendant picks "Usar este cliente" or fixes the CPF before saving.
+  const [cpfOwner, setCpfOwner] = useState(null);
+  const [loadingOwner, setLoadingOwner] = useState(false);
+  const cpfInputRef = useRef(null);
+  const cpfCheckRef = useRef(0);
+  // What was typed before "Usar este cliente", restored by "Corrigir CPF".
+  const typedClientRef = useRef(null);
   const [printing, setPrinting] = useState(false);
   const [attendantPreselected, setAttendantPreselected] = useState(false);
   // Below 1200px the preview sits under the form, collapsed behind "Ver resumo".
@@ -303,27 +319,18 @@ const OrdemServico = () => {
       });
       if (message || !cpf) return;
 
+      // Filling the form from whoever owned the CPF (and saving) used to hand
+      // the OS to that person and rename them. Only ask here; nothing is
+      // filled until the attendant picks "Usar este cliente".
+      const check = ++cpfCheckRef.current;
       try {
-        const found = mapClientLookup(await clientService.buscarPorCPF(cpf));
-        if (!found) return;
-        const { filled } = fillEmptyFields(inputValues, found);
-        if (filled.length === 0) return;
-        setInputValues((prev) => fillEmptyFields(prev, found).next);
-        setFormData((prev) => fillEmptyFields(prev, found).next);
-        Swal.fire({
-          icon: "success",
-          title: "Cliente encontrado",
-          text: `${filled.length} campo(s) preenchido(s) automaticamente`,
-          toast: true,
-          position: "top-end",
-          showConfirmButton: false,
-          timer: 2000,
-        });
+        const validation = await clientService.validarCPF(cpf);
+        if (check !== cpfCheckRef.current) return;
+        const owner = cpfOwnerConflict(validation, selectedOrder?.client?.id);
+        setCpfOwner((prev) => (owner && prev?.id === owner.id ? prev : owner));
       } catch (error) {
-        // 404 just means a new client; other failures must not block typing.
-        if (error?.response?.status !== 404) {
-          console.error("Erro ao buscar cliente por CPF:", error);
-        }
+        // The check is a courtesy: the save still gets the server's 409.
+        console.error("Erro ao verificar o CPF:", error);
       }
       return;
     }
@@ -332,6 +339,88 @@ const OrdemServico = () => {
       ...prev,
       [field]: value,
     }));
+  };
+
+  // A changed CPF (or the criança box) invalidates both the warning and the
+  // choice: "Usar este cliente" was about one specific person.
+  const clearCpfOwner = () => {
+    cpfCheckRef.current += 1;
+    typedClientRef.current = null;
+    setCpfOwner(null);
+    setFormData((prev) => (prev.clienteExistenteId ? { ...prev, clienteExistenteId: undefined } : prev));
+  };
+
+  const ownerChosen = Boolean(cpfOwner) && formData.clienteExistenteId === cpfOwner.id;
+
+  const handleUseOwner = async () => {
+    if (!cpfOwner) return;
+    setLoadingOwner(true);
+    try {
+      const found = mapClientLookup(await clientService.buscarPorCPF(formData.cpf));
+      const owner = found || { nome: cpfOwner.name };
+      typedClientRef.current = { ...inputValues };
+      setInputValues((prev) => fillFromOwner(prev, owner));
+      setFormData((prev) => ({ ...fillFromOwner(prev, owner), clienteExistenteId: cpfOwner.id }));
+      setValidationErrors((prev) => {
+        const next = { ...prev };
+        delete next.cpf;
+        delete next.nome;
+        if (owner.telefone) delete next.telefone;
+        return next;
+      });
+    } catch (error) {
+      console.error("Erro ao carregar o cadastro do cliente:", error);
+      appSwal.fire({
+        icon: "error",
+        title: "Não foi possível carregar o cadastro",
+        text: apiErrorMessage(error, "Confira a conexão e clique em “Usar este cliente” de novo."),
+        confirmButtonText: "Entendi",
+      });
+    } finally {
+      setLoadingOwner(false);
+    }
+  };
+
+  const handleFixCpf = () => {
+    const typed = typedClientRef.current;
+    if (typed && ownerChosen) {
+      // Give back what was typed before the owner's record replaced it.
+      const restore = (prev) => ({
+        ...prev,
+        nome: typed.nome,
+        telefone: typed.telefone,
+        email: typed.email,
+        cep: typed.cep,
+        rua: typed.rua,
+        numero: typed.numero,
+        bairro: typed.bairro,
+        cidade: typed.cidade,
+        complemento: typed.complemento,
+      });
+      setInputValues(restore);
+      setFormData(restore);
+    }
+    clearCpfOwner();
+    setValidationErrors((prev) => {
+      const next = { ...prev };
+      delete next.cpf;
+      return next;
+    });
+    const input = cpfInputRef.current;
+    if (input) {
+      input.focus();
+      input.select();
+    }
+  };
+
+  // Once saved with the choice, the owner is this OS's client: the next check
+  // compares against them and no warning is due.
+  const afterSaveLinkedOwner = (sentOwnerId) => {
+    if (!sentOwnerId) return;
+    setSelectedOrder((prev) => (prev ? { ...prev, client: { ...(prev.client || {}), id: sentOwnerId } } : prev));
+    typedClientRef.current = null;
+    setCpfOwner(null);
+    setFormData((prev) => ({ ...prev, clienteExistenteId: undefined }));
   };
 
   const handleSelectChange = (field, value) => {
@@ -491,6 +580,9 @@ const OrdemServico = () => {
 
     setFormData(mappedData);
     setInputValues(mappedData);
+    cpfCheckRef.current += 1;
+    typedClientRef.current = null;
+    setCpfOwner(null);
     setSinalRows(sinal.rows);
     setOtherPaid(sinal.otherPaid);
     setCurrentStep(wizardJump(location.search).step);
@@ -527,6 +619,16 @@ const OrdemServico = () => {
   // The backend rejects bad CPFs with a pt-BR message; show it and send the
   // attendant back to the Cliente step where the field lives.
   const showSaveError = (error, fallback) => {
+    // CPF of another person (409): the server's message goes next to the CPF
+    // field with the two choices, not into a dialog that hides the field.
+    const conflict = conflictFromError(error);
+    if (conflict) {
+      setCpfOwner(conflict.person ? { ...conflict.person, message: conflict.message } : null);
+      setFormData((prev) => ({ ...prev, clienteExistenteId: undefined }));
+      setValidationErrors({ cpf: conflict.message });
+      setCurrentStep(0);
+      return;
+    }
     const message = apiErrorMessage(error);
     if (isCpfErrorMessage(message)) {
       setValidationErrors({ cpf: message });
@@ -572,6 +674,41 @@ const OrdemServico = () => {
     }
   };
 
+  // The draft never fails on CPF, event or partnership rules: it saves the
+  // rest and returns warnings, which "Rascunho salvo!" used to hide. Returns
+  // true when there was something to report.
+  const reportDraftWarnings = (response) => {
+    const { cpf, others } = splitDraftWarnings(response);
+    if (!cpf && others.length === 0) return false;
+    if (cpf) {
+      if (cpf.code === CPF_TAKEN_CODE && cpf.person) {
+        setCpfOwner({ ...cpf.person, message: cpf.message });
+      }
+      setValidationErrors({ cpf: cpf.message });
+      setCurrentStep(0);
+    }
+    const list = document.createElement("ul");
+    list.style.textAlign = "left";
+    list.style.margin = "0";
+    for (const warning of [cpf, ...others].filter(Boolean)) {
+      const item = document.createElement("li");
+      item.textContent = warning.message;
+      list.appendChild(item);
+    }
+    if (cpf?.code === CPF_TAKEN_CODE) {
+      const item = document.createElement("li");
+      item.textContent = "Os dados do cliente não foram gravados: escolha “Usar este cliente” ou corrija o CPF na etapa Cliente.";
+      list.appendChild(item);
+    }
+    appSwal.fire({
+      icon: "warning",
+      title: "Rascunho salvo, mas confira",
+      html: list,
+      confirmButtonText: "Entendi",
+    });
+    return true;
+  };
+
   const handleFinalizeOS = async () => {
     // New OS only come from Triagem, so this screen always edits an existing one.
     if (!selectedOrder || submittingRef.current) return;
@@ -594,6 +731,7 @@ const OrdemServico = () => {
         isAdmin: isAdministrator,
       });
       await serviceOrderService.updateServiceOrder(selectedOrder.id, payload);
+      afterSaveLinkedOwner(payload.cliente.usar_cliente_existente ? payload.cliente.id : null);
       if (payload.ordem_servico.pagamento.sinal.pagamentos) {
         await refreshSinalAfterSave(selectedOrder.id, sinalForms);
       }
@@ -637,17 +775,22 @@ const OrdemServico = () => {
         otherPaid,
         isAdmin: isAdministrator,
       });
-      await serviceOrderService.updateServiceOrder(selectedOrder.id, payload, true);
+      const response = await serviceOrderService.updateServiceOrder(selectedOrder.id, payload, true);
+      if (payload.cliente.usar_cliente_existente && !splitDraftWarnings(response).cpf) {
+        afterSaveLinkedOwner(payload.cliente.id);
+      }
       if (payload.ordem_servico.pagamento.sinal.pagamentos) {
         await refreshSinalAfterSave(selectedOrder.id, sinalForms);
       }
-      Swal.fire({
-        icon: "success",
-        title: "Rascunho salvo!",
-        text: "Os dados foram salvos sem alterar a fase da OS.",
-        timer: 2000,
-        showConfirmButton: false,
-      });
+      if (!reportDraftWarnings(response)) {
+        Swal.fire({
+          icon: "success",
+          title: "Rascunho salvo!",
+          text: "Os dados foram salvos sem alterar a fase da OS.",
+          timer: 2000,
+          showConfirmButton: false,
+        });
+      }
     } catch (error) {
       console.error("Erro ao salvar rascunho:", error);
       showSaveError(error, "Não foi possível salvar o rascunho.");
@@ -697,8 +840,15 @@ const OrdemServico = () => {
         otherPaid,
         isAdmin: isAdministrator,
       });
-      await serviceOrderService.updateServiceOrder(selectedOrder.id, payload, draft);
+      const response = await serviceOrderService.updateServiceOrder(selectedOrder.id, payload, draft);
       storedSinalRef.current = sinalForms;
+      const cpfWarning = draft ? splitDraftWarnings(response).cpf : null;
+      if (payload.cliente.usar_cliente_existente && !cpfWarning) {
+        afterSaveLinkedOwner(payload.cliente.id);
+      }
+      // A warning means part of the correction was not saved: stay on the
+      // form so it can be fixed instead of returning to the contract.
+      if (draft && reportDraftWarnings(response)) return;
       toastSuccess(`OS #${selectedOrder.id} salva`);
       openContract();
     } catch (error) {
@@ -783,7 +933,14 @@ const OrdemServico = () => {
                   onBlur={(e) => handleInputBlur("nome", e.target.value)}
                   placeholder="Digite o nome completo"
                   className={validationErrors.nome ? "error" : ""}
+                  // The server keeps the chosen record's name; an edit here
+                  // would be dropped without a word.
+                  readOnly={ownerChosen}
+                  aria-describedby={ownerChosen ? "os-cpf-owner" : undefined}
                 />
+                {ownerChosen && (
+                  <small className="cpf-owner-hint">Nome do cadastro existente. Para mudar, use a tela Clientes.</small>
+                )}
                 {validationErrors.nome && (
                   <div className="error-message">{validationErrors.nome}</div>
                 )}
@@ -832,21 +989,37 @@ const OrdemServico = () => {
                 </label>
                 <input
                   id="os-cpf"
+                  ref={cpfInputRef}
                   type="text"
                   inputMode="numeric"
                   autoComplete="off"
                   maxLength={14}
                   value={inputValues.isInfant ? "" : mascaraCPF(inputValues.cpf)}
-                  onChange={(e) =>
-                    handleInputChange("cpf", sanitizeCpfInput(e.target.value))
-                  }
+                  onChange={(e) => {
+                    const cpf = sanitizeCpfInput(e.target.value);
+                    if (cpf !== inputValues.cpf) clearCpfOwner();
+                    handleInputChange("cpf", cpf);
+                  }}
                   onBlur={(e) => handleInputBlur("cpf", e.target.value)}
                   placeholder={inputValues.isInfant ? "Criança (sem CPF)" : "000.000.000-00"}
                   className={validationErrors.cpf ? "error" : ""}
                   disabled={inputValues.isInfant}
                 />
-                {validationErrors.cpf && (
+                {validationErrors.cpf && !(cpfOwner && !ownerChosen) && (
                   <div className="error-message">{validationErrors.cpf}</div>
+                )}
+                {cpfOwner && !inputValues.isInfant && (
+                  <div id="os-cpf-owner">
+                    <CpfOwnerNotice
+                      owner={cpfOwner}
+                      chosen={ownerChosen}
+                      message={validationErrors.cpf || cpfOwner.message || ""}
+                      subject="A OS"
+                      onUse={handleUseOwner}
+                      onFix={handleFixCpf}
+                      busy={loadingOwner}
+                    />
+                  </div>
                 )}
                 <div className="infant-checkbox" style={{ marginTop: "8px" }}>
                   <label style={{ display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", fontSize: "12px", color: "var(--color-text-secondary)" }}>
@@ -855,6 +1028,7 @@ const OrdemServico = () => {
                       checked={inputValues.isInfant}
                       onChange={(e) => {
                         const isChecked = e.target.checked;
+                        if (isChecked) clearCpfOwner();
                         setInputValues(prev => ({
                           ...prev,
                           isInfant: isChecked,

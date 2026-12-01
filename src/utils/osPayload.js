@@ -77,6 +77,11 @@ export function buildServiceOrderPayload(
             },
           ]
         : [],
+      // Without this the server answers 409 for a CPF of another person: the
+      // attendant has to pick "Usar este cliente" before the OS changes hands.
+      ...(f.clienteExistenteId && !f.isInfant
+        ? { id: f.clienteExistenteId, usar_cliente_existente: true }
+        : {}),
     },
   };
 }
