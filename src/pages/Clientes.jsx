@@ -32,6 +32,9 @@ const Clientes = () => {
     cidade: ''
   });
   const [editingId, setEditingId] = useState(null);
+  // Digits of the CPF the client had when the edit opened ('' when none), so
+  // only a real change calls update-cpf.
+  const [originalCpf, setOriginalCpf] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingClientes, setIsLoadingClientes] = useState(true);
@@ -188,15 +191,23 @@ const Clientes = () => {
 
     setIsLoading(true);
 
+    // Set once the CPF really changed, so a later failure can say so.
+    let cpfTrocado = false;
     try {
       if (editingId) {
-        // Editar cliente existente
-        // Remover máscaras do CPF e telefone
         const cpfSemMascara = removerMascara(formData.cpf);
 
+        // The CPF changes first and on its own endpoint: when it belongs to
+        // someone else the server refuses (409, naming the owner) and nothing
+        // of this edit is saved, instead of saving the rest and hiding the refusal.
+        if (isAdministrator && cpfSemMascara && cpfSemMascara !== originalCpf) {
+          await clientService.atualizarCPF(editingId, cpfSemMascara);
+          cpfTrocado = true;
+        }
+
+        // No cpf key: update/ keeps the stored one (the CPF changed above, if at all).
         const updateData = {
           nome: formData.nome,
-          cpf: cpfSemMascara,
           email: formData.email,
           telefone: formData.telefone ? formData.telefone.replace(/\D/g, '') : '',
           cep: formData.cep,
@@ -208,17 +219,8 @@ const Clientes = () => {
         };
         await clientService.atualizar(editingId, updateData);
 
-        // Se admin alterou o CPF, atualizar via endpoint dedicado
-        if (isAdministrator && cpfSemMascara) {
-          try {
-            await clientService.atualizarCPF(editingId, cpfSemMascara);
-          } catch (cpfError) {
-            // CPF update failed but client data was saved
-            console.error('Erro ao atualizar CPF:', cpfError);
-          }
-        }
-
         setEditingId(null);
+        setOriginalCpf('');
 
         Swal.fire({
           icon: 'success',
@@ -274,12 +276,20 @@ const Clientes = () => {
       });
     } catch (error) {
       console.error('Erro ao salvar cliente:', error);
+      // The server's pt-BR message names whose CPF it is; axios's own
+      // "Request failed with status code 409" told the attendant nothing.
+      const mensagem = apiErrorMessage(error, 'Não foi possível salvar o cliente. Tente novamente.');
+      if (cpfTrocado) {
+        // The CPF is already the new one: keep the form in step so a retry
+        // does not try to change it again.
+        setOriginalCpf(removerMascara(formData.cpf));
+      }
+      // No timer: a refused CPF must stay on screen until it is read.
       Swal.fire({
         icon: 'error',
         title: 'Erro ao salvar cliente',
-        text: error.message || 'Ocorreu um erro ao salvar o cliente.',
-        timer: 2000,
-        showConfirmButton: false
+        text: cpfTrocado ? `O CPF foi alterado, mas os demais dados não foram salvos. ${mensagem}` : mensagem,
+        confirmButtonText: 'Entendi'
       });
     } finally {
       setIsLoading(false);
@@ -289,9 +299,16 @@ const Clientes = () => {
   const handleEdit = (cliente) => {
     window.scrollTo(0, 0);
     // Mapear os dados do cliente para o formato do formulário
+    // cpf_formatted is "" for a client without a real CPF (an infant's
+    // CRIANCA-… identifier, null); reading digits out of cpf would show "77"
+    // and, on save, try to set it as a CPF. cpf is the fallback for an older API.
+    const cpfAtual = cliente.has_cpf === false
+      ? ''
+      : (cliente.cpf_formatted || (/^\d{11}$/.test(removerMascara(cliente.cpf || '')) ? cliente.cpf : ''));
+    setOriginalCpf(removerMascara(cpfAtual));
     const clienteData = {
       nome: cliente.name || '',
-      cpf: cliente.cpf || '',
+      cpf: cpfAtual,
       telefone: cliente.phone ? (cliente.phone.startsWith('+') ? cliente.phone : `+55${cliente.phone.substring(2)}`) : '', // Remover 55 do início e adicionar +55
       email: cliente.email || '',
       cep: cliente.address?.cep || '',
@@ -307,6 +324,7 @@ const Clientes = () => {
 
   const handleCancelEdit = () => {
     setEditingId(null);
+    setOriginalCpf('');
     setFormData({
       nome: '',
       cpf: '',

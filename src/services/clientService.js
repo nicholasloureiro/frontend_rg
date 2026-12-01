@@ -63,10 +63,12 @@ export const clientService = {
         }
     },
 
-    // Atualizar cliente (usando o mesmo endpoint de registro)
+    // Edits by id. register/ only creates: an edit sent there made a second
+    // person with the typed CPF. This endpoint never changes the CPF (that is
+    // atualizarCPF, admin only); an absent key keeps the stored value.
     atualizar: async (id, dadosCliente) => {
         try {
-            const response = await api.post('/api/v1/clients/register/', dadosCliente);
+            const response = await api.put(`/api/v1/clients/${id}/update/`, dadosCliente);
             return response.data;
         } catch (error) {
             console.error('Erro ao atualizar cliente:', error);
