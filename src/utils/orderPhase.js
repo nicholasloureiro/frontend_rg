@@ -1,5 +1,6 @@
 import { isBeforeToday } from "./dateTime";
 import { toNumber } from "./money";
+import { decideRefuseOrCancel } from "./refusal";
 
 // Which actions each phase of /ordens offers used to be written twice (cards
 // and table) and drifted apart: the table offered Cancelar/Editar even on
@@ -22,6 +23,7 @@ export const TABS = [
   },
   { key: "ATRASADO", label: "ATRASADAS", color: "#f44336", empty: "Nenhuma OS atrasada." },
   { key: "RECUSADA", label: "RECUSADAS", color: "#9e9e9e", empty: "Nenhuma OS recusada." },
+  { key: "CANCELADA", label: "CANCELADAS", color: "#6d4c41", empty: "Nenhuma OS cancelada." },
   { key: "FINALIZADO", label: "FINALIZADAS", color: "#4caf50", empty: "Nenhuma OS finalizada." },
 ];
 
@@ -66,7 +68,8 @@ export function phaseClassName(phase) {
   return `phase-chip phase-${slug}`;
 }
 
-export const isReadOnly = (order) => !!(order?.data_finalizado || order?.data_recusa);
+export const isReadOnly = (order) =>
+  !!(order?.data_finalizado || order?.data_recusa || order?.data_cancelamento);
 
 // `esta_atrasada` is only kept in sync while the order waits for pickup and
 // stays true after it moves on, so a late pickup used to flag an order as late
@@ -113,9 +116,15 @@ const BY_PHASE = {
   AGUARDANDO_RETIRADA: ["retirada", "editar", "pagamento", "imprimir", "fase", "cancelar", "excluir"],
   AGUARDANDO_DEVOLUCAO: ["devolvida", "pagamento", "imprimir", "estorno", "fase", "excluir"],
   ATRASADO: ["devolvida", "editar", "imprimir", "cancelar", "excluir"],
-  RECUSADA: ["reabrir", "imprimir", "excluir"],
+  RECUSADA: ["reabrir", "imprimir", "cancelar", "excluir"],
+  CANCELADA: ["imprimir", "fase", "excluir"],
   FINALIZADO: ["imprimir", "estorno", "fase", "excluir"],
 };
+
+// One button, two outcomes: an unpaid OS is a refusal (the client did not
+// close), a paid one is a sale being undone under clause 3. The label says
+// which, so the attendant knows before clicking.
+const CANCEL_LABELS = { recusar: "Recusar atendimento", cancelar: "Cancelar OS" };
 
 const owesNothing = (order) =>
   order?.remaining_payment !== undefined &&
@@ -124,10 +133,15 @@ const owesNothing = (order) =>
 
 export function actionsFor(phase, { isAdmin = false, order } = {}) {
   const keys = BY_PHASE[phase] || ["imprimir"];
+  const cancelKind = decideRefuseOrCancel(order);
   return keys
     .map((key) => ({ tone: "default", menu: false, adminOnly: false, ...A[key] }))
     .filter((action) => isAdmin || !action.adminOnly)
-    .filter((action) => !(action.id === "pagamento" && owesNothing(order)));
+    .filter((action) => !(action.id === "pagamento" && owesNothing(order)))
+    // A refused OS is already refused; only legacy ones with money paid can
+    // still be cancelled (the backend accepts cancel/ for them).
+    .filter((action) => !(action.id === "cancelar" && phase === "RECUSADA" && cancelKind !== "cancelar"))
+    .map((action) => (action.id === "cancelar" ? { ...action, label: CANCEL_LABELS[cancelKind] } : action));
 }
 
 const BULK = {

@@ -15,6 +15,7 @@ import { toNumber } from "../utils/money";
 import { TABS, tabByKey, isLateInPhase, isReadOnly, bulkActionsFor } from "../utils/orderPhase";
 import { runBulk, splitPickupEligible, bulkSummary } from "../utils/bulk";
 import { canBeAttendant } from "../utils/attendant";
+import { decideRefuseOrCancel } from "../utils/refusal";
 import {
   ORDERING_OPTIONS,
   PAGE_SIZES,
@@ -38,9 +39,11 @@ import AddPaymentModal from "./orders/AddPaymentModal";
 import RefundModal from "./orders/RefundModal";
 import AssignAttendantModal from "./orders/AssignAttendantModal";
 import ChangePhaseModal from "./orders/ChangePhaseModal";
+import CancelOrderModal from "./osb/CancelOrderModal";
 import { useAuth } from "../hooks/useAuth";
 import { useOrderPrinter } from "../hooks/useOrderPrinter";
 import { useOrderListParams } from "../hooks/useOrderListParams";
+import { useNewBackend } from "../hooks/useNewBackend";
 
 // What the per-phase date filter filters on (backend filter_date map).
 const DATE_FILTER_LABELS = {
@@ -51,6 +54,7 @@ const DATE_FILTER_LABELS = {
   ATRASADO: "Data de retirada",
   FINALIZADO: "Data de finalização",
   RECUSADA: "Data de recusa",
+  CANCELADA: "Data de cancelamento",
 };
 
 const VIEW_KEY = "ordens-visualizacao";
@@ -90,6 +94,7 @@ const ServiceOrderList = ({ error }) => {
   const { printOrder, printHost } = useOrderPrinter();
   const { params, key: paramsKey, setParams } = useOrderListParams();
   const activeTab = params.aba;
+  const newBackend = useNewBackend();
 
   const [orders, setOrders] = useState([]);
   // The phase the rows on screen belong to: a refetch of the same tab keeps
@@ -100,7 +105,6 @@ const ServiceOrderList = ({ error }) => {
   const [internalError, setInternalError] = useState(null);
   const [reloadTick, setReloadTick] = useState(0);
   const ordersRequest = useRef(null);
-  const [refusalReasons, setRefusalReasons] = useState([]);
   const [tabCounts, setTabCounts] = useState({});
   const [dialog, setDialog] = useState(null);
   const [printingId, setPrintingId] = useState(null);
@@ -180,10 +184,6 @@ const ServiceOrderList = ({ error }) => {
 
   useEffect(() => {
     fetchTabCounts();
-    serviceOrderService
-      .getRefusalReasons()
-      .then((data) => setRefusalReasons(Array.isArray(data) ? data : []))
-      .catch((err) => console.error("Erro ao carregar motivos de recusa:", err));
   }, [fetchTabCounts]);
 
   // Back from an OS: put the attendant where they were in the list.
@@ -365,6 +365,13 @@ const ServiceOrderList = ({ error }) => {
         return handleDeleteOrder(order);
       case "imprimir":
         return handlePrint(order);
+      case "cancelar":
+        // Paid orders are cancelled under clause 3 (voucher); refuse/ answers
+        // 400 for them. The old backend has no cancel/, so it keeps refusing.
+        return setDialog({
+          type: newBackend && decideRefuseOrCancel(order) === "cancelar" ? "cancelar-os" : "recusar",
+          order,
+        });
       default:
         return setDialog({ type: actionId, order });
     }
@@ -502,6 +509,17 @@ const ServiceOrderList = ({ error }) => {
         size: 180,
         Cell: ({ cell }) => <Truncated text={cell.getValue()} />,
       },
+      // Only the Canceladas tab has a cancellation date to show.
+      ...((rowsPhase || activeTab) === "CANCELADA"
+        ? [
+            {
+              accessorFn: (row) => formatDateBR(row.data_cancelamento),
+              id: "cancelamento",
+              header: "Cancelada em",
+              size: 110,
+            },
+          ]
+        : []),
       {
         accessorFn: (row) => formatDateBR(row.retirada_date),
         id: "retirada",
@@ -814,9 +832,22 @@ const ServiceOrderList = ({ error }) => {
         )}
       </div>
 
-      {dialog?.type === "cancelar" && (
-        <RefusalModal order={dialog.order} reasons={refusalReasons} onClose={closeDialog} onDone={reloadOrders} />
-      )}
+      {dialog?.type === "recusar" && <RefusalModal order={dialog.order} onClose={closeDialog} onDone={reloadOrders} />}
+      <CancelOrderModal
+        open={dialog?.type === "cancelar-os"}
+        orderId={dialog?.order?.id}
+        clientName={capitalizeText(dialog?.order?.client?.name || "")}
+        fallbackPaid={dialog?.order?.advance_payment}
+        isAdmin={isAdministrator}
+        onClose={closeDialog}
+        onCancelled={(resp) => {
+          const id = dialog.order.id;
+          closeDialog();
+          const credit = toNumber(resp?.voucher?.amount);
+          toastSuccess(credit > 0 ? `OS #${id} cancelada · crédito de ${money(credit)}` : `OS #${id} cancelada`);
+          reloadOrders();
+        }}
+      />
       {dialog?.type === "atendente" && (
         <AssignAttendantModal order={dialog.order} onClose={closeDialog} onDone={reloadOrders} />
       )}

@@ -1412,7 +1412,12 @@ const OrdemServico = () => {
 
           {isReadOnly && (
             <p className="os-readonly-banner" role="status">
-              {selectedOrder?.data_recusa ? "OS recusada" : "OS finalizada"} — somente leitura.
+              {selectedOrder?.data_cancelamento
+                ? "OS cancelada"
+                : selectedOrder?.data_recusa
+                ? "OS recusada"
+                : "OS finalizada"}{" "}
+              — somente leitura.
               Use &quot;Imprimir OS&quot; para a segunda via.
             </p>
           )}

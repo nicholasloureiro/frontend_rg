@@ -173,17 +173,6 @@ export const serviceOrderService = {
         }
     },
 
-    // Buscar motivos de recusa
-    getRefusalReasons: async () => {
-        try {
-            const response = await api.get('/api/v1/service-orders/refusal-reasons/');
-            return response.data;
-        } catch (error) {
-            console.error('Erro ao buscar motivos de recusa:', error);
-            throw error;
-        }
-    },
-
     // Marcar ordem como produzida (pronta)
     markAsReady: async (id) => {
         try {

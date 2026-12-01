@@ -89,6 +89,12 @@ const OrderCard = ({ order, phase, isAdmin, late, busyAction, selected, onToggle
               {capitalizeText(order.justification_refusal)}
             </Row>
           )}
+          {phase === "CANCELADA" && order.data_cancelamento && (
+            <Row label="Cancelada em:">{formatDateBR(order.data_cancelamento)}</Row>
+          )}
+          {phase === "CANCELADA" && order.justification_reason && (
+            <Row label="Motivo do cancelamento:">{capitalizeText(order.justification_reason)}</Row>
+          )}
           {phase === "ATRASADO" && order.justificativa_atraso && (
             <Row label="Motivo do Atraso:" className="justification-delay">
               {capitalizeText(order.justificativa_atraso)}

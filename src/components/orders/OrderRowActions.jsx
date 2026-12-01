@@ -52,7 +52,8 @@ const OrderRowActions = ({ order, phase, isAdmin, layout = "card", busyAction, o
       className={`order-action order-action--${action.tone} ${extraClass}`}
       onClick={(e) => run(action, e)}
       disabled={busyAction === action.id}
-      aria-label={`${action.label} da OS #${order.id}`}
+      // "Cancelar OS da OS #12" reads badly; that label already names the OS.
+      aria-label={action.label.endsWith(" OS") ? `${action.label} #${order.id}` : `${action.label} da OS #${order.id}`}
     >
       <ActionIcon id={action.id} />
       <span>{busyAction === action.id && action.id === "imprimir" ? "Gerando..." : action.label}</span>

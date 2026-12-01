@@ -1,94 +1,99 @@
 import React, { useState } from "react";
 import PropTypes from "prop-types";
-import Swal from "sweetalert2";
 import Modal from "../Modal";
 import Button from "../Button";
-import CustomSelect from "../CustomSelect";
+import RefusalReasonSelect from "../osb/RefusalReasonSelect";
 import { toastSuccess } from "../../utils/swal";
+import { apiErrorMessage } from "../../utils/apiError";
 import { serviceOrderService } from "../../services/serviceOrderService";
 
-const RefusalModal = ({ order, reasons, onClose, onDone }) => {
+// Refusal = the client did not close (no money paid). Paid orders never get
+// here: the list routes them to the clause-3 cancel dialog instead.
+// The dialog only closes once the API accepted, so a failure keeps the
+// reason and the text the attendant typed.
+const RefusalModal = ({ order, onClose, onDone }) => {
   const [reasonId, setReasonId] = useState("");
   const [justification, setJustification] = useState("");
-
-  const reasonOptions = (reasons || []).map((reason) => ({
-    value: reason.id.toString(),
-    label: reason.name,
-  }));
+  const [reasonError, setReasonError] = useState("");
+  const [apiError, setApiError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async () => {
+    if (submitting) return;
     if (!reasonId) {
-      Swal.fire({
-        title: "Motivo obrigatório",
-        text: "Por favor, selecione um motivo da recusa.",
-        icon: "warning",
-        confirmButtonColor: "#f44336",
-      });
+      setReasonError("Escolha o motivo da recusa.");
       return;
     }
-
+    setSubmitting(true);
+    setApiError("");
     try {
+      await serviceOrderService.refuseServiceOrder(order.id, justification.trim() || null, Number(reasonId));
       onClose();
-      await serviceOrderService.refuseServiceOrder(
-        order.id,
-        justification.trim() || null,
-        parseInt(reasonId)
-      );
-      toastSuccess(`OS #${order.id} cancelada`);
+      toastSuccess(`OS #${order.id} recusada`);
       onDone();
     } catch (error) {
-      console.error("Erro ao cancelar ordem:", error);
-      await Swal.fire({
-        title: "Erro!",
-        text: "Não foi possível cancelar a ordem. Tente novamente.",
-        icon: "error",
-        confirmButtonColor: "#f44336",
-      });
+      console.error("Erro ao recusar ordem:", error);
+      setApiError(apiErrorMessage(error) || "Não foi possível recusar a OS. Tente novamente.");
+      setSubmitting(false);
     }
   };
+
+  const dismiss = submitting ? undefined : onClose;
 
   return (
     <Modal
       show
-      onClose={onClose}
-      onCloseX={onClose}
-      title="Cancelar Ordem de Serviço"
+      onClose={dismiss}
+      onCloseX={dismiss}
+      title={`Recusar atendimento — OS #${order.id}`}
       bodyContent={
         <div>
-          <p style={{ marginBottom: "20px", color: "var(--color-text-secondary)" }}>
-            Deseja cancelar a ordem de serviço #{order.id}?
+          <p style={{ marginBottom: 16, color: "var(--color-text-secondary)" }}>
+            O cliente não fechou: a OS vai para Recusadas.
           </p>
 
           <div className="form-group mb-3">
-            <label htmlFor="refusal-reason" className="form-label">
-              Motivo da recusa:
-            </label>
-            <CustomSelect
-              options={reasonOptions}
+            <RefusalReasonSelect
               value={reasonId}
-              onChange={setReasonId}
-              placeholder="Selecione um motivo"
+              onChange={(id) => {
+                setReasonId(id);
+                setReasonError("");
+              }}
+              error={reasonError}
+              disabled={submitting}
             />
           </div>
 
           <div className="form-group">
             <label htmlFor="refusal-justification" className="form-label">
-              Justificativa do cancelamento (opcional):
+              Observação (opcional)
             </label>
             <textarea
               id="refusal-justification"
               className="form-textarea"
-              placeholder="Digite o motivo do cancelamento (opcional)..."
+              placeholder="Ex.: achou caro, vai pensar"
               value={justification}
               onChange={(e) => setJustification(e.target.value)}
-              rows={4}
+              rows={3}
               style={{ backgroundColor: "var(--background-inputs)" }}
             />
           </div>
 
+          {apiError && (
+            <p className="field-error" role="alert" style={{ marginTop: 12 }}>
+              {apiError}
+            </p>
+          )}
+
           <div className="form-actions">
-            <Button variant="light" text="Cancelar" onClick={onClose} />
-            <Button variant="danger" text="Sim, cancelar ordem" onClick={handleSubmit} />
+            <Button variant="light" text="Voltar" onClick={onClose} disabled={submitting} />
+            <Button
+              variant="danger"
+              text={submitting ? "Recusando..." : "Recusar atendimento"}
+              onClick={handleSubmit}
+              disabled={submitting}
+              aria-busy={submitting}
+            />
           </div>
         </div>
       }
@@ -98,7 +103,6 @@ const RefusalModal = ({ order, reasons, onClose, onDone }) => {
 
 RefusalModal.propTypes = {
   order: PropTypes.object.isRequired,
-  reasons: PropTypes.array,
   onClose: PropTypes.func.isRequired,
   onDone: PropTypes.func.isRequired,
 };

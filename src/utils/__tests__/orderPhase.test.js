@@ -15,7 +15,7 @@ const NOW = new Date('2026-12-10T15:00:00Z')
 const ids = (actions) => actions.map((a) => a.id)
 
 describe('TABS', () => {
-  it('lista as sete abas na ordem do balcão', () => {
+  it('lista as oito abas na ordem do balcão, Canceladas entre Recusadas e Finalizadas', () => {
     expect(TABS.map((t) => t.key)).toEqual([
       'PENDENTE',
       'EM_PRODUCAO',
@@ -23,8 +23,10 @@ describe('TABS', () => {
       'AGUARDANDO_DEVOLUCAO',
       'ATRASADO',
       'RECUSADA',
+      'CANCELADA',
       'FINALIZADO',
     ])
+    expect(tabByKey('CANCELADA').empty).toBe('Nenhuma OS cancelada.')
   })
 
   it('tabByKey devolve undefined para fase desconhecida', () => {
@@ -41,9 +43,10 @@ describe('TABS', () => {
 })
 
 describe('isReadOnly', () => {
-  it('finalizada ou recusada é somente leitura', () => {
+  it('finalizada, recusada ou cancelada é somente leitura', () => {
     expect(isReadOnly({ data_finalizado: '2026-12-01' })).toBe(true)
     expect(isReadOnly({ data_recusa: '2026-12-01' })).toBe(true)
+    expect(isReadOnly({ data_cancelamento: '2026-12-01' })).toBe(true)
   })
 
   it('as demais podem ser editadas', () => {
@@ -117,8 +120,8 @@ describe('actionsFor', () => {
     }
   })
 
-  it('finalizada e recusada não têm Editar nem Cancelar', () => {
-    for (const phase of ['FINALIZADO', 'RECUSADA']) {
+  it('finalizada, cancelada e recusada sem pagamento não têm Editar nem Cancelar', () => {
+    for (const phase of ['FINALIZADO', 'RECUSADA', 'CANCELADA']) {
       const actions = ids(actionsFor(phase, { isAdmin: true, order }))
       expect(actions).not.toContain('editar')
       expect(actions).not.toContain('cancelar')
@@ -168,6 +171,26 @@ describe('actionsFor', () => {
         expect(action.label).toMatch(/^[A-ZÁÉÍÓÚ]/)
       }
     }
+  })
+
+  it('cancelar diz o que acontece: sem pagamento é recusa, com pagamento é cancelamento', () => {
+    const unpaid = { id: 9, advance_payment: '0.00', remaining_payment: 300 }
+    const paid = { id: 10, advance_payment: '150.00', remaining_payment: 150 }
+    const label = (o) => actionsFor('PENDENTE', { isAdmin: false, order: o }).find((a) => a.id === 'cancelar').label
+    expect(label(unpaid)).toBe('Recusar atendimento')
+    expect(label(paid)).toBe('Cancelar OS')
+  })
+
+  it('recusada com dinheiro pago (legado) pode virar cancelamento; sem pagamento, não', () => {
+    const paid = { id: 11, advance_payment: '80.00', remaining_payment: 0 }
+    const cancel = actionsFor('RECUSADA', { isAdmin: false, order: paid }).find((a) => a.id === 'cancelar')
+    expect(cancel.label).toBe('Cancelar OS')
+    expect(ids(actionsFor('RECUSADA', { isAdmin: false, order: { id: 12, advance_payment: 0 } }))).not.toContain('cancelar')
+  })
+
+  it('cancelada: imprimir para todos; alterar fase e excluir só para o administrador', () => {
+    expect(ids(actionsFor('CANCELADA', { isAdmin: false, order }))).toEqual(['imprimir'])
+    expect(ids(actionsFor('CANCELADA', { isAdmin: true, order }))).toEqual(['imprimir', 'fase', 'excluir'])
   })
 
   it('fase desconhecida não oferece nada além de imprimir', () => {

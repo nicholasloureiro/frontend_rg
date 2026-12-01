@@ -91,7 +91,7 @@ const ClientHistoryModal = ({ show, onClose, client }) => {
       'DEVOLVIDA': 'Finalizado',
       'EM_ANDAMENTO': 'Pendente',
       'FINALIZADA': 'Finalizado',
-      'CANCELADA': 'Recusada',
+      'CANCELADA': 'Cancelada',
       'RECUSADO': 'Recusada',
       'ATRASADA': 'Atrasado'
     };
