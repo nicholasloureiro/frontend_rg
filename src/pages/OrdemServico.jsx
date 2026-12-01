@@ -40,6 +40,9 @@ import PartnershipToggle from "../components/osb/PartnershipToggle";
 import { emptyPaymentRow, validatePaymentRows } from "../utils/paymentRows";
 import { sinalRowsFromOrder, sinalRowsToForms } from "../utils/sinalRows";
 import { toNumber } from "../utils/money";
+import { correctionSavesAsDraft, wizardJump } from "../utils/contractView";
+import { toastSuccess } from "../utils/swal";
+import { getCurrentContract } from "../services/contractService";
 
 const OrdemServico = () => {
   const { id } = useParams();
@@ -57,6 +60,10 @@ const OrdemServico = () => {
   const [attendantPreselected, setAttendantPreselected] = useState(false);
   // Below 1200px the preview sits under the form, collapsed behind "Ver resumo".
   const [previewOpen, setPreviewOpen] = useState(false);
+  // ?etapa=…&voltar=contrato: opened from the contract view to fix one thing.
+  const jump = wizardJump(location.search);
+  // Clause text for orders saved before contract versions (no `contrato`).
+  const [currentContract, setCurrentContract] = useState(null);
   const [formData, setFormData] = useState({
     // Cliente
     nome: "",
@@ -472,7 +479,10 @@ const OrdemServico = () => {
   // Função para selecionar uma ordem da lista
   const handleSelectOrder = (order) => {
     setSelectedOrder(order);
-    const attendant = preselectAttendant(order.ordem_servico?.employee_id, user);
+    // A closed OS opened by an admin to fix data keeps its attendant as is.
+    const attendant = isOrderReadOnly(order)
+      ? { employeeId: order.ordem_servico?.employee_id ?? null, preselected: false }
+      : preselectAttendant(order.ordem_servico?.employee_id, user);
     const mappedData = { ...orderToForm(order), employeeId: attendant.employeeId };
     setAttendantPreselected(attendant.preselected);
     const sinal = sinalRowsFromOrder(order);
@@ -483,9 +493,23 @@ const OrdemServico = () => {
     setInputValues(mappedData);
     setSinalRows(sinal.rows);
     setOtherPaid(sinal.otherPaid);
-    setCurrentStep(0);
+    setCurrentStep(wizardJump(location.search).step);
     setShowForm(true);
   };
+
+  useEffect(() => {
+    if (!selectedOrder || selectedOrder.contrato || currentContract) return undefined;
+    let alive = true;
+    getCurrentContract()
+      .then((data) => alive && setCurrentContract(data))
+      .catch((err) => console.error("Erro ao carregar o contrato atual:", err));
+    return () => {
+      alive = false;
+    };
+  }, [selectedOrder, currentContract]);
+
+  const contractState = { from: location.state?.from, phase: location.state?.phase };
+  const openContract = () => navigate(`/ordens/${selectedOrder.id}/contrato`, { state: contractState });
 
   // Função para voltar à listagem
   const handleBackToList = () => {
@@ -519,12 +543,23 @@ const OrdemServico = () => {
   };
 
   // Função para finalizar a OS
+  // Saving runs the Cliente and Pagamento checks wherever the attendant is:
+  // the stepper and ?etapa= can skip steps, Próximo is not the only way here.
+  const firstInvalidStep = () => {
+    for (const step of [0, 5]) {
+      const errors = validateStep(step);
+      if (Object.keys(errors).length > 0) return { step, errors };
+    }
+    return null;
+  };
+
   const handleFinalizeOS = async () => {
     // New OS only come from Triagem, so this screen always edits an existing one.
     if (!selectedOrder || submittingRef.current) return;
-    const errors = validateFields();
-    if (Object.keys(errors).length > 0) {
-      setValidationErrors(errors);
+    const invalid = firstInvalidStep();
+    if (invalid) {
+      setCurrentStep(invalid.step);
+      setValidationErrors(invalid.errors);
       return;
     }
 
@@ -597,18 +632,54 @@ const OrdemServico = () => {
     }
   };
 
-  const validateFields = () => {
-    const errors = validateOsStep(currentStep, inputValues, { items, sinalForms });
+  const validateStep = (step) => {
+    const errors = validateOsStep(step, inputValues, { items, sinalForms });
     // An untouched loaded sinal is not re-sent (sameSinal), so it is not
     // re-validated either: a legacy method string must not block the save.
     if (
-      currentStep === 5 &&
+      step === 5 &&
       !sameSinal(storedSinalRef.current, sinalForms) &&
       !validatePaymentRows(sinalRows).valid
     ) {
       errors.sinalRows = "Confira as formas de pagamento do sinal.";
     }
     return errors;
+  };
+  const validateFields = () => validateStep(currentStep);
+
+  // "Salvar e voltar ao contrato": strict save unless that would move a
+  // pending OS to production (see correctionSavesAsDraft).
+  const handleSaveCorrection = async () => {
+    if (!selectedOrder || submittingRef.current) return;
+    const invalid = firstInvalidStep();
+    if (invalid) {
+      setCurrentStep(invalid.step);
+      setValidationErrors(invalid.errors);
+      return;
+    }
+    const draft = correctionSavesAsDraft(selectedOrder, location.state?.phase);
+    submittingRef.current = true;
+    setLoading(true);
+    try {
+      const payload = buildOsPayload({
+        form: formData,
+        items,
+        sinalForms,
+        draft,
+        keepStoredSinal: sameSinal(storedSinalRef.current, sinalForms),
+        isAdmin: isAdministrator,
+      });
+      await serviceOrderService.updateServiceOrder(selectedOrder.id, payload, draft);
+      storedSinalRef.current = sinalForms;
+      toastSuccess(`OS #${selectedOrder.id} salva`);
+      openContract();
+    } catch (error) {
+      console.error("Erro ao salvar correção:", error);
+      showSaveError(error, "Não foi possível salvar a OS. Tente novamente.");
+    } finally {
+      submittingRef.current = false;
+      setLoading(false);
+    }
   };
 
   const nextStep = () => {
@@ -648,7 +719,9 @@ const OrdemServico = () => {
     e.preventDefault();
     if (currentStep < steps.length - 1) {
       nextStep();
-    } else if (!selectedOrder?.data_finalizado && !selectedOrder?.data_recusa) {
+    } else if (jump.backToContract) {
+      handleSaveCorrection();
+    } else {
       handleFinalizeOS();
     }
   };
@@ -1232,7 +1305,11 @@ const OrdemServico = () => {
     return brand ? capitalizeText(brand.description) : "";
   };
 
-  const isReadOnly = isOrderReadOnly(selectedOrder);
+  // Finalized, refused and cancelled orders: read-only for staff; an admin
+  // may correct them (the backend saves without changing the phase).
+  const isClosed = isOrderReadOnly(selectedOrder);
+  const isReadOnly = isClosed && !isAdministrator;
+  const contractForPrint = selectedOrder?.contrato || currentContract;
   const previewPayments = previewPaymentRows({
     sinalForms,
     paymentDetails: selectedOrder?.ordem_servico?.pagamento?.payment_details,
@@ -1267,23 +1344,48 @@ const OrdemServico = () => {
       ) : (
         <div className="ordem-servico-container">
           <div className="ordem-servico-header mb-3">
-            <Button
-              text="Voltar à lista"
-              onClick={handleBackToList}
-              variant="light"
-              className="action-btn1"
-              disabled={loading}
-              iconName="arrow-left"
-            />
-            <Button
-              text={printing ? "Gerando PDF..." : "Imprimir OS"}
-              onClick={handlePrint}
-              variant="light"
-              className="action-btn1"
-              disabled={printing}
-              iconName="printer"
-              aria-busy={printing}
-            />
+            <div className="ordem-servico-header-group">
+              {jump.backToContract ? (
+                <Button
+                  text="Voltar ao contrato"
+                  onClick={openContract}
+                  variant="light"
+                  className="action-btn1"
+                  disabled={loading}
+                  iconName="arrow-left"
+                />
+              ) : (
+                <Button
+                  text="Voltar à lista"
+                  onClick={handleBackToList}
+                  variant="light"
+                  className="action-btn1"
+                  disabled={loading}
+                  iconName="arrow-left"
+                />
+              )}
+            </div>
+            <div className="ordem-servico-header-group">
+              {!jump.backToContract && (
+                <Button
+                  text="Contrato"
+                  onClick={openContract}
+                  variant="light"
+                  className="action-btn1"
+                  disabled={loading}
+                  iconName="file-earmark-text"
+                />
+              )}
+              <Button
+                text={printing ? "Gerando PDF..." : "Imprimir OS"}
+                onClick={handlePrint}
+                variant="light"
+                className="action-btn1"
+                disabled={printing}
+                iconName="printer"
+                aria-busy={printing}
+              />
+            </div>
           </div>
 
           {attendantPreselected && !isReadOnly && (
@@ -1300,8 +1402,19 @@ const OrdemServico = () => {
                 : selectedOrder?.data_recusa
                 ? "OS recusada"
                 : "OS finalizada"}{" "}
-              — somente leitura.
-              Use &quot;Imprimir OS&quot; para a segunda via.
+              — somente leitura. Só o administrador pode corrigir. Use &quot;Imprimir OS&quot; para a
+              segunda via.
+            </p>
+          )}
+
+          {isClosed && !isReadOnly && (
+            <p className="os-readonly-banner" role="status">
+              {selectedOrder?.data_cancelamento
+                ? "OS cancelada"
+                : selectedOrder?.data_recusa
+                ? "OS recusada"
+                : "OS finalizada"}
+              : como administrador você pode corrigir os dados. Salvar não muda a fase.
             </p>
           )}
 
@@ -1337,13 +1450,38 @@ const OrdemServico = () => {
                     <small className="form-actions-hint">
                       ou pressione <kbd>Enter</kbd>
                     </small>
-                    <Button
-                      text={loading ? "Salvando..." : "Salvar rascunho"}
-                      onClick={handleSaveDraft}
-                      variant="light"
-                      className="action-btn1 form-actions-draft"
-                      disabled={loading}
-                    />
+                    {jump.backToContract ? (
+                      // Fixing one thing from the contract: save from any step,
+                      // no walking to Pagamento.
+                      <>
+                        {currentStep < steps.length - 1 && (
+                          <Button
+                            text={`Próximo: ${nextStepLabel}`}
+                            onClick={nextStep}
+                            variant="light"
+                            className="action-btn1 form-actions-draft"
+                            disabled={loading}
+                          />
+                        )}
+                        <Button
+                          text={loading ? "Salvando..." : "Salvar e voltar ao contrato"}
+                          onClick={handleSaveCorrection}
+                          variant="primary"
+                          className="action-btn1 form-actions-primary"
+                          disabled={loading}
+                        />
+                      </>
+                    ) : (
+                      <>
+                    {!isClosed && (
+                      <Button
+                        text={loading ? "Salvando..." : "Salvar rascunho"}
+                        onClick={handleSaveDraft}
+                        variant="light"
+                        className="action-btn1 form-actions-draft"
+                        disabled={loading}
+                      />
+                    )}
                     {currentStep < steps.length - 1 ? (
                       <Button
                         text={`Próximo: ${nextStepLabel}`}
@@ -1354,12 +1492,14 @@ const OrdemServico = () => {
                       />
                     ) : (
                       <Button
-                        text={loading ? "Salvando..." : "Finalizar OS"}
+                        text={loading ? "Salvando..." : isClosed ? "Salvar alterações" : "Finalizar OS"}
                         onClick={handleFinalizeOS}
                         variant="primary"
                         className="action-btn1 form-actions-primary"
                         disabled={loading}
                       />
+                    )}
+                      </>
                     )}
                   </div>
                 </div>
@@ -1386,6 +1526,7 @@ const OrdemServico = () => {
                 payments={previewPayments}
                 brandName={getBrandName}
                 refusal={refusal}
+                contract={contractForPrint}
               />
             </div>
           </div>

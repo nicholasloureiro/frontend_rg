@@ -101,6 +101,7 @@ const A = {
   devolvida: { id: "devolvida", label: "Devolução" },
   pagamento: { id: "pagamento", label: "Pagamento" },
   imprimir: { id: "imprimir", label: "Imprimir" },
+  contrato: { id: "contrato", label: "Contrato" },
   reabrir: { id: "reabrir", label: "Voltar para pendentes" },
   estorno: { id: "estorno", label: "Estorno", adminOnly: true, menu: true },
   fase: { id: "fase", label: "Alterar fase", adminOnly: true, menu: true },
@@ -111,14 +112,14 @@ const A = {
 // Order matters: the first entry is the phase's main action, destructive
 // ones come last so a slip of the finger never lands on them first.
 const BY_PHASE = {
-  PENDENTE: ["editar", "atendente", "imprimir", "cancelar", "excluir"],
-  EM_PRODUCAO: ["produzida", "editar", "pagamento", "imprimir", "fase", "cancelar", "excluir"],
-  AGUARDANDO_RETIRADA: ["retirada", "editar", "pagamento", "imprimir", "fase", "cancelar", "excluir"],
-  AGUARDANDO_DEVOLUCAO: ["devolvida", "pagamento", "imprimir", "estorno", "fase", "excluir"],
-  ATRASADO: ["devolvida", "editar", "imprimir", "cancelar", "excluir"],
-  RECUSADA: ["reabrir", "imprimir", "cancelar", "excluir"],
-  CANCELADA: ["imprimir", "fase", "excluir"],
-  FINALIZADO: ["imprimir", "estorno", "fase", "excluir"],
+  PENDENTE: ["editar", "atendente", "imprimir", "contrato", "cancelar", "excluir"],
+  EM_PRODUCAO: ["produzida", "editar", "pagamento", "imprimir", "contrato", "fase", "cancelar", "excluir"],
+  AGUARDANDO_RETIRADA: ["retirada", "editar", "pagamento", "imprimir", "contrato", "fase", "cancelar", "excluir"],
+  AGUARDANDO_DEVOLUCAO: ["devolvida", "pagamento", "imprimir", "contrato", "estorno", "fase", "excluir"],
+  ATRASADO: ["devolvida", "editar", "imprimir", "contrato", "cancelar", "excluir"],
+  RECUSADA: ["reabrir", "imprimir", "contrato", "cancelar", "excluir"],
+  CANCELADA: ["imprimir", "contrato", "fase", "excluir"],
+  FINALIZADO: ["imprimir", "contrato", "estorno", "fase", "excluir"],
 };
 
 // One button, two outcomes: an unpaid OS is a refusal (the client did not
@@ -132,7 +133,7 @@ const owesNothing = (order) =>
   toNumber(order.remaining_payment) <= 0;
 
 export function actionsFor(phase, { isAdmin = false, order } = {}) {
-  const keys = BY_PHASE[phase] || ["imprimir"];
+  const keys = BY_PHASE[phase] || ["imprimir", "contrato"];
   const cancelKind = decideRefuseOrCancel(order);
   return keys
     .map((key) => ({ tone: "default", menu: false, adminOnly: false, ...A[key] }))

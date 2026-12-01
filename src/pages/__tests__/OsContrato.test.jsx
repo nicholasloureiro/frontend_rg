@@ -1,0 +1,82 @@
+import React from 'react'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import aluguel from '../../utils/__tests__/fixtures/aluguel-completo.json'
+
+const mocks = vi.hoisted(() => ({ getById: vi.fn(), update: vi.fn(), user: null }))
+vi.mock('../../services/serviceOrderService', () => ({
+  serviceOrderService: { getServiceOrderById: mocks.getById, updateServiceOrder: mocks.update },
+}))
+vi.mock('../../services/contractService', () => ({
+  getCurrentContract: vi.fn(() =>
+    Promise.resolve({ id: 2, version: 2, title: 'CONTRATO DE LOCAÇÃO', clauses: [{ titulo: 'CLÁUSULA 1a', texto: 'Novo.' }], declarations: [] })
+  ),
+}))
+vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: mocks.user }) }))
+vi.mock('../../components/Header', () => ({ default: ({ nomeHeader }) => <h1>{nomeHeader}</h1> }))
+vi.mock('sweetalert2', () => {
+  const fire = vi.fn(() => Promise.resolve({}))
+  return { default: { fire, mixin: () => ({ fire }) } }
+})
+
+import OsContrato from '../OsContrato'
+
+const admin = { person: { id: 1, person_type: { type: 'ADMINISTRADOR' } } }
+const attendant = { person: { id: 2, person_type: { type: 'ATENDENTE' } } }
+const contratoV1 = { id: 1, version: 1, title: 'CONTRATO DE LOCAÇÃO', clauses: [{ titulo: 'CLÁUSULA 1a', texto: 'Antigo.' }], declarations: [] }
+
+let loc = null
+function Spy() {
+  loc = useLocation()
+  return null
+}
+
+const renderAt = (state) =>
+  render(
+    <MemoryRouter initialEntries={[{ pathname: '/ordens/1207/contrato', state }]}>
+      <Spy />
+      <Routes>
+        <Route path="/ordens/:id/contrato" element={<OsContrato />} />
+        <Route path="/ordens/:id" element={<p>Wizard</p>} />
+        <Route path="/ordens" element={<p>Lista</p>} />
+      </Routes>
+    </MemoryRouter>
+  )
+
+beforeEach(() => {
+  mocks.getById.mockReset().mockResolvedValue({ ...structuredClone(aluguel), contrato: contratoV1 })
+  mocks.update.mockReset().mockResolvedValue({ success: true })
+  mocks.user = attendant
+})
+
+describe('contrato da OS', () => {
+  it('editar abre o wizard na etapa certa, lembrando a lista de origem', async () => {
+    renderAt({ from: '?aba=EM_PRODUCAO', phase: 'EM_PRODUCAO' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar pagamento' }))
+    expect(loc.pathname + loc.search).toBe('/ordens/1207?etapa=pagamento&voltar=contrato')
+    expect(loc.state).toEqual({ from: '?aba=EM_PRODUCAO', phase: 'EM_PRODUCAO' })
+  })
+
+  it('OS finalizada: atendente vê e imprime, mas não edita', async () => {
+    renderAt({ phase: 'FINALIZADO' })
+    expect(await screen.findByRole('button', { name: 'Imprimir' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Editar/ })).toBeNull()
+  })
+
+  it('administrador atualiza uma OS de versão antiga para a atual', async () => {
+    mocks.user = admin
+    renderAt({ phase: 'FINALIZADO' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Atualizar para a versão atual' }))
+    expect(mocks.update).toHaveBeenCalledWith('1207', { ordem_servico: { contract_template_id: 2 } })
+    expect(mocks.getById).toHaveBeenCalledTimes(2)
+  })
+
+  it('"Voltar à lista" volta para a aba de origem', async () => {
+    renderAt({ from: '?aba=CANCELADA' })
+    await screen.findByRole('button', { name: 'Imprimir' })
+    await userEvent.click(screen.getByRole('button', { name: /Voltar à lista/ }))
+    expect(loc.pathname + loc.search).toBe('/ordens?aba=CANCELADA')
+  })
+})

@@ -46,3 +46,14 @@ describe('orderPrintProps', () => {
     })
   })
 })
+
+describe('orderPrintProps — contrato', () => {
+  it('imprime o contrato da própria OS (a versão em que foi assinada)', () => {
+    const contrato = { id: 3, version: 2, title: 'CONTRATO DE LOCAÇÃO', clauses: [{ titulo: 'CLÁUSULA 1a', texto: 'x' }], declarations: [] }
+    expect(orderPrintProps({ ...aluguel, contrato }, []).contract).toBe(contrato)
+  })
+
+  it('sem contrato no detalhe fica null (quem imprime busca o atual)', () => {
+    expect(orderPrintProps({ ...aluguel, contrato: undefined }, []).contract).toBeNull()
+  })
+})

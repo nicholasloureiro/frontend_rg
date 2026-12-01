@@ -34,7 +34,11 @@ vi.mock('../../components/Header', () => ({
   default: ({ nomeHeader }) => <h1>{nomeHeader}</h1>,
 }))
 vi.mock('../../components/ServiceOrderList', () => ({ default: () => <p>Lista de OS</p> }))
-vi.mock('sweetalert2', () => ({ default: { fire: mocks.swalFire } }))
+vi.mock('sweetalert2', () => ({ default: { fire: mocks.swalFire, mixin: () => ({ fire: mocks.swalFire }) } }))
+// The print falls back to the current contract when the OS has none.
+vi.mock('../../services/contractService', () => ({
+  getCurrentContract: vi.fn(() => Promise.resolve({ id: 1, version: 1, title: 'CONTRATO DE LOCAÇÃO', clauses: [{ titulo: 'CLÁUSULA 1a', texto: 'Texto.' }], declarations: ['Declaro.'] })),
+}))
 vi.mock('../../utils/osPdf', async (importOriginal) => ({
   ...(await importOriginal()),
   generateOsPdf: mocks.generateOsPdf,

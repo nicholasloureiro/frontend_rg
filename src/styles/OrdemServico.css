@@ -1398,3 +1398,9 @@
   color: var(--color-text-secondary);
   margin: 4px 0 0;
 }
+
+.ordem-servico-header-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

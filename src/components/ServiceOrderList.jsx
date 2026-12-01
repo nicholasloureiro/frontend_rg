@@ -252,6 +252,19 @@ const ServiceOrderList = ({ error }) => {
     [navigate, location.search]
   );
 
+  // The detail has no phase; the tab tells the contract view whether the OS
+  // is closed (read-only for staff) and which badge to show.
+  const openContract = (order) => {
+    try {
+      sessionStorage.setItem(scrollKey(location.search), String(window.scrollY));
+    } catch {
+      // Without storage the list reopens at the top; nothing else breaks.
+    }
+    navigate(`/ordens/${order.id}/contrato`, {
+      state: { from: location.search, phase: order.phase || rowsPhase || activeTab },
+    });
+  };
+
   // Card click, row click and "Editar" all go through here. An OS with no
   // attendant opens with the logged-in user preselected (OrdemServico); only
   // someone who cannot be the attendant is asked to choose one first.
@@ -372,6 +385,8 @@ const ServiceOrderList = ({ error }) => {
         return handleDeleteOrder(order);
       case "imprimir":
         return handlePrint(order);
+      case "contrato":
+        return openContract(order);
       case "cancelar":
         // Paid orders are cancelled under clause 3 (voucher); refuse/ answers
         // 400 for them. The old backend has no cancel/, so it keeps refusing.

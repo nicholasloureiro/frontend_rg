@@ -24,6 +24,8 @@ export function orderPrintProps(order, brands) {
       readOnly: true,
     }),
     brandName: brandNameLookup(brands),
+    // The version the OS was signed under; null makes the caller fetch the current one.
+    contract: order.contrato || null,
     refusal: order.data_recusa
       ? {
           reason: order.justification_reason || "",

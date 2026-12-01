@@ -9,7 +9,7 @@ describe('OrderRowActions', () => {
   it('card mostra as ações com texto e a destrutiva por último', () => {
     render(<OrderRowActions order={order} phase="AGUARDANDO_RETIRADA" isAdmin={false} onAction={() => {}} />)
     const labels = screen.getAllByRole('button').map((b) => b.textContent)
-    expect(labels).toEqual(['Retirada', 'Editar', 'Pagamento', 'Imprimir', 'Recusar atendimento'])
+    expect(labels).toEqual(['Retirada', 'Editar', 'Pagamento', 'Imprimir', 'Contrato', 'Recusar atendimento'])
   })
 
   it('OS com pagamento oferece Cancelar OS em vez de recusar', () => {
@@ -45,7 +45,7 @@ describe('OrderRowActions', () => {
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Retirada', 'Mais'])
     fireEvent.click(screen.getByRole('button', { name: 'Mais ações da OS #12' }))
     const items = screen.getAllByRole('menuitem').map((m) => m.textContent)
-    expect(items).toEqual(['Editar', 'Pagamento', 'Imprimir', 'Alterar fase', 'Recusar atendimento', 'Excluir'])
+    expect(items).toEqual(['Editar', 'Pagamento', 'Imprimir', 'Contrato', 'Alterar fase', 'Recusar atendimento', 'Excluir'])
     fireEvent.click(screen.getByRole('menuitem', { name: 'Imprimir' }))
     expect(onAction).toHaveBeenCalledWith('imprimir', order, expect.anything())
   })

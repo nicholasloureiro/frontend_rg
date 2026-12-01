@@ -21,7 +21,14 @@ vi.mock('../../hooks/useColors', () => ({ default: () => ({ colors: [], loading:
 vi.mock('../../hooks/useBrands', () => ({ default: () => ({ brands: [], loading: false }) }))
 vi.mock('../../components/Header', () => ({ default: ({ nomeHeader }) => <h1>{nomeHeader}</h1> }))
 vi.mock('../../components/ServiceOrderList', () => ({ default: () => <p>Lista de OS</p> }))
-vi.mock('sweetalert2', () => ({ default: { fire: vi.fn(() => Promise.resolve({})) } }))
+vi.mock('sweetalert2', () => {
+  const fire = vi.fn(() => Promise.resolve({}))
+  return { default: { fire, mixin: () => ({ fire }) } }
+})
+// The print falls back to the current contract when the OS has none.
+vi.mock('../../services/contractService', () => ({
+  getCurrentContract: vi.fn(() => Promise.resolve({ id: 1, version: 1, title: 'CONTRATO DE LOCAÇÃO', clauses: [{ titulo: 'CLÁUSULA 1a', texto: 'Texto.' }], declarations: ['Declaro.'] })),
+}))
 
 import OrdemServico from '../OrdemServico'
 
@@ -40,6 +47,7 @@ const renderAt = (entries, index) =>
       <Routes>
         <Route path="/ordens" element={<OrdemServico />} />
         <Route path="/ordens/:id" element={<OrdemServico />} />
+        <Route path="/ordens/:id/contrato" element={<p>Tela do contrato</p>} />
       </Routes>
     </MemoryRouter>
   )
@@ -67,5 +75,16 @@ describe('voltar da OS para a lista', () => {
     await userEvent.click(screen.getByRole('button', { name: /Voltar à lista/ }))
     expect(loc.pathname + loc.search).toBe('/ordens?aba=AGUARDANDO_RETIRADA&pagina=2')
     expect(screen.getByText('Lista de OS')).toBeInTheDocument()
+  })
+
+  it('editar a partir do contrato abre direto na etapa e volta ao contrato', async () => {
+    renderAt([{ pathname: '/ordens/1207', search: '?etapa=pagamento&voltar=contrato', state: { from: '?aba=PENDENTE' } }], 0)
+    await screen.findByRole('heading', { level: 1, name: /OS #1207/ })
+    expect(screen.getByRole('heading', { name: 'Informações de Pagamento' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Salvar e voltar ao contrato/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Finalizar OS/ })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /Voltar ao contrato/ }))
+    expect(loc.pathname).toBe('/ordens/1207/contrato')
+    expect(loc.state).toEqual({ from: '?aba=PENDENTE', phase: undefined })
   })
 })

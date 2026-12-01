@@ -26,6 +26,29 @@ export function canEdit(order, user) {
   return !CLOSED_FOR_STAFF.includes(orderPhase(order));
 }
 
+// "Editar cliente / itens / pagamento" on the contract view opens the wizard
+// straight on the step that holds the data (/ordens/:id?etapa=…&voltar=contrato).
+const STEP_BY_ETAPA = { cliente: 0, itens: 1, pagamento: 5 };
+
+export function wizardJump(search) {
+  const params = new URLSearchParams(String(search ?? ""));
+  return {
+    step: STEP_BY_ETAPA[params.get("etapa")] ?? 0,
+    backToContract: params.get("voltar") === "contrato",
+  };
+}
+
+// Saving a correction made from the contract must not move the OS: a strict
+// save of a PENDENTE order with items sends it to production (that is what
+// "Finalizar OS" is for), so those are saved as drafts. Later phases and
+// closed orders keep their phase on a strict save. Without the list's phase,
+// a production date is the sign the order left PENDENTE.
+export function correctionSavesAsDraft(order, listPhase) {
+  if (listPhase) return listPhase === "PENDENTE";
+  if (orderPhase(order)) return false;
+  return !order?.production_date;
+}
+
 export function isContractOutdated(orderContract, currentContract) {
   const mine = Number(orderContract?.version);
   const latest = Number(currentContract?.version);

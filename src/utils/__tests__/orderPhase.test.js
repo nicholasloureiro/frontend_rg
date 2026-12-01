@@ -113,6 +113,12 @@ describe('isLateInPhase', () => {
 describe('actionsFor', () => {
   const order = { id: 7, remaining_payment: 100 }
 
+  it('toda aba oferece Contrato, para qualquer usuário', () => {
+    for (const tab of TABS) {
+      expect(ids(actionsFor(tab.key, { isAdmin: false, order }))).toContain('contrato')
+    }
+  })
+
   it('toda aba oferece Imprimir', () => {
     for (const tab of TABS) {
       expect(ids(actionsFor(tab.key, { isAdmin: false, order }))).toContain('imprimir')
@@ -188,13 +194,13 @@ describe('actionsFor', () => {
     expect(ids(actionsFor('RECUSADA', { isAdmin: false, order: { id: 12, advance_payment: 0 } }))).not.toContain('cancelar')
   })
 
-  it('cancelada: imprimir para todos; alterar fase e excluir só para o administrador', () => {
-    expect(ids(actionsFor('CANCELADA', { isAdmin: false, order }))).toEqual(['imprimir'])
-    expect(ids(actionsFor('CANCELADA', { isAdmin: true, order }))).toEqual(['imprimir', 'fase', 'excluir'])
+  it('cancelada: imprimir e contrato para todos; alterar fase e excluir só para o administrador', () => {
+    expect(ids(actionsFor('CANCELADA', { isAdmin: false, order }))).toEqual(['imprimir', 'contrato'])
+    expect(ids(actionsFor('CANCELADA', { isAdmin: true, order }))).toEqual(['imprimir', 'contrato', 'fase', 'excluir'])
   })
 
-  it('fase desconhecida não oferece nada além de imprimir', () => {
-    expect(ids(actionsFor('XPTO', { isAdmin: true, order }))).toEqual(['imprimir'])
+  it('fase desconhecida não oferece nada além de imprimir e contrato', () => {
+    expect(ids(actionsFor('XPTO', { isAdmin: true, order }))).toEqual(['imprimir', 'contrato'])
   })
 })
 

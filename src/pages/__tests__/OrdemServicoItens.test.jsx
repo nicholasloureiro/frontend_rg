@@ -41,7 +41,14 @@ vi.mock('../../hooks/useBrands', () => ({
 }))
 vi.mock('../../components/Header', () => ({ default: () => null }))
 vi.mock('../../components/ServiceOrderList', () => ({ default: () => null }))
-vi.mock('sweetalert2', () => ({ default: { fire: vi.fn(() => Promise.resolve({})) } }))
+vi.mock('sweetalert2', () => {
+  const fire = vi.fn(() => Promise.resolve({}))
+  return { default: { fire, mixin: () => ({ fire }) } }
+})
+// The print falls back to the current contract when the OS has none.
+vi.mock('../../services/contractService', () => ({
+  getCurrentContract: vi.fn(() => Promise.resolve({ id: 1, version: 1, title: 'CONTRATO DE LOCAÇÃO', clauses: [{ titulo: 'CLÁUSULA 1a', texto: 'Texto.' }], declarations: ['Declaro.'] })),
+}))
 
 import OrdemServico from '../OrdemServico'
 

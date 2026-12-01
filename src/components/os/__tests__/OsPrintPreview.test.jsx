@@ -4,11 +4,22 @@ import { render, screen, within } from '@testing-library/react'
 import OsPrintPreview from '../OsPrintPreview'
 import { createItem, itemsReducer } from '../../../utils/osItems'
 import { PDF_BLOCK_SELECTOR } from '../../../utils/osPdf'
-import contrato from './fixtures/contrato-texto.json'
 
-// contrato-texto.json is the contract text rendered by OrdemServico.jsx
-// before the preview moved here (commit c07e4d4). The clauses are a legal
-// text: the layout may change, the words may not.
+// The clause text now comes from the backend (order.contrato or
+// contracts/current/); the print renders it as stored.
+const contrato = {
+  id: 1,
+  version: 1,
+  title: 'CONTRATO DE LOCAÇÃO',
+  clauses: [
+    { titulo: 'CLÁUSULA 1a – DO OBJETO', texto: 'O presente contrato tem por objeto a locação dos trajes.' },
+    {
+      titulo: 'CLÁUSULA 3a – DO CANCELAMENTO E DESISTÊNCIA',
+      texto: 'Em caso de desistência:\nI – Se comunicada com antecedência mínima de 30 dias;\nII – Se comunicada com antecedência inferior a 30 dias;',
+    },
+  ],
+  declarations: ['Declaro que li e concordo com todas as cláusulas deste contrato.', 'Declaro, ter recebido todos os itens locados.'],
+}
 
 const hydrate = (items) => itemsReducer([], { type: 'hydrate', items })
 const brandName = (id) => ({ 3: 'Marca Três' })[id] || ''
@@ -123,30 +134,38 @@ describe('OsPrintPreview', () => {
     expect(screen.getByText('Achou Caro')).toBeInTheDocument()
   })
 
-  it('o texto do contrato é exatamente o de antes', () => {
+  it('imprime o contrato da OS como veio do backend, cada declaração com a sua assinatura', () => {
+    renderPreview({ contract: contrato })
+    const section = document.querySelector('.contract-section')
+    expect(section.querySelector('h4').textContent).toBe('CONTRATO DE LOCAÇÃO')
+    const titulos = [...section.querySelectorAll('.contract-text-clause-title')].map((h) => h.textContent)
+    expect(titulos).toEqual(['CLÁUSULA 1a – DO OBJETO', 'CLÁUSULA 3a – DO CANCELAMENTO E DESISTÊNCIA'])
+    // Line breaks of the clause items are kept (white-space in the CSS).
+    expect(section.querySelectorAll('.contract-text-body')[1].textContent).toContain('\nI – Se comunicada')
+    const declaracoes = [...section.querySelectorAll('.contract-text-declaration')]
+    expect(declaracoes).toHaveLength(2)
+    declaracoes.forEach((d) => expect(d.textContent).toMatch(/Assinatura:/))
+    // The title is printed once, in the section heading.
+    expect(section.querySelector('.contract-text-title')).toBeNull()
+  })
+
+  it('sem o texto do contrato ainda, avisa em vez de imprimir cláusulas antigas', () => {
     renderPreview()
-    const conteudo = document.querySelector('.contract-content')
-    expect(conteudo.closest('.contract-section').querySelector('h4').textContent).toBe(contrato.h4)
-    expect([...conteudo.querySelectorAll('p')].map((p) => p.textContent)).toEqual(contrato.paras)
-    expect(conteudo.querySelector('.signature-area').textContent).toBe(contrato.sig)
-    expect(conteudo.textContent).toBe(contrato.full)
+    expect(document.querySelector('.contract-section').textContent).toContain('Carregando o texto do contrato')
+    expect(document.querySelector('.contract-section').textContent).not.toMatch(/Cláusula 1ª/)
   })
 
   it('marca os blocos que o PDF não pode cortar ao meio', () => {
-    renderPreview()
+    renderPreview({ contract: contrato })
     const preview = document.getElementById('os-preview')
     const blocks = [...preview.querySelectorAll(PDF_BLOCK_SELECTOR)]
-    // Cabeçalho, cliente, 2 linhas de item (+ cabeçalho da tabela), pagamento,
-    // 6 cláusulas + declaração e a assinatura.
     const linhas = preview.querySelectorAll('tbody tr')
     linhas.forEach((tr) => expect(blocks).toContain(tr))
-    const paragrafos = [...preview.querySelectorAll('.contract-content p')]
     // Cada cláusula é um bloco.
-    paragrafos.slice(0, 6).forEach((p) => expect(blocks).toContain(p))
-    // A declaração e a linha de assinatura ficam juntas na mesma página.
-    const declaracao = blocks.find((b) => b.contains(paragrafos[6]))
-    expect(declaracao).toBeDefined()
-    expect(declaracao.contains(preview.querySelector('.signature-area'))).toBe(true)
+    preview.querySelectorAll('.contract-text-clause').forEach((c) => expect(blocks).toContain(c))
+    // As declarações ficam junto das linhas de assinatura.
+    const decl = preview.querySelector('.contract-text-declarations')
+    expect(blocks).toContain(decl)
     // Nenhum bloco dentro de outro: a paginação mede cada um uma vez só.
     blocks.forEach((b) => blocks.forEach((o) => o !== b && expect(b.contains(o)).toBe(false)))
   })

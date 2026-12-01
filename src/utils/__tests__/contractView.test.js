@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import fixture from "./fixtures/aluguel-completo.json";
 import {
+  wizardJump,
+  correctionSavesAsDraft,
   isAdminUser,
   orderPhase,
   canEdit,
@@ -90,5 +92,32 @@ describe("contractPaymentLines", () => {
       { key: "a", tipo: "Sinal", forma: "Pix", amount: 150, date: "20/11/2026" },
       { key: "b", tipo: "Restante", forma: "Crédito 3x", amount: 300, date: "10/12/2026" },
     ]);
+  });
+});
+
+describe("wizardJump", () => {
+  it("abre a etapa que guarda o dado e lembra de voltar ao contrato", () => {
+    expect(wizardJump("?etapa=cliente&voltar=contrato")).toEqual({ step: 0, backToContract: true });
+    expect(wizardJump("?etapa=itens&voltar=contrato")).toEqual({ step: 1, backToContract: true });
+    expect(wizardJump("?etapa=pagamento")).toEqual({ step: 5, backToContract: false });
+  });
+
+  it("sem etapa (ou desconhecida) começa do início", () => {
+    expect(wizardJump("")).toEqual({ step: 0, backToContract: false });
+    expect(wizardJump("?etapa=xpto&voltar=contrato")).toEqual({ step: 0, backToContract: true });
+  });
+});
+
+describe("correctionSavesAsDraft", () => {
+  it("OS pendente corrigida pelo contrato salva como rascunho: não vai para produção sem Finalizar", () => {
+    expect(correctionSavesAsDraft({ production_date: null }, "PENDENTE")).toBe(true);
+    expect(correctionSavesAsDraft({ production_date: null }, undefined)).toBe(true);
+  });
+
+  it("já produzida ou fechada salva de vez (o backend não muda a fase)", () => {
+    expect(correctionSavesAsDraft({ production_date: "2026-11-02" }, undefined)).toBe(false);
+    expect(correctionSavesAsDraft({ data_finalizado: "2026-11-20" }, undefined)).toBe(false);
+    expect(correctionSavesAsDraft({}, "AGUARDANDO_RETIRADA")).toBe(false);
+    expect(correctionSavesAsDraft({}, "CANCELADA")).toBe(false);
   });
 });

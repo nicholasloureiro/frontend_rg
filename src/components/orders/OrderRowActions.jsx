@@ -11,6 +11,7 @@ const ICONS = {
   devolvida: "box-arrow-in-left",
   pagamento: "cash-coin",
   imprimir: "printer",
+  contrato: "file-earmark-text",
   reabrir: "arrow-counterclockwise",
   estorno: "arrow-return-left",
   fase: "arrow-repeat",

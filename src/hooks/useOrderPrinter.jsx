@@ -4,6 +4,7 @@ import { serviceOrderService } from "../services/serviceOrderService";
 import { productService } from "../services/productService";
 import { orderPrintProps } from "../utils/osPrint";
 import { generateOsPdf } from "../utils/osPdf";
+import { getCurrentContract } from "../services/contractService";
 
 // Brands only turn ids into names on paper; one request per session is enough.
 let brandsCache = null;
@@ -51,6 +52,9 @@ export function useOrderPrinter() {
         loadBrands(),
       ]);
       const props = orderPrintProps(order, brands);
+      // Orders saved before contract versions existed print the current text.
+      // Without any text the paper would go out with no clauses: fail instead.
+      if (!props.contract) props.contract = await getCurrentContract();
       return new Promise((resolve, reject) => setJob({ props, resolve, reject }));
     };
     const next = queue.current.then(run, run);
