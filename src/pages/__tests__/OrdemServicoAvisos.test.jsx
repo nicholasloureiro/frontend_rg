@@ -104,6 +104,40 @@ describe('avisos do servidor ao salvar', () => {
     expect(loc.pathname).toBe('/ordens/1207')
     expect(screen.getByText('CPF já cadastrado para FULANO.')).toBeInTheDocument()
   })
+
+  // fix-cpf + fix-crit: one dialog lists the item limit and the CPF of
+  // another person, and the CPF field offers "Usar este cliente" again.
+  it('rascunho com CPF de outra pessoa e peças não salvas mostra os dois avisos e oferece usar o cadastro', async () => {
+    mocks.updateServiceOrder.mockResolvedValue({
+      success: true,
+      warnings: [
+        {
+          code: 'itens_nao_salvos',
+          field: 'extras',
+          limit: 1000,
+          tipo: 'paleto',
+          message: 'Peças e acessórios não foram salvos neste rascunho: o campo Extras (paleto) passa de 1000 caracteres.',
+        },
+        {
+          code: 'cpf_ja_cadastrado',
+          field: 'cpf',
+          message: 'CPF já cadastrado para FULANO. Use o cadastro existente ou corrija o CPF.',
+          person: { id: 77, name: 'FULANO' },
+        },
+      ],
+    })
+    renderAt({ pathname: '/ordens/1207', state: { phase: 'AGUARDANDO_RETIRADA' } })
+    await screen.findByRole('heading', { level: 1, name: /OS #1207/ })
+    await userEvent.click(screen.getByRole('button', { name: /Salvar rascunho/ }))
+    await waitFor(() => expect(fireTitles()).toContain('Salvo, mas parte não foi gravada'))
+    expect(fireTitles()).not.toContain('Rascunho salvo!')
+    const call = mocks.fire.mock.calls.find(([arg]) => arg?.title === 'Salvo, mas parte não foi gravada')
+    expect(call[0].html).toContain('passa de 1000 caracteres')
+    expect(call[0].html).toContain('CPF já cadastrado para FULANO')
+    expect(call[0].html).toContain('Os dados do cliente não foram gravados')
+    expect(await screen.findByRole('button', { name: /Usar o cadastro de Fulano/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Corrigir CPF/ })).toBeInTheDocument()
+  })
 })
 
 describe('correção a partir do contrato', () => {
