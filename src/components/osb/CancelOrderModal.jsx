@@ -170,7 +170,11 @@ function CancelOrderBody({ orderId, clientName, fallbackPaid, isAdmin, onClose, 
       }
     >
       <form id={formId} onSubmit={submit} noValidate>
-        {defaults.hasSuggestion && <p className="osb-lead">{pickupDaysText(defaults.diasAteRetirada)}</p>}
+        {defaults.hasSuggestion && (
+          <p className="osb-lead">
+            {defaults.jaRetirada ? "O cliente já retirou a roupa." : pickupDaysText(defaults.diasAteRetirada)}
+          </p>
+        )}
         <dl className="osb-facts">
           <div>
             <dt>Valor pago</dt>
@@ -179,13 +183,18 @@ function CancelOrderBody({ orderId, clientName, fallbackPaid, isAdmin, onClose, 
           {defaults.hasSuggestion && (
             <>
               <div>
-                <dt>Multa sugerida{defaults.multaPercentual > 0 ? ` (${defaults.multaPercentual}%)` : ""}</dt>
+                <dt>
+                  {defaults.jaRetirada
+                    ? "Retido pela loja"
+                    : `Multa sugerida${defaults.multaPercentual > 0 ? ` (${defaults.multaPercentual}%)` : ""}`}
+                </dt>
                 <dd className="osb-num">{formatCurrency(defaults.multaSugerida)}</dd>
               </div>
               <div>
                 <dt>Crédito sugerido</dt>
                 <dd className="osb-num">{formatCurrency(defaults.voucher)}</dd>
-                {defaults.voucherExpiraEm && (
+                {/* An expiry under a zero credit (picked-up order) reads like a promise. */}
+                {defaults.voucherExpiraEm && defaults.voucher > 0 && (
                   <dd className="osb-muted">válido até {formatDateBR(defaults.voucherExpiraEm)}</dd>
                 )}
               </div>

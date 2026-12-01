@@ -68,8 +68,15 @@ export function phaseClassName(phase) {
   return `phase-chip phase-${slug}`;
 }
 
-export const isReadOnly = (order) =>
-  !!(order?.data_finalizado || order?.data_recusa || order?.data_cancelamento);
+const CLOSED_PHASES = ["FINALIZADO", "RECUSADA", "CANCELADA"];
+
+// Same phases the API refuses to non-admins (403 on strict and draft update).
+// An order sent there by "Alterar fase" may have no closing date, so the phase
+// (from the row, or the list tab the OS was opened from) counts as well.
+export const isReadOnly = (order, listPhase) =>
+  !!(order?.data_finalizado || order?.data_recusa || order?.data_cancelamento) ||
+  CLOSED_PHASES.includes(phaseKey(order?.phase)) ||
+  CLOSED_PHASES.includes(phaseKey(listPhase));
 
 // `esta_atrasada` is only kept in sync while the order waits for pickup and
 // stays true after it moves on, so a late pickup used to flag an order as late
@@ -107,6 +114,9 @@ const A = {
   fase: { id: "fase", label: "Alterar fase", adminOnly: true, menu: true },
   desfazer: { id: "desfazer", label: "Desfazer cancelamento", adminOnly: true, menu: true },
   cancelar: { id: "cancelar", label: "Cancelar", tone: "danger" },
+  // After pickup the clothes are out of the store: a clause-3 credit for a used
+  // rental is the admin's call (the API refuses it to everyone else).
+  cancelarAposRetirada: { id: "cancelar", label: "Cancelar", tone: "danger", adminOnly: true },
   excluir: { id: "excluir", label: "Excluir", tone: "danger", adminOnly: true, menu: true },
 };
 
@@ -116,8 +126,8 @@ const BY_PHASE = {
   PENDENTE: ["editar", "atendente", "imprimir", "contrato", "cancelar", "excluir"],
   EM_PRODUCAO: ["produzida", "editar", "pagamento", "imprimir", "contrato", "fase", "cancelar", "excluir"],
   AGUARDANDO_RETIRADA: ["retirada", "editar", "pagamento", "imprimir", "contrato", "fase", "cancelar", "excluir"],
-  AGUARDANDO_DEVOLUCAO: ["devolvida", "pagamento", "imprimir", "contrato", "estorno", "fase", "excluir"],
-  ATRASADO: ["devolvida", "editar", "imprimir", "contrato", "cancelar", "excluir"],
+  AGUARDANDO_DEVOLUCAO: ["devolvida", "pagamento", "imprimir", "contrato", "estorno", "fase", "cancelarAposRetirada", "excluir"],
+  ATRASADO: ["devolvida", "editar", "imprimir", "contrato", "cancelarAposRetirada", "excluir"],
   RECUSADA: ["reabrir", "imprimir", "contrato", "cancelar", "excluir"],
   // Leaving CANCELADA is the undo (change-phase restores totals and voids the
   // voucher), so it gets its own name instead of a generic "Alterar fase".
@@ -141,6 +151,8 @@ export function actionsFor(phase, { isAdmin = false, order } = {}) {
   return keys
     .map((key) => ({ tone: "default", menu: false, adminOnly: false, ...A[key] }))
     .filter((action) => isAdmin || !action.adminOnly)
+    // Same "picked up" test as the API: a pickup date counts in any phase.
+    .filter((action) => isAdmin || !(action.id === "cancelar" && order?.data_retirado))
     .filter((action) => !(action.id === "pagamento" && owesNothing(order)))
     // A refused OS is already refused; only legacy ones with money paid can
     // still be cancelled (the backend accepts cancel/ for them).

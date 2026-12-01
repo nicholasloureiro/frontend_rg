@@ -38,6 +38,14 @@ export function cancellationRule({ preview, contract } = {}) {
     contractVersionLabel(contract) ||
     (version !== null && version !== undefined ? contractVersionLabel({ version, title: "" }) : null);
   const clause = cancellationClause(contract);
+  // After pickup the rental happened: the API suggests no credit and keeps the money paid.
+  if (preview?.ja_retirada === true) {
+    return {
+      label,
+      text: "O cliente já retirou a roupa: não há crédito automático da cláusula 3. A loja retém o valor pago; informe um voucher só se foi combinado com o cliente.",
+      clause,
+    };
+  }
   if (percent === null) {
     return { label, text: "Valores calculados pela cláusula de cancelamento do contrato desta OS.", clause };
   }
@@ -62,6 +70,7 @@ export function cancellationDefaults(preview, { valorPago = 0 } = {}) {
       hasSuggestion: false,
       diasAteRetirada: null,
       voucherExpiraEm: null,
+      jaRetirada: false,
     };
   }
   const dias = preview.dias_ate_retirada;
@@ -75,6 +84,7 @@ export function cancellationDefaults(preview, { valorPago = 0 } = {}) {
     hasSuggestion: true,
     diasAteRetirada: dias === null || dias === undefined ? null : Number(dias),
     voucherExpiraEm: preview.voucher_expira_em || null,
+    jaRetirada: preview.ja_retirada === true,
   };
 }
 

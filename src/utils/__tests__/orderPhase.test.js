@@ -54,6 +54,18 @@ describe('isReadOnly', () => {
     expect(isReadOnly({ data_finalizado: null, data_recusa: null })).toBe(false)
     expect(isReadOnly(null)).toBe(false)
   })
+
+  // Round 2: the API refuses (403) a non-admin save on these phases. An order moved
+  // there by "Alterar fase" may lack the closing date, so the phase counts too.
+  it('a fase fechada também conta, da OS ou da lista', () => {
+    expect(isReadOnly({ phase: 'FINALIZADO' })).toBe(true)
+    expect(isReadOnly({ phase: 'RECUSADA' })).toBe(true)
+    expect(isReadOnly({ phase: 'CANCELADA' })).toBe(true)
+    expect(isReadOnly({}, 'FINALIZADO')).toBe(true)
+    expect(isReadOnly(null, 'CANCELADA')).toBe(true)
+    expect(isReadOnly({ phase: 'EM_PRODUCAO' })).toBe(false)
+    expect(isReadOnly({}, 'ATRASADO')).toBe(false)
+  })
 })
 
 describe('isLateInPhase', () => {
@@ -190,7 +202,7 @@ describe('actionsFor', () => {
 
   it('atrasada sem pagamento (parceria a R$ 0) mostra Cancelar OS: recusar não vale com a roupa na rua', () => {
     const unpaid = { id: 13, advance_payment: '0.00', remaining_payment: 0 }
-    expect(actionsFor('ATRASADO', { isAdmin: false, order: unpaid }).find((a) => a.id === 'cancelar').label).toBe('Cancelar OS')
+    expect(actionsFor('ATRASADO', { isAdmin: true, order: unpaid }).find((a) => a.id === 'cancelar').label).toBe('Cancelar OS')
   })
 
   it('recusada com dinheiro pago (legado) pode virar cancelamento; sem pagamento, não', () => {
@@ -257,5 +269,45 @@ describe('canLinkEvent', () => {
     for (const phase of ['FINALIZADO', 'RECUSADA', 'CANCELADA', undefined]) {
       expect(canLinkEvent(phase)).toBe(false)
     }
+  })
+})
+
+// Round 2 (H "Atrasadas lets an atendente cancel a rental the client already took"):
+// the clothes already left the store, so a clause-3 credit is not the attendant's
+// call. Only the admin sees Cancelar there; Aguardando devolução had none already.
+describe('cancelar depois da retirada', () => {
+  const paid = { id: 30, advance_payment: 200, total_value: 400 }
+  it('atendente não vê Cancelar em Atrasadas nem em Aguardando devolução', () => {
+    for (const phase of ['ATRASADO', 'AGUARDANDO_DEVOLUCAO']) {
+      expect(actionsFor(phase, { isAdmin: false, order: paid }).map((a) => a.id)).not.toContain('cancelar')
+    }
+  })
+  it('administrador pode cancelar nas duas abas (uma regra só)', () => {
+    expect(actionsFor('ATRASADO', { isAdmin: true, order: paid }).map((a) => a.id)).toContain('cancelar')
+    expect(actionsFor('AGUARDANDO_DEVOLUCAO', { isAdmin: true, order: paid }).map((a) => a.id)).toContain('cancelar')
+  })
+  it('data de retirada gravada também conta como retirada, em qualquer aba', () => {
+    const levou = { ...paid, data_retirado: '2026-11-28T10:00:00-03:00' }
+    expect(actionsFor('AGUARDANDO_RETIRADA', { isAdmin: false, order: levou }).map((a) => a.id)).not.toContain('cancelar')
+    expect(actionsFor('AGUARDANDO_RETIRADA', { isAdmin: true, order: levou }).map((a) => a.id)).toContain('cancelar')
+  })
+  it('antes da retirada o atendente continua cancelando', () => {
+    for (const phase of ['PENDENTE', 'EM_PRODUCAO', 'AGUARDANDO_RETIRADA']) {
+      expect(actionsFor(phase, { isAdmin: false, order: paid }).map((a) => a.id)).toContain('cancelar')
+    }
+  })
+})
+
+// Round 2: closed orders are read-only for non-admins in the API too; the list never
+// offers Editar there, for anyone (admins correct them from the OS/contract page).
+describe('OS fechada sem Editar na lista', () => {
+  it.each(['FINALIZADO', 'RECUSADA', 'CANCELADA'])('%s', (phase) => {
+    for (const isAdmin of [false, true]) {
+      expect(actionsFor(phase, { isAdmin, order: { id: 1 } }).map((a) => a.id)).not.toContain('editar')
+    }
+  })
+  it('desfazer cancelamento é só do administrador', () => {
+    expect(actionsFor('CANCELADA', { isAdmin: false, order: { id: 1 } }).map((a) => a.id)).not.toContain('desfazer')
+    expect(actionsFor('CANCELADA', { isAdmin: true, order: { id: 1 } }).map((a) => a.id)).toContain('desfazer')
   })
 })

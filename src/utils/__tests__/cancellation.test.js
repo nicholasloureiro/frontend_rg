@@ -279,3 +279,23 @@ describe("multaRetida and labels", () => {
     expect(pickupDaysText(null)).toBe("OS sem data de retirada");
   });
 });
+
+// Round 2: after pickup the API refuses the cancel to non-admins and, for the
+// admin, suggests no clause-3 credit (ja_retirada, voucher_sugerido 0). The
+// dialog must not tell the admin that "o restante vira crédito".
+describe("OS já retirada pelo cliente", () => {
+  const retirada = { ...preview, valor_pago: "1083.00", multa_sugerida: "1083.00", voucher_sugerido: "0.00", ja_retirada: true };
+
+  it("a regra explica que não há crédito automático", () => {
+    const rule = cancellationRule({ preview: retirada, contract: null });
+    expect(rule.text).toBe(
+      "O cliente já retirou a roupa: não há crédito automático da cláusula 3. A loja retém o valor pago; informe um voucher só se foi combinado com o cliente."
+    );
+    expect(rule.text).not.toMatch(/vira crédito/);
+  });
+
+  it("os padrões marcam a OS como retirada e sugerem voucher zero", () => {
+    expect(cancellationDefaults(retirada)).toMatchObject({ jaRetirada: true, voucher: 0, multaSugerida: 1083 });
+    expect(cancellationDefaults(preview).jaRetirada).toBe(false);
+  });
+});

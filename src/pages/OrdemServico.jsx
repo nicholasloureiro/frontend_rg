@@ -574,7 +574,7 @@ const OrdemServico = () => {
   const handleSelectOrder = (order) => {
     setSelectedOrder(order);
     // A closed OS opened by an admin to fix data keeps its attendant as is.
-    const attendant = isOrderReadOnly(order)
+    const attendant = isOrderReadOnly(order, location.state?.phase)
       ? { employeeId: order.ordem_servico?.employee_id ?? null, preselected: false }
       : preselectAttendant(order.ordem_servico?.employee_id, user);
     const mappedData = { ...orderToForm(order), employeeId: attendant.employeeId };
@@ -1523,9 +1523,10 @@ const OrdemServico = () => {
     return brand ? capitalizeText(brand.description) : "";
   };
 
-  // Finalized, refused and cancelled orders: read-only for staff; an admin
-  // may correct them (the backend saves without changing the phase).
-  const isClosed = isOrderReadOnly(selectedOrder);
+  // Finalized, refused and cancelled orders: read-only for staff (the API
+  // answers 403 to their saves); an admin may correct them (the backend saves
+  // without changing the phase). The detail has no phase, so the list's counts.
+  const isClosed = isOrderReadOnly(selectedOrder, location.state?.phase);
   const isReadOnly = isClosed && !isAdministrator;
   const contractForPrint = selectedOrder?.contrato || currentContract;
   const previewPayments = previewPaymentRows({
