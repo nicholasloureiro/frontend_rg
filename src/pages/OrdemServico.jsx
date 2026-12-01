@@ -41,7 +41,8 @@ import EventPicker from "../components/osb/EventPicker";
 import { emptyPaymentRow, validatePaymentRows } from "../utils/paymentRows";
 import { sinalRowsFromOrder, sinalRowsToForms } from "../utils/sinalRows";
 import { toNumber } from "../utils/money";
-import { correctionSavesAsDraft, wizardJump } from "../utils/contractView";
+import { correctionSavesAsDraft, orderPhase, wizardJump } from "../utils/contractView";
+import { correctionPayload, validateCorrection } from "../utils/osCorrection";
 import { toastSuccess } from "../utils/swal";
 import { getCurrentContract } from "../services/contractService";
 
@@ -493,9 +494,18 @@ const OrdemServico = () => {
     setInputValues(mappedData);
     setSinalRows(sinal.rows);
     setOtherPaid(sinal.otherPaid);
-    setCurrentStep(wizardJump(location.search).step);
+    const startStep = wizardJump(location.search).step;
+    visitedStepsRef.current = new Set([startStep]);
+    setCurrentStep(startStep);
     setShowForm(true);
   };
+
+  // Steps opened since the OS loaded: a correction from the contract checks
+  // and sends only these (see osCorrection).
+  const visitedStepsRef = useRef(new Set([0]));
+  useEffect(() => {
+    visitedStepsRef.current.add(currentStep);
+  }, [currentStep]);
 
   useEffect(() => {
     if (!selectedOrder || selectedOrder.contrato || currentContract) return undefined;
@@ -676,27 +686,41 @@ const OrdemServico = () => {
   // pending OS to production (see correctionSavesAsDraft).
   const handleSaveCorrection = async () => {
     if (!selectedOrder || submittingRef.current) return;
-    const invalid = firstInvalidStep();
+    const draft = correctionSavesAsDraft(selectedOrder, location.state?.phase, {
+      sale: ["Venda", "Compra"].includes(formData.tipoPagamento),
+    });
+    const visited = [...visitedStepsRef.current];
+    const pagamentoRowsError = validateStep(5).sinalRows;
+    const invalid = validateCorrection(inputValues, {
+      visited,
+      draft,
+      closed: ["FINALIZADO", "RECUSADA", "CANCELADA"].includes(
+        location.state?.phase || orderPhase(selectedOrder)
+      ),
+      items,
+      sinalForms,
+      extraErrors: pagamentoRowsError ? { 5: { sinalRows: pagamentoRowsError } } : {},
+    });
     if (invalid) {
       setCurrentStep(invalid.step);
       setValidationErrors(invalid.errors);
       return;
     }
-    const draft = correctionSavesAsDraft(selectedOrder, location.state?.phase, {
-      sale: ["Venda", "Compra"].includes(formData.tipoPagamento),
-    });
     submittingRef.current = true;
     setLoading(true);
     try {
-      const payload = buildOsPayload({
-        form: formData,
-        items,
-        sinalForms,
-        draft,
-        keepStoredSinal: sameSinal(storedSinalRef.current, sinalForms),
-        otherPaid,
-        isAdmin: isAdministrator,
-      });
+      const payload = correctionPayload(
+        buildOsPayload({
+          form: formData,
+          items,
+          sinalForms,
+          draft,
+          keepStoredSinal: sameSinal(storedSinalRef.current, sinalForms),
+          otherPaid,
+          isAdmin: isAdministrator,
+        }),
+        visited
+      );
       await serviceOrderService.updateServiceOrder(selectedOrder.id, payload, draft);
       storedSinalRef.current = sinalForms;
       toastSuccess(`OS #${selectedOrder.id} salva`);
