@@ -43,6 +43,7 @@ import { sinalRowsFromOrder, sinalRowsToForms } from "../utils/sinalRows";
 import { toNumber } from "../utils/money";
 import { correctionSavesAsDraft, orderPhase, wizardJump } from "../utils/contractView";
 import { correctionPayload, validateCorrection } from "../utils/osCorrection";
+import { saveWarnings, saveWarningsAlert, validationDetailLines } from "../utils/saveFeedback";
 import { toastSuccess } from "../utils/swal";
 import { getCurrentContract } from "../services/contractService";
 
@@ -536,20 +537,41 @@ const OrdemServico = () => {
 
   // The backend rejects bad CPFs with a pt-BR message; show it and send the
   // attendant back to the Cliente step where the field lives.
-  const showSaveError = (error, fallback) => {
+  const showSaveError = (error, fallback, payload) => {
     const message = apiErrorMessage(error);
     if (isCpfErrorMessage(message)) {
       setValidationErrors({ cpf: message });
       setCurrentStep(0);
     }
+    // "Dados inválidos" alone does not say which field to shorten.
+    const details = validationDetailLines(error, payload);
+    const body = details.length
+      ? {
+          title: "Nada foi salvo. Confira estes campos",
+          html: saveWarningsAlert(details.map((line) => ({ code: "campo", message: line }))).html,
+        }
+      : { title: "Erro!", text: message || fallback };
     Swal.fire({
       icon: "error",
-      title: "Erro!",
-      text: message || fallback,
+      ...body,
       ...(message
         ? { confirmButtonText: "OK", confirmButtonColor: "#d33" }
         : { timer: 3000, showConfirmButton: false }),
     });
+  };
+
+  // Shows what the server did not store and sends the attendant to the CPF
+  // when that is what was dropped. Returns true when there was something.
+  const showSaveWarnings = (response) => {
+    const warnings = saveWarnings(response);
+    if (warnings.length === 0) return false;
+    const cpfWarning = warnings.find((w) => w.field === "cpf");
+    if (cpfWarning) {
+      setValidationErrors({ cpf: cpfWarning.message });
+      setCurrentStep(0);
+    }
+    Swal.fire({ ...saveWarningsAlert(warnings), confirmButtonText: "Entendi", confirmButtonColor: "#1F3B4D" });
+    return true;
   };
 
   // Função para finalizar a OS
@@ -594,8 +616,9 @@ const OrdemServico = () => {
 
     submittingRef.current = true;
     setLoading(true);
+    let payload;
     try {
-      const payload = buildOsPayload({
+      payload = buildOsPayload({
         form: formData,
         items,
         sinalForms,
@@ -603,10 +626,11 @@ const OrdemServico = () => {
         otherPaid,
         isAdmin: isAdministrator,
       });
-      await serviceOrderService.updateServiceOrder(selectedOrder.id, payload);
+      const response = await serviceOrderService.updateServiceOrder(selectedOrder.id, payload);
       if (payload.ordem_servico.pagamento.sinal.pagamentos) {
         await refreshSinalAfterSave(selectedOrder.id, sinalForms);
       }
+      if (showSaveWarnings(response)) return;
       Swal.fire({
         icon: "success",
         title: "Sucesso!",
@@ -625,7 +649,8 @@ const OrdemServico = () => {
       console.error("Erro ao salvar ordem de serviço:", error);
       showSaveError(
         error,
-        "Não foi possível salvar a ordem de serviço. Verifique sua conexão e tente novamente."
+        "Não foi possível salvar a ordem de serviço. Verifique sua conexão e tente novamente.",
+        payload
       );
     } finally {
       submittingRef.current = false;
@@ -637,8 +662,9 @@ const OrdemServico = () => {
     if (!selectedOrder || submittingRef.current) return;
     submittingRef.current = true;
     setLoading(true);
+    let payload;
     try {
-      const payload = buildOsPayload({
+      payload = buildOsPayload({
         form: formData,
         items,
         sinalForms,
@@ -647,10 +673,11 @@ const OrdemServico = () => {
         otherPaid,
         isAdmin: isAdministrator,
       });
-      await serviceOrderService.updateServiceOrder(selectedOrder.id, payload, true);
+      const response = await serviceOrderService.updateServiceOrder(selectedOrder.id, payload, true);
       if (payload.ordem_servico.pagamento.sinal.pagamentos) {
         await refreshSinalAfterSave(selectedOrder.id, sinalForms);
       }
+      if (showSaveWarnings(response)) return;
       Swal.fire({
         icon: "success",
         title: "Rascunho salvo!",
@@ -660,7 +687,7 @@ const OrdemServico = () => {
       });
     } catch (error) {
       console.error("Erro ao salvar rascunho:", error);
-      showSaveError(error, "Não foi possível salvar o rascunho.");
+      showSaveError(error, "Não foi possível salvar o rascunho.", payload);
     } finally {
       submittingRef.current = false;
       setLoading(false);
@@ -708,8 +735,9 @@ const OrdemServico = () => {
     }
     submittingRef.current = true;
     setLoading(true);
+    let payload;
     try {
-      const payload = correctionPayload(
+      payload = correctionPayload(
         buildOsPayload({
           form: formData,
           items,
@@ -721,13 +749,16 @@ const OrdemServico = () => {
         }),
         visited
       );
-      await serviceOrderService.updateServiceOrder(selectedOrder.id, payload, draft);
+      const response = await serviceOrderService.updateServiceOrder(selectedOrder.id, payload, draft);
       storedSinalRef.current = sinalForms;
+      // Something was not stored: stay here so it can be fixed, instead of
+      // returning to a contract that still shows the old value.
+      if (showSaveWarnings(response)) return;
       toastSuccess(`OS #${selectedOrder.id} salva`);
       openContract();
     } catch (error) {
       console.error("Erro ao salvar correção:", error);
-      showSaveError(error, "Não foi possível salvar a OS. Tente novamente.");
+      showSaveError(error, "Não foi possível salvar a OS. Tente novamente.", payload);
     } finally {
       submittingRef.current = false;
       setLoading(false);

@@ -185,3 +185,15 @@ describe('AcessoriosStep', () => {
     expect(screen.queryByLabelText('Gravata vendido')).not.toBeInTheDocument()
   })
 })
+
+describe('limite de texto dos campos livres', () => {
+  it('Extras da peça aceita no máximo 1000 caracteres, como a coluna do servidor', () => {
+    render(<Harness tipo="paleto" initial={[createItem('paleto')]} />)
+    expect(screen.getByLabelText('Extras — Paletó 1')).toHaveAttribute('maxLength', '1000')
+  })
+
+  it('Descrição do acessório aceita no máximo 1000 caracteres', () => {
+    render(<Harness step={AcessoriosStep} initial={[createItem('gravata')]} />)
+    expect(screen.getByLabelText('Descrição da gravata')).toHaveAttribute('maxLength', '1000')
+  })
+})

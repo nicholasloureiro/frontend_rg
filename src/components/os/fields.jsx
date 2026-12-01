@@ -1,5 +1,6 @@
 import React from "react";
 import CustomSelect from "../CustomSelect";
+import { ITEM_TEXT_LIMITS } from "../../utils/saveFeedback";
 
 // Small building blocks shared by the item cards, so every card lays out and
 // labels its fields the same way.
@@ -53,6 +54,7 @@ export const ExtrasField = ({ value, onChange, itemName }) => (
       onChange={(e) => onChange(e.target.value)}
       placeholder="Observações extras"
       aria-label={`Extras — ${itemName}`}
+      maxLength={ITEM_TEXT_LIMITS.extras}
     />
   </Field>
 );

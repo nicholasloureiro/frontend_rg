@@ -3,6 +3,7 @@ import CustomSelect from "../CustomSelect";
 import { ACCESSORIES } from "../../utils/osItems";
 import { CheckLabel } from "./fields";
 import { CINTO_OPTIONS, SAPATO_OPTIONS } from "./itemOptions";
+import { ACCESSORY_TEXT_LIMITS } from "../../utils/saveFeedback";
 import "./OsItems.css";
 
 // Fields shown under each accessory, in form order. Cinto's comprimento and
@@ -83,6 +84,7 @@ function renderField(spec, item, update, options) {
           onChange={(e) => set(e.target.value)}
           placeholder={spec.placeholder}
           aria-label={spec.ariaLabel}
+          maxLength={ACCESSORY_TEXT_LIMITS[spec.field]}
           disabled={disabled}
         />
       );
