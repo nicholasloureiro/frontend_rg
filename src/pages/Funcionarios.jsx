@@ -9,6 +9,7 @@ import { capitalizeText } from "../utils/capitalizeText";
 import PhoneInput from "react-phone-number-input";
 import ptBR from "react-phone-number-input/locale/pt-BR";
 import Swal from "sweetalert2";
+import { escapeHtml } from "../utils/swal";
 import "../styles/Funcionarios.css";
 import Header from "../components/Header";
 import Button from "../components/Button";
@@ -144,7 +145,7 @@ const Funcionarios = () => {
           icon: "success",
           title: "Funcionário cadastrado!",
           html: `<p>O funcionário foi cadastrado com sucesso.</p>
-                 <p style="font-weight:bold;color:#CBA135;font-size:18px;">Senha gerada: <span style="background:#fff3cd;padding:4px 8px;border-radius:4px;">${response.password}</span></p>
+                 <p style="font-weight:bold;color:#CBA135;font-size:18px;">Senha gerada: <span style="background:#fff3cd;padding:4px 8px;border-radius:4px;">${escapeHtml(response.password)}</span></p>
                  <p style="color:#b91c1c;">Guarde esta senha com cuidado!<br/>Ela é exibida apenas agora e não poderá ser recuperada depois.</p>`,
           showConfirmButton: true,
           confirmButtonText: "Fechar",

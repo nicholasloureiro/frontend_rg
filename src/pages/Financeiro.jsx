@@ -22,7 +22,7 @@ import {
 } from '../utils/paymentMethods';
 import { buildPaymentEntryPatch, entryDateParts, methodCards, normalizeFinanceSummary, transactionKey } from '../utils/financeTransactions';
 import { apiErrorMessage } from '../utils/apiError';
-import { appSwal, confirmDestructive } from '../utils/swal';
+import { appSwal, confirmDestructive, escapeHtml } from '../utils/swal';
 
 const methodAccentClass = {
   dinheiro: 'cash',
@@ -246,8 +246,6 @@ const ManualPaymentForm = ({ sink, allowParcelas }) => {
     </div>
   );
 };
-
-const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const Financeiro = () => {
   const { user, isLoading } = useAuth();

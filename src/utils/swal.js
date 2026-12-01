@@ -28,7 +28,10 @@ export function confirmOptions({
   icon,
 } = {}) {
   return {
-    title,
+    // SweetAlert renders `title` as markup and titles here carry names staff typed (clients,
+    // employees, reasons, vouchers): `titleText` keeps them text. Only an explicit `html` is markup,
+    // and whoever builds it escapes the data with escapeHtml.
+    titleText: title,
     ...(html ? { html } : { text }),
     icon: icon || (destructive ? "warning" : "question"),
     showCancelButton: true,
@@ -61,14 +64,17 @@ export const TOAST_OPTIONS = {
   timerProgressBar: true,
 };
 
+// Titles below often carry a name or a server message (which may echo a name), so they go in as
+// text — `title` would run them as HTML.
 // A success that needs no decision should not stop the attendant with "OK".
-export const toastSuccess = (title) => appSwal.fire({ ...TOAST_OPTIONS, icon: "success", title });
+export const toastSuccess = (title) =>
+  appSwal.fire({ ...TOAST_OPTIONS, icon: "success", titleText: title });
 
 export const alertError = (title = "Não foi possível concluir", text) =>
-  appSwal.fire({ icon: "error", title, text, confirmButtonText: "Entendi" });
+  appSwal.fire({ icon: "error", titleText: title, text, confirmButtonText: "Entendi" });
 
 export const alertWarning = (title, text) =>
-  appSwal.fire({ icon: "warning", title, text, confirmButtonText: "Entendi" });
+  appSwal.fire({ icon: "warning", titleText: title, text, confirmButtonText: "Entendi" });
 
 // Swal `html` renders markup; names typed by staff must not become tags.
 export const escapeHtml = (value) =>

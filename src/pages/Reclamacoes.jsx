@@ -333,7 +333,7 @@ function ReclamacoesContent({ isAdmin, user }) {
   const onDelete = async (c) => {
     const ok = await confirmDestructive({
       title: "Excluir este registro?",
-      html: `${KIND_LABELS[c.kind] || "Registro"} de <b>${formatDateBR(c.date)}</b>${c.employee_name ? ` (${escapeHtml(c.employee_name)})` : ""}:<br/><i>${escapeHtml(String(c.relato || "").slice(0, 120))}</i><br/>Ele sai da lista e dos gráficos. Não dá para desfazer.`,
+      html: `${KIND_LABELS[c.kind] || "Registro"} de <b>${escapeHtml(formatDateBR(c.date))}</b>${c.employee_name ? ` (${escapeHtml(c.employee_name)})` : ""}:<br/><i>${escapeHtml(String(c.relato || "").slice(0, 120))}</i><br/>Ele sai da lista e dos gráficos. Não dá para desfazer.`,
       confirmText: "Excluir registro",
       cancelText: "Manter",
     });
