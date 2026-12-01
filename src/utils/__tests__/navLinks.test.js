@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { getNavLinks, isAdmin, personTypeOf, ADMIN_ONLY_PATHS } from "../navLinks";
+import {
+  getNavLinks,
+  isAdmin,
+  personTypeOf,
+  splitPhoneLinks,
+  ADMIN_ONLY_PATHS,
+  PHONE_FIXED_PATHS,
+} from "../navLinks";
 
 const paths = (links) => links.map((l) => l.to);
 
@@ -43,6 +50,38 @@ describe("getNavLinks", () => {
     const a = getNavLinks("ADMINISTRADOR");
     a[0].label = "x";
     expect(getNavLinks("ADMINISTRADOR")[0].label).not.toBe("x");
+  });
+});
+
+describe("labels", () => {
+  it("names the dashboard 'Painel' and gives Ordens a short phone label", () => {
+    const links = getNavLinks("ATENDENTE");
+    expect(links.find((l) => l.to === "/dashboard").label).toBe("Painel");
+    const ordens = links.find((l) => l.to === "/ordens");
+    expect(ordens.label).toBe("Ordens de serviço");
+    expect(ordens.shortLabel).toBe("Ordens");
+  });
+});
+
+describe("splitPhoneLinks", () => {
+  it("keeps Painel, Triagem, Ordens and Clientes on the phone bar for every role", () => {
+    for (const role of ["ATENDENTE", "ADMINISTRADOR"]) {
+      const { fixed } = splitPhoneLinks(getNavLinks(role), "/dashboard");
+      expect(paths(fixed)).toEqual(PHONE_FIXED_PATHS);
+    }
+  });
+
+  it("puts every admin page behind 'Mais' on phones", () => {
+    const { more } = splitPhoneLinks(getNavLinks("ADMINISTRADOR"), "/dashboard");
+    for (const p of ADMIN_ONLY_PATHS) expect(paths(more)).toContain(p);
+  });
+
+  it("lights 'Mais' only when the current page lives inside it", () => {
+    const links = getNavLinks("ADMINISTRADOR");
+    expect(splitPhoneLinks(links, "/vouchers").isInMore).toBe(true);
+    expect(splitPhoneLinks(links, "/eventos/12").isInMore).toBe(true);
+    expect(splitPhoneLinks(links, "/ordens").isInMore).toBe(false);
+    expect(splitPhoneLinks(links, "/triagem").isInMore).toBe(false);
   });
 });
 

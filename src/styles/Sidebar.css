@@ -533,3 +533,30 @@
         flex-shrink: 0;
     }
 }
+
+/* "Mais" lights up like any active link when the current page lives in it. */
+#sidebar-more-toggle.active .sidebar-more-button {
+    background-color: var(--color-accent-dark, #163042);
+    box-shadow: inset 0 -3px 0 #cba135;
+}
+#sidebar-more-toggle:focus-visible .sidebar-more-button {
+    outline: 2px solid #fbfbfb;
+    outline-offset: -2px;
+}
+
+/* Four fixed links + "Mais" must fit beside the profile at 390px. */
+@media (max-width: 450px) {
+    .sidebar.mobile-footer .sidebar-link {
+        min-width: 52px !important;
+        padding-left: 4px !important;
+        padding-right: 4px !important;
+        margin-left: 1px !important;
+        margin-right: 1px !important;
+    }
+    .sidebar-more-button {
+        min-width: 52px;
+        padding-left: 4px;
+        padding-right: 4px;
+        margin: 0 1px;
+    }
+}

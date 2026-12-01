@@ -1,5 +1,15 @@
 import { describe, it, expect } from 'vitest'
-import { ACCESSORIES, selectedAccessoryKeys, joinFilled } from '../osItems'
+import {
+  ACCESSORIES,
+  selectedAccessoryKeys,
+  joinFilled,
+  createItem,
+  isItemEmpty,
+  itemsReducer,
+  itemLabel,
+  copySuitAttrs,
+  suitSourceFor,
+} from '../osItems'
 
 describe('ACCESSORIES', () => {
   it('lista os acessórios na ordem do formulário, com meia', () => {
@@ -35,5 +45,175 @@ describe('joinFilled', () => {
 
   it('aceita separador próprio', () => {
     expect(joinFilled(['a', 'b'], ' · ')).toBe('a · b')
+  })
+})
+
+const ofType = (items, tipo) => items.filter((i) => i.tipo === tipo)
+
+describe('createItem', () => {
+  it('cria item vazio com uid único', () => {
+    const a = createItem('paleto')
+    const b = createItem('paleto')
+    expect(a.uid).not.toBe(b.uid)
+    expect(a).toMatchObject({
+      tipo: 'paleto',
+      numero: '',
+      cor: '',
+      marca: '',
+      ajuste: '',
+      ajusteAtivo: false,
+      extras: '',
+      descricao: '',
+      extensor: false,
+      venda: false,
+      conjunto: 1,
+    })
+  })
+
+  it('aceita atributos iniciais', () => {
+    expect(createItem('gravata', { cor: 'Azul' }).cor).toBe('Azul')
+  })
+})
+
+describe('isItemEmpty', () => {
+  it('item recém-criado é vazio', () => {
+    expect(isItemEmpty(createItem('camisa'))).toBe(true)
+  })
+
+  it('qualquer campo preenchido conta', () => {
+    expect(isItemEmpty(createItem('calca', { perna: '104' }))).toBe(false)
+    expect(isItemEmpty(createItem('gravata', { descricao: 'lisa' }))).toBe(false)
+  })
+
+  it('ajuste só conta quando marcado', () => {
+    expect(isItemEmpty(createItem('paleto', { ajuste: '2' }))).toBe(true)
+    expect(isItemEmpty(createItem('paleto', { ajuste: '2', ajusteAtivo: true }))).toBe(false)
+  })
+})
+
+describe('itemLabel', () => {
+  it('numera peças do traje pela ordem do tipo', () => {
+    const items = [createItem('paleto'), createItem('calca'), createItem('paleto')]
+    expect(itemLabel(items[0], items)).toBe('Paletó 1')
+    expect(itemLabel(items[2], items)).toBe('Paletó 2')
+    expect(itemLabel(items[1], items)).toBe('Calça 1')
+  })
+
+  it('acessório leva só o nome', () => {
+    const items = [createItem('lenco')]
+    expect(itemLabel(items[0], items)).toBe('Lenço')
+  })
+})
+
+describe('itemsReducer', () => {
+  it('add acrescenta no fim e numera o conjunto por tipo', () => {
+    let s = itemsReducer([], { type: 'add', tipo: 'paleto' })
+    s = itemsReducer(s, { type: 'add', tipo: 'paleto' })
+    expect(ofType(s, 'paleto').map((i) => i.conjunto)).toEqual([1, 2])
+  })
+
+  it('remove tira o item e renumera os seguintes', () => {
+    let s = [createItem('paleto'), createItem('paleto'), createItem('paleto')]
+    s = itemsReducer(s, { type: 'hydrate', items: s })
+    s = itemsReducer(s, { type: 'remove', uid: s[0].uid })
+    expect(s).toHaveLength(2)
+    expect(s.map((i) => i.conjunto)).toEqual([1, 2])
+  })
+
+  it('update mescla campos só no item indicado', () => {
+    const s0 = [createItem('camisa'), createItem('camisa')]
+    const s = itemsReducer(s0, { type: 'update', uid: s0[1].uid, changes: { cor: 'Branca' } })
+    expect(s.map((i) => i.cor)).toEqual(['', 'Branca'])
+  })
+
+  it('toggleType liga um acessório uma vez e desliga todos do tipo', () => {
+    let s = itemsReducer([], { type: 'toggleType', tipo: 'gravata', on: true })
+    s = itemsReducer(s, { type: 'toggleType', tipo: 'gravata', on: true })
+    expect(ofType(s, 'gravata')).toHaveLength(1)
+    s = itemsReducer(s, { type: 'toggleType', tipo: 'gravata', on: false })
+    expect(s).toEqual([])
+  })
+
+  it('hydrate troca a lista inteira mantendo a ordem', () => {
+    const items = [createItem('calca'), createItem('paleto')]
+    const s = itemsReducer([createItem('gravata')], { type: 'hydrate', items })
+    expect(s.map((i) => i.tipo)).toEqual(['calca', 'paleto'])
+  })
+
+  it('setSold liga venda só nos uids escolhidos', () => {
+    const s0 = [createItem('paleto'), createItem('gravata')]
+    const s = itemsReducer(s0, { type: 'setSold', uids: [s0[1].uid] })
+    expect(s.map((i) => i.venda)).toEqual([false, true])
+  })
+})
+
+describe('replicar cor e marca do paletó na calça', () => {
+  const paletos = () => [
+    createItem('paleto', { cor: 'Preto', marca: '3' }),
+    createItem('paleto', { cor: 'Azul', marca: '4' }),
+  ]
+
+  it('suitSourceFor usa o paletó de mesmo índice, senão o primeiro', () => {
+    const items = [...paletos(), createItem('calca'), createItem('calca'), createItem('calca')]
+    const calcas = ofType(items, 'calca')
+    expect(suitSourceFor(items, calcas[0]).cor).toBe('Preto')
+    expect(suitSourceFor(items, calcas[1]).cor).toBe('Azul')
+    expect(suitSourceFor(items, calcas[2]).cor).toBe('Preto')
+    expect(suitSourceFor([calcas[0]], calcas[0])).toBeNull()
+  })
+
+  it('copySuitAttrs copia só cor e marca', () => {
+    const calca = createItem('calca', { cintura: '88' })
+    expect(copySuitAttrs(calca, paletos()[1])).toMatchObject({
+      cor: 'Azul',
+      marca: '4',
+      cintura: '88',
+    })
+  })
+
+  it('calça nova já vem com cor e marca do paletó correspondente', () => {
+    let s = itemsReducer([], { type: 'hydrate', items: paletos() })
+    s = itemsReducer(s, { type: 'add', tipo: 'calca' })
+    s = itemsReducer(s, { type: 'add', tipo: 'calca' })
+    expect(ofType(s, 'calca').map((c) => [c.cor, c.marca])).toEqual([
+      ['Preto', '3'],
+      ['Azul', '4'],
+    ])
+  })
+
+  it('enquanto a calça não foi mexida, acompanha o paletó', () => {
+    let s = itemsReducer([], { type: 'add', tipo: 'paleto' })
+    s = itemsReducer(s, { type: 'add', tipo: 'calca' })
+    const paleto = ofType(s, 'paleto')[0]
+    s = itemsReducer(s, { type: 'update', uid: paleto.uid, changes: { cor: 'Cinza', marca: '7' } })
+    expect(ofType(s, 'calca')[0]).toMatchObject({ cor: 'Cinza', marca: '7' })
+  })
+
+  it('depois que o atendente escolhe a cor da calça, ela não muda mais sozinha', () => {
+    let s = itemsReducer([], { type: 'add', tipo: 'paleto' })
+    s = itemsReducer(s, { type: 'add', tipo: 'calca' })
+    const calca = ofType(s, 'calca')[0]
+    s = itemsReducer(s, { type: 'update', uid: calca.uid, changes: { cor: 'Bege' } })
+    const paleto = ofType(s, 'paleto')[0]
+    s = itemsReducer(s, { type: 'update', uid: paleto.uid, changes: { cor: 'Preto', marca: '3' } })
+    expect(ofType(s, 'calca')[0]).toMatchObject({ cor: 'Bege', marca: '' })
+  })
+
+  it('copyFromPaleto copia de novo e volta a acompanhar', () => {
+    let s = itemsReducer([], { type: 'hydrate', items: paletos() })
+    s = itemsReducer(s, { type: 'add', tipo: 'calca' })
+    const calca = ofType(s, 'calca')[0]
+    s = itemsReducer(s, { type: 'update', uid: calca.uid, changes: { cor: 'Bege' } })
+    s = itemsReducer(s, { type: 'copyFromPaleto', uid: calca.uid })
+    expect(ofType(s, 'calca')[0]).toMatchObject({ cor: 'Preto', marca: '3', seguePaleto: true })
+  })
+
+  it('carregar uma OS não reescreve calças já gravadas', () => {
+    const items = [
+      createItem('paleto', { cor: 'Preto', marca: '3' }),
+      createItem('calca', { cor: 'Cinza', marca: '9', seguePaleto: false }),
+    ]
+    const s = itemsReducer([], { type: 'hydrate', items })
+    expect(ofType(s, 'calca')[0]).toMatchObject({ cor: 'Cinza', marca: '9' })
   })
 })

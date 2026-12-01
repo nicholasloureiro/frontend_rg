@@ -6,7 +6,7 @@ import EditingProfile from './EditingProfile';
 import { useAuth } from '../hooks/useAuth';
 import { logout as logoutService } from '../services/authService';
 import { capitalizeText } from '../utils/capitalizeText';
-import { getNavLinks } from '../utils/navLinks';
+import { getNavLinks, splitPhoneLinks } from '../utils/navLinks';
 import logo from '../assets/logo.png';
 
 import '../styles/Sidebar.css';
@@ -58,23 +58,13 @@ const Sidebar = ({ setSideOpen }) => {
     return null;
   };
 
-  // Links de navegação, filtrados pelo papel do usuário
+  // Links de navegação, filtrados pelo papel do usuário (fonte única em navLinks.js)
   const navLinks = getNavLinks(getPersonType());
-
-  // Número de links visíveis em telas pequenas
-  const getVisibleLinksCount = () => {
-    if (window.innerWidth < 380) return 2;
-    if (window.innerWidth < 450) return 3;
-    if (window.innerWidth < 520) return 4;
-    if (window.innerWidth < 610) return 5;
-    if (window.innerWidth < 695) return 6;
-    // With the admin pages the full list no longer fits one bottom-bar row on
-    // tablets, so the rest goes behind "Mais" there too.
-    if (window.innerWidth < 1000) return 8;
-    return navLinks.length;
-  };
-
-  const [visibleLinksCount, setVisibleLinksCount] = useState(getVisibleLinksCount());
+  const {
+    fixed: mobileFixedLinks,
+    more: mobileMoreLinks,
+    isInMore,
+  } = splitPhoneLinks(navLinks, location.pathname);
 
   // Detecta mudanças no tamanho da tela
   useEffect(() => {
@@ -83,7 +73,6 @@ const Sidebar = ({ setSideOpen }) => {
       const smallMobile = window.innerWidth < 1000;
       setIsMobile(mobile);
       setIsSmallMobile(smallMobile);
-      setVisibleLinksCount(getVisibleLinksCount());
       if (mobile && isCollapsed) {
         setIsCollapsed(false);
       }
@@ -280,32 +269,34 @@ const Sidebar = ({ setSideOpen }) => {
         <div className={`nav sidebar-options ${isMobile ? 'flex-row' : 'flex-column'}`}>
           {isSmallMobile ? (
             <>
-              {navLinks.slice(0, visibleLinksCount).map((link) => (
+              {mobileFixedLinks.map((link) => (
                 <SidebarLink
                   key={link.to}
                   to={link.to}
                   iconBoot={link.iconBoot}
-                  label={link.label}
+                  label={link.shortLabel || link.label}
                   onClick={toggleSidebar}
                 />
               ))}
               
-              {visibleLinksCount < navLinks.length && (
+              {mobileMoreLinks.length > 0 && (
                 <div id="sidebar-more-dropdown" className="sidebar-more-container dropdown">
-                  <div
+                  <button
+                    type="button"
                     id="sidebar-more-toggle"
-                    className="sidebar-more-toggle dropdown-toggle"
+                    className={`sidebar-more-toggle dropdown-toggle ${isInMore ? 'active' : ''}`}
                     data-bs-toggle="dropdown"
                     aria-expanded="false"
+                    aria-label={isInMore ? 'Mais opções (página atual está aqui)' : 'Mais opções'}
                   >
                     <div className="sidebar-more-button">
-                      <i className="bi bi-three-dots"></i>
+                      <i className="bi bi-three-dots" aria-hidden="true"></i>
                       <span>Mais</span>
                     </div>
-                  </div>
+                  </button>
 
                   <ul id="sidebar-more-menu" className="sidebar-more-menu dropdown-menu dropdown-menu-end">
-                    {navLinks.slice(visibleLinksCount).map((link) => {
+                    {mobileMoreLinks.map((link) => {
                       const isActive = location.pathname.includes(link.to);
                       return (
                         <li 

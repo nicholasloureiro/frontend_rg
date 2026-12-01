@@ -84,3 +84,10 @@ export function formatMonthLabel(value) {
   if (month < 1 || month > 12) return "";
   return `${MESES[month - 1]}/${match[1].slice(2)}`;
 }
+
+// The date pickers hand back a local Date; toISOString() would shift it to
+// UTC, so the YYYY-MM-DD sent to the API is built from local fields.
+export function toLocalIsoDate(date) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}

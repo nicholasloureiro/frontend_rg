@@ -1,18 +1,16 @@
 import Swal from "sweetalert2";
 
-// SweetAlert's default cancel button rendered white-on-white in this app (the
-// fixing CSS lived only in the lazily loaded Funcionarios.css). Explicit
-// colours here make both buttons readable on every screen that uses this mixin.
+// Screens passed cancelButtonColor "#ffffff" with SweetAlert's white text, so
+// "Cancelar" was invisible (the fixing CSS lived only in the lazily loaded
+// Funcionarios.css). One mixin keeps both buttons readable; the outline cancel
+// style lives once in index.css so screens that still call Swal directly are
+// fixed too.
 export const appSwal = Swal.mixin({
   confirmButtonColor: "#1F3B4D",
-  cancelButtonColor: "#e9ecef",
-  cancelButtonText: "Voltar",
+  cancelButtonText: "Cancelar",
   reverseButtons: true,
+  buttonsStyling: true,
   customClass: { cancelButton: "app-swal-cancel" },
-  didOpen: (popup) => {
-    const cancel = popup.querySelector(".swal2-cancel");
-    if (cancel) cancel.style.color = "#212529";
-  },
 });
 
 // Destructive confirmations start focused on the safe choice (Krug K34): an
@@ -64,3 +62,5 @@ export const escapeHtml = (value) =>
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
   );
+
+export default appSwal;

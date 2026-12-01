@@ -13,5 +13,8 @@ const SELECT_AREAS = [
 export function shouldSkipEnterAdvance(target) {
   if (!target) return true;
   if (target.tagName === "TEXTAREA") return true;
+  // Enter on a button must press that button (add/remove an item), not
+  // advance the wizard.
+  if (target.tagName === "BUTTON") return true;
   return typeof target.closest === "function" && target.closest(SELECT_AREAS) !== null;
 }

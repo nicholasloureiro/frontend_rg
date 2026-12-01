@@ -10,6 +10,7 @@ import { setSidebarState } from './store/slices/sidebarSlice'
 import { useAuth } from './hooks/useAuth'
 import 'react-phone-number-input/style.css';
 import './App.css'
+import { loginPathFor } from './utils/authRedirect';
 
 const Home = lazy(() => import('./pages/Home'))
 const Funcionarios = lazy(() => import('./pages/Funcionarios'))
@@ -60,7 +61,7 @@ function AppContent() {
           localStorage.removeItem('accessToken');
           localStorage.removeItem('refreshToken');
           localStorage.removeItem('userData');
-          navigate('/login', { replace: true });
+          navigate(loginPathFor(location), { replace: true });
         }
       } else {
       }

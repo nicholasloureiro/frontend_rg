@@ -24,7 +24,8 @@ export const clientService = {
     },
 
     // Listar todos os clientes com paginação e busca
-    listarTodos: async (params = {}) => {
+    // `signal` lets the list abort a stale search while the user keeps typing.
+    listarTodos: async (params = {}, { signal } = {}) => {
         try {
             const queryParams = new URLSearchParams();
             if (params.page) queryParams.append('page', params.page);
@@ -33,7 +34,7 @@ export const clientService = {
             
             const queryString = queryParams.toString();
             const url = `/api/v1/clients/list/${queryString ? `?${queryString}` : ''}`;
-            const response = await api.get(url);
+            const response = await api.get(url, { signal });
             return response.data;
         } catch (error) {
             console.error('Erro ao listar clientes:', error);

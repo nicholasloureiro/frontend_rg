@@ -1,11 +1,48 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import '../styles/EventoDetalhes.css';
+import '../styles/EventStatus.css';
+import '../styles/PhaseChip.css';
 import Header from '../components/Header';
 import eventService from '../services/eventService';
 import { capitalizeText } from '../utils/capitalizeText';
+import { parseLocalDate } from '../utils/dateTime';
+import { eventStatusInfo } from '../utils/eventStatus';
+import { phaseLabel, phaseClassName } from '../utils/orderPhases';
+import { formatCurrency } from '../utils/format';
+import { toNumber } from '../utils/money';
+import { apiErrorMessage } from '../utils/apiError';
+import { appSwal, confirmDestructive } from '../utils/swal';
 import Button from '../components/Button';
 import EditEventModal from '../components/EditEventModal';
+import LinkServiceOrderModal from '../components/LinkServiceOrderModal';
+
+// date_created / date_updated are real instants, so the browser's clock is right for them.
+const formatDateTime = (value) => {
+    if (!value) return '—';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '—';
+    return date.toLocaleString('pt-BR', {
+        timeZone: 'America/Sao_Paulo',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+};
+
+// event_date is a calendar day; new Date("YYYY-MM-DD") showed the previous day in Brazil.
+const formatEventDate = (value) => {
+    const date = parseLocalDate(value);
+    if (!date) return 'Sem data';
+    return date.toLocaleDateString('pt-BR', {
+        weekday: 'long',
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric',
+    });
+};
 
 const EventoDetalhes = () => {
     const { id } = useParams();
@@ -14,93 +51,58 @@ const EventoDetalhes = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
     const [showEditModal, setShowEditModal] = useState(false);
+    const [showLinkModal, setShowLinkModal] = useState(false);
+    const [unlinkingId, setUnlinkingId] = useState(null);
 
-    useEffect(() => {
-        if (id) {
-            loadEvento();
-        }
-    }, [id]);
-
-    const loadEvento = async () => {
-        setIsLoading(true);
+    const loadEvento = useCallback(async ({ silent = false } = {}) => {
+        if (!silent) setIsLoading(true);
         setError(null);
         try {
             const data = await eventService.buscarEventoPorId(id);
             setEvento(data);
-        } catch (error) {
-            console.error('Erro ao carregar evento:', error);
-            setError('Não foi possível carregar os detalhes do evento. Tente novamente.');
+        } catch (err) {
+            console.error('Erro ao carregar evento:', err);
+            setError('Não foi possível carregar os detalhes do evento.');
         } finally {
             setIsLoading(false);
         }
-    };
+    }, [id]);
 
-    const formatDate = (dateString) => {
-        if (!dateString) return '-';
-        const date = new Date(dateString);
-        return date.toLocaleDateString('pt-BR', {
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit'
+    useEffect(() => {
+        if (id) loadEvento();
+    }, [id, loadEvento]);
+
+    const handleVoltar = () => navigate('/eventos');
+
+    const handleUnlink = async (ordem) => {
+        const confirmed = await confirmDestructive({
+            title: `Desvincular a OS #${ordem.id}?`,
+            text: `A OS de ${capitalizeText(ordem.client_name) || 'cliente sem nome'} continua existindo, apenas deixa de pertencer a este evento.`,
+            confirmText: 'Desvincular OS',
         });
-    };
-
-    const formatEventDate = (dateString) => {
-        if (!dateString) return '-';
-        const date = new Date(dateString);
-        return date.toLocaleDateString('pt-BR', {
-            weekday: 'long',
-            day: '2-digit',
-            month: 'long',
-            year: 'numeric'
-        });
-    };
-
-    // Mapeamento de phases com cores e labels (igual ao ServiceOrderList)
-    const phaseMapping = [
-        { key: 'PENDENTE', label: 'PENDENTE', color: '#0095e2' },
-        { key: 'AGUARDANDO_RETIRADA', label: 'AGUARDANDO RETIRADA', color: '#e2d502' },
-        { key: 'AGUARDANDO_DEVOLUCAO', label: 'AGUARDANDO DEVOLUÇÃO', color: '#1c3b4d' },
-        { key: 'ATRASADO', label: 'ATRASADO', color: '#f44336' },
-        { key: 'RECUSADA', label: 'RECUSADA', color: '#9e9e9e' },
-        { key: 'FINALIZADO', label: 'FINALIZADO', color: '#4caf50' },
-    ];
-
-    const getStatusBadge = (phase) => {
-        const phaseInfo = phaseMapping.find(p => p.key === phase);
-        return (
-            <span>
-                {capitalizeText(phaseInfo?.label) || phase}
-            </span>
-        );
-    };
-
-
-    const handleVoltar = () => {
-        navigate('/eventos');
-    };
-
-    const handleEditEvent = () => {
-        setShowEditModal(true);
-    };
-
-    const handleCloseEditModal = () => {
-        setShowEditModal(false);
-    };
-
-    const handleEventUpdated = () => {
-        // Recarregar os dados do evento após a edição
-        loadEvento();
+        if (!confirmed) return;
+        setUnlinkingId(ordem.id);
+        try {
+            await eventService.desvincularOS(ordem.id);
+            await loadEvento({ silent: true });
+        } catch (err) {
+            appSwal.fire({
+                icon: 'error',
+                title: 'Não foi possível desvincular',
+                text: apiErrorMessage(err, 'Tente novamente em instantes.'),
+                confirmButtonText: 'Entendi',
+            });
+        } finally {
+            setUnlinkingId(null);
+        }
     };
 
     if (isLoading) {
         return (
             <>
-                <Header nomeHeader="Detalhes do Evento" />
+                <Header nomeHeader="Detalhes do evento" />
                 <div className="evento-detalhes-container">
-                    <div className="loading-state">
+                    <div className="loading-state" role="status">
                         <div className="spinner" style={{ color: 'var(--color-accent)' }}></div>
                         <p>Carregando detalhes do evento...</p>
                     </div>
@@ -109,22 +111,24 @@ const EventoDetalhes = () => {
         );
     }
 
-    if (error) {
+    if (error || !evento) {
         return (
             <>
-                <Header nomeHeader="Detalhes do Evento" />
+                <Header nomeHeader="Detalhes do evento" />
                 <div className="evento-detalhes-container">
-                    <div className="error-state">
-                        <i className="bi bi-exclamation-triangle"></i>
-                        <h3>Erro ao carregar evento</h3>
-                        <p>{error}</p>
+                    <div className="error-state" role="alert">
+                        <i className="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                        <h3>{error ? 'Erro ao carregar evento' : 'Evento não encontrado'}</h3>
+                        <p>{error || 'O evento solicitado não foi encontrado.'}</p>
                         <div className="error-actions">
-                            <button className="btn-retry" onClick={loadEvento}>
-                                <i className="bi bi-arrow-clockwise"></i>
-                                Tentar novamente
-                            </button>
-                            <button className="btn-back" onClick={handleVoltar}>
-                                <i className="bi bi-arrow-left"></i>
+                            {error && (
+                                <button type="button" className="btn-retry" onClick={() => loadEvento()}>
+                                    <i className="bi bi-arrow-clockwise" aria-hidden="true"></i>
+                                    Tentar novamente
+                                </button>
+                            )}
+                            <button type="button" className="btn-back" onClick={handleVoltar}>
+                                <i className="bi bi-arrow-left" aria-hidden="true"></i>
                                 Voltar para eventos
                             </button>
                         </div>
@@ -134,35 +138,19 @@ const EventoDetalhes = () => {
         );
     }
 
-    if (!evento) {
-        return (
-            <>
-                <Header nomeHeader="Detalhes do Evento" />
-                <div className="evento-detalhes-container">
-                    <div className="no-results">
-                        <i className="bi bi-calendar-event"></i>
-                        <h3>Evento não encontrado</h3>
-                        <p>O evento solicitado não foi encontrado.</p>
-                        <button className="btn-back" onClick={handleVoltar}>
-                            <i className="bi bi-arrow-left"></i>
-                            Voltar para eventos
-                        </button>
-                    </div>
-                </div>
-            </>
-        );
-    }
+    const status = eventStatusInfo(evento.status);
+    const ordens = Array.isArray(evento.service_orders) ? evento.service_orders : [];
 
     return (
         <>
-            <Header nomeHeader="Detalhes do Evento" />
+            <Header nomeHeader="Detalhes do evento" />
             <div className="evento-detalhes-container">
-                {/* Header com ações */}
                 <div className="evento-header">
-                    <Button text="Voltar para eventos" onClick={handleVoltar} variant="primary" iconName="arrow-left" iconPosition="left" />
+                    <button type="button" className="evento-back-link" onClick={handleVoltar}>
+                        <i className="bi bi-arrow-left" aria-hidden="true"></i> Voltar para eventos
+                    </button>
                 </div>
 
-                {/* Informações principais do evento */}
                 <div className="evento-info-card">
                     <div className="evento-info-header">
                         <div className="evento-title-section d-flex flex-row">
@@ -171,101 +159,106 @@ const EventoDetalhes = () => {
                             </h1>
                         </div>
                         <div className="evento-status">
-                            <span className={`status-badge status-${evento.status?.toLowerCase().replace(' ', '-') || 'open'}`}>
-                                {evento.status || 'Em Aberto'}
+                            <span className={`status-badge event-status ${status.className}`}>
+                                {status.label}
                             </span>
                         </div>
                         <div className="evento-actions" style={{ marginLeft: 'auto' }}>
-                            <Button text="Editar Evento" onClick={handleEditEvent} variant="primary" iconName="pencil" iconPosition="left" />
+                            <Button text="Editar evento" onClick={() => setShowEditModal(true)} variant="light" iconName="pencil" iconPosition="left" />
                         </div>
                     </div>
 
                     <div className="evento-description">
                         <h3>Descrição</h3>
-                        <p>{evento.description || 'Sem descrição disponível'}</p>
+                        <p>{evento.description || 'Sem descrição'}</p>
                     </div>
 
                     <div className="evento-metadata">
                         <div className="metadata-item">
-                            <i className="bi bi-calendar-event"></i>
+                            <i className="bi bi-calendar-event" aria-hidden="true"></i>
                             <div>
-                                <span className="metadata-label">Data do Evento</span>
+                                <span className="metadata-label">Data do evento</span>
                                 <span className="metadata-value">{formatEventDate(evento.event_date)}</span>
                             </div>
                         </div>
                         <div className="metadata-item">
-                            <i className="bi bi-calendar-plus"></i>
+                            <i className="bi bi-calendar-plus" aria-hidden="true"></i>
                             <div>
                                 <span className="metadata-label">Criado em</span>
-                                <span className="metadata-value">{formatDate(evento.date_created)}</span>
+                                <span className="metadata-value">{formatDateTime(evento.date_created)}</span>
                             </div>
                         </div>
                         <div className="metadata-item">
-                            <i className="bi bi-pencil"></i>
+                            <i className="bi bi-pencil" aria-hidden="true"></i>
                             <div>
                                 <span className="metadata-label">Atualizado em</span>
-                                <span className="metadata-value">{formatDate(evento.date_updated)}</span>
+                                <span className="metadata-value">{formatDateTime(evento.date_updated)}</span>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                {/* Lista de ordens de serviço */}
                 <div className="ordens-servico-card">
-                    <div className="card-header">
+                    <div className="card-header evento-os-header">
                         <h2>
-                            <i className="bi bi-clipboard-check"></i>
-                            Ordens de Serviço ({evento.service_orders_count || 0})
+                            <i className="bi bi-clipboard-check" aria-hidden="true"></i>
+                            Ordens de serviço ({evento.service_orders_count ?? ordens.length})
                         </h2>
+                        <Button
+                            text="Adicionar OS"
+                            variant="primary"
+                            iconName="plus"
+                            iconPosition="left"
+                            onClick={() => setShowLinkModal(true)}
+                        />
                     </div>
 
                     <div className="ordens-servico-content">
-                        {!evento.service_orders || evento.service_orders.length === 0 ? (
+                        {ordens.length === 0 ? (
                             <div className="no-ordens">
-                                <i className="bi bi-clipboard-x"></i>
-                                <p>Nenhuma ordem de serviço vinculada</p>
+                                <i className="bi bi-clipboard-x" aria-hidden="true"></i>
+                                <p>Nenhuma OS vinculada a este evento.</p>
                             </div>
                         ) : (
-                            <div className="ordens-servico-list">
-                                {evento.service_orders.map((ordem, index) => (
-                                    <div key={ordem.id || index} className="ordem-item" onClick={() => navigate(`/ordens/${ordem.id}`)}>
-                                        <div className="ordem-header">
-                                            <div className="ordem-numero d-flex flex-column">
-                                                <h4 className="ordem-numero-id mb-3">OS-{ordem.id}</h4>
-                                                <span className="ordem-cliente mb-2">Cliente: {capitalizeText(ordem.client_name)}</span>
-                                                <span className="ordem-cliente mb-2">Criado em: {formatDate(ordem.date_created)}</span>
-                                            </div>
-                                        </div>
-
-                                        <div className="ordem-details d-flex flex-column">
-                                            <div className="ordem-detail">
-                                                <i className="bi bi-cash"></i>
-                                                <span>Total: R$ {parseFloat(ordem.total_value).toFixed(2)}</span>
-                                            </div>
-                                            <div className="ordem-detail">
-                                                <i className="bi bi-clipboard-data"></i>
-                                                <span>Fase:</span>
-                                                {getStatusBadge(ordem.phase)}
-                                            </div>
-                                        </div>
-
-                                        <div className="ordem-arrow d-flex flex-row justify-content-center align-items-center">
-                                            <i className="bi bi-arrow-right"></i>
-                                        </div>
-                                    </div>
+                            <ul className="ordens-servico-list">
+                                {ordens.map((ordem) => (
+                                    <li key={ordem.id} className="ordem-item">
+                                        <Link to={`/ordens/${ordem.id}`} className="ordem-link">
+                                            <span className="ordem-numero-id">OS #{ordem.id}</span>
+                                            <span className="ordem-cliente">{capitalizeText(ordem.client_name) || 'Cliente sem nome'}</span>
+                                            <span className={phaseClassName(ordem.phase)}>{phaseLabel(ordem.phase)}</span>
+                                            <span className="ordem-total">Total {formatCurrency(toNumber(ordem.total_value))}</span>
+                                            <span className="ordem-criado">Criada em {formatDateTime(ordem.date_created)}</span>
+                                        </Link>
+                                        <button
+                                            type="button"
+                                            className="ordem-unlink"
+                                            onClick={() => handleUnlink(ordem)}
+                                            disabled={unlinkingId === ordem.id}
+                                            aria-label={`Desvincular a OS #${ordem.id} deste evento`}
+                                        >
+                                            {unlinkingId === ordem.id ? 'Desvinculando…' : 'Desvincular'}
+                                        </button>
+                                    </li>
                                 ))}
-                            </div>
+                            </ul>
                         )}
                     </div>
                 </div>
             </div>
 
-            {/* Modal de edição */}
             <EditEventModal
                 show={showEditModal}
-                onClose={handleCloseEditModal}
+                onClose={() => setShowEditModal(false)}
                 eventData={evento}
-                onEventUpdated={handleEventUpdated}
+                onEventUpdated={() => loadEvento({ silent: true })}
+            />
+            <LinkServiceOrderModal
+                show={showLinkModal}
+                onClose={() => setShowLinkModal(false)}
+                evento={evento}
+                linkedIds={ordens.map((o) => o.id)}
+                onLinked={() => loadEvento({ silent: true })}
             />
         </>
     );

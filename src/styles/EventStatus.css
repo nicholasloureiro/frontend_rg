@@ -1,0 +1,19 @@
+/* Shared by the event list and detail. Text colours chosen for AA contrast:
+   white on amber was unreadable. */
+.status-badge.event-status {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  border: 1px solid transparent;
+}
+
+.event-status-agendado { background-color: #1f3b4d; color: #fff; }
+.event-status-pendencias { background-color: #fde68a; color: #78350f; border-color: #f59e0b; }
+.event-status-finalizado { background-color: #d1fae5; color: #065f46; border-color: #10b981; }
+.event-status-cancelado { background-color: #fee2e2; color: #991b1b; border-color: #ef4444; }
+.event-status-sem-data,
+.event-status-desconhecido { background-color: #e5e7eb; color: #374151; border-color: #9ca3af; }

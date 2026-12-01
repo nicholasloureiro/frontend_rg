@@ -13,7 +13,7 @@ export const ADMIN_ONLY_PATHS = [
 const ALL_LINKS = [
   { to: "/dashboard", iconBoot: "graph-up", label: "Painel" },
   { to: "/triagem", iconBoot: "clipboard-check", label: "Triagem" },
-  { to: "/ordens", iconBoot: "list-check", label: "Ordens de serviço" },
+  { to: "/ordens", iconBoot: "list-check", label: "Ordens de serviço", shortLabel: "Ordens" },
   { to: "/eventos", iconBoot: "calendar2-event", label: "Eventos" },
   { to: "/clientes", iconBoot: "people", label: "Clientes" },
   { to: "/funcionarios", iconBoot: "person-lines-fill", label: "Funcionários" },
@@ -35,4 +35,19 @@ export function getNavLinks(personType) {
   return ALL_LINKS.filter((link) => admin || !ADMIN_ONLY_PATHS.includes(link.to)).map(
     (link) => ({ ...link })
   );
+}
+
+// The counter's three tasks plus the Painel stay on the phone bar at any width
+// (AM-12); everything else, admin pages included, goes behind "Mais".
+export const PHONE_FIXED_PATHS = ["/dashboard", "/triagem", "/ordens", "/clientes"];
+
+const isCurrent = (pathname, to) => pathname === to || pathname.startsWith(`${to}/`);
+
+// "Mais" lights up when it holds the current page, so the bar still says where
+// you are even when that page is hidden in the menu.
+export function splitPhoneLinks(links, pathname = "") {
+  const fixed = links.filter((link) => PHONE_FIXED_PATHS.includes(link.to));
+  const more = links.filter((link) => !PHONE_FIXED_PATHS.includes(link.to));
+  const isInMore = more.some((link) => isCurrent(pathname, link.to));
+  return { fixed, more, isInMore };
 }

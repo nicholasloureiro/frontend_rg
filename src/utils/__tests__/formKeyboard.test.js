@@ -18,6 +18,11 @@ describe('shouldSkipEnterAdvance', () => {
     expect(shouldSkipEnterAdvance(host.querySelector('#nome'))).toBe(false)
   })
 
+  it('pula Enter num botão (Enter aciona o próprio botão, ex.: "Adicionar mais um paletó")', () => {
+    const host = mount('<button type="button" id="add">Adicionar</button>')
+    expect(shouldSkipEnterAdvance(host.querySelector('#add'))).toBe(true)
+  })
+
   it('pula Enter em textarea (Enter é quebra de linha)', () => {
     const host = mount('<textarea id="obs"></textarea>')
     expect(shouldSkipEnterAdvance(host.querySelector('#obs'))).toBe(true)
