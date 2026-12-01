@@ -1025,7 +1025,7 @@ const OrdemServico = () => {
               {/* One picker for the event: its date fills "Data do evento" (the
                   devolução suggestion and the retirada check use it) and the
                   save sends event_id, null to unlink. Sales keep their event. */}
-              <div className="form-group full-width">
+              <div className="os-step-wide">
                 <EventPicker
                   value={
                     formData.eventId
@@ -1173,7 +1173,7 @@ const OrdemServico = () => {
                 </div>
               )}
               {(isAdministrator || formData.isPartnership) && (
-              <div className="form-group full-width">
+              <div className="os-step-wide">
                 <PartnershipToggle
                   isAdmin={isAdministrator}
                   value={{ isPartnership: formData.isPartnership, partnershipType: formData.partnershipType }}
@@ -1214,7 +1214,7 @@ const OrdemServico = () => {
                   <div className="error-message">{validationErrors.total}</div>
                 )}
               </div>
-              <fieldset className="form-group full-width os-sinal">
+              <fieldset className="os-step-wide os-sinal">
                 <legend>Sinal</legend>
                 <PaymentRows
                   rows={sinalRows}

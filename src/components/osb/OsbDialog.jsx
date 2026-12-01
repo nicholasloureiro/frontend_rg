@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
 import "./osb.css";
 
 // Small dialog shell for the osb components. The shared Modal.jsx is being
@@ -59,7 +60,9 @@ export default function OsbDialog({ title, onClose, children, footer, size = "md
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose, busy]);
 
-  return (
+  // Rendered on <body>: inside <main> (its own stacking context) the phone's
+  // bottom bar covered the dialog's footer buttons.
+  return createPortal(
     <div className="osb-backdrop">
       <div
         ref={panelRef}
@@ -80,6 +83,7 @@ export default function OsbDialog({ title, onClose, children, footer, size = "md
         <div className="osb-dialog__body">{children}</div>
         {footer && <footer className="osb-dialog__footer">{footer}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

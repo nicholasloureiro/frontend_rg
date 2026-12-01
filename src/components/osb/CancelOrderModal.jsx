@@ -72,7 +72,9 @@ function CancelOrderBody({ orderId, clientName, fallbackPaid, isAdmin, onClose, 
     });
   }, [defaults, form]);
 
-  if (!defaults || !form) {
+  // Also wait for the reasons: a still-disabled reason select made the
+  // dialog's first-field focus land on Justificativa.
+  if (!defaults || !form || reasons.status === "loading") {
     return (
       // Distinct keys: the form must mount a new dialog so focus reaches the first field.
       <OsbDialog key="loading" title={`Cancelar OS #${orderId}`} onClose={onClose}>

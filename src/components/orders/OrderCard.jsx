@@ -68,10 +68,17 @@ const OrderCard = ({ order, phase, isAdmin, late, busyAction, selected, onToggle
           <Row label="Cliente:">{capitalizeText(order.client?.name)}</Row>
           {phone && <Row label="Telefone:">{mascaraTelefoneInternacional(phone)}</Row>}
           {(order.event_name || canLinkEvent(phase)) && (
-            <Row label="Evento:">
-              {order.event_name ? capitalizeText(order.event_name) : "—"}
-              {canLinkEvent(phase) && <EventLinkButton order={order} onAction={onAction} />}
-            </Row>
+            // The link sits outside the truncated value so a long event
+            // name never hides it.
+            <div className="info-row info-row--event">
+              <span className="label">Evento:</span>
+              <span className="info-row-event">
+                <span className="value" title={order.event_name ? capitalizeText(order.event_name) : undefined}>
+                  {order.event_name ? capitalizeText(order.event_name) : "—"}
+                </span>
+                {canLinkEvent(phase) && <EventLinkButton order={order} onAction={onAction} />}
+              </span>
+            </div>
           )}
           {order.retirada_date && (
             <Row label="Data da Retirada:" className={late && phase === "AGUARDANDO_RETIRADA" ? "is-late" : ""}>

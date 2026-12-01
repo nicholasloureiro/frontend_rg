@@ -139,6 +139,14 @@ const ServiceOrderList = ({ error }) => {
     return () => window.removeEventListener("resize", checkTabsScroll);
   }, []);
 
+  // With eight phases the strip scrolls on narrow screens; the selected tab
+  // (from the URL, "Ver na aba" or Back) must be the one in view.
+  useEffect(() => {
+    const active = tabsContainerRef.current?.querySelector('[aria-selected="true"]');
+    active?.scrollIntoView?.({ block: "nearest", inline: "center" });
+    checkTabsScroll();
+  }, [activeTab]);
+
   const setParamsRef = useRef(setParams);
   setParamsRef.current = setParams;
 
@@ -504,6 +512,18 @@ const ServiceOrderList = ({ error }) => {
     () => [
       { accessorKey: "id", header: "OS", size: 70, Cell: ({ cell }) => `#${cell.getValue()}` },
       { accessorFn: (row) => formatDateBR(row.order_date), id: "atendimento", header: "Atendimento", size: 110 },
+      // Only the Canceladas tab has a cancellation date; it sits up front so
+      // it is visible without scrolling the table sideways.
+      ...((rowsPhase || activeTab) === "CANCELADA"
+        ? [
+            {
+              accessorFn: (row) => formatDateBR(row.data_cancelamento),
+              id: "cancelamento",
+              header: "Cancelada em",
+              size: 110,
+            },
+          ]
+        : []),
       {
         accessorFn: (row) => capitalizeText(row.client?.name || "—"),
         id: "client",
@@ -538,17 +558,6 @@ const ServiceOrderList = ({ error }) => {
           </span>
         ),
       },
-      // Only the Canceladas tab has a cancellation date to show.
-      ...((rowsPhase || activeTab) === "CANCELADA"
-        ? [
-            {
-              accessorFn: (row) => formatDateBR(row.data_cancelamento),
-              id: "cancelamento",
-              header: "Cancelada em",
-              size: 110,
-            },
-          ]
-        : []),
       {
         accessorFn: (row) => formatDateBR(row.retirada_date),
         id: "retirada",

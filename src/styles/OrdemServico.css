@@ -798,10 +798,6 @@
     gap: 6px;
   }
 
-  .signature-box-contract {
-    min-width: 0;
-  }
-
   .preview-header {
     padding: 15px 20px;
   }
@@ -1253,40 +1249,6 @@
   text-align: justify;
 }
 
-.contract-content strong {
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-
-.contract-declaration {
-  margin-top: 20px;
-  margin-bottom: 20px;
-  font-weight: 500;
-}
-
-.signature-area {
-  margin-top: 30px;
-}
-
-.signature-line-contract {
-  display: flex;
-  align-items: flex-end;
-  gap: 15px;
-}
-
-.signature-line-contract span {
-  font-weight: 500;
-  font-size: 14px;
-  color: var(--color-text-primary);
-}
-
-.signature-box-contract {
-  flex: 1;
-  height: 1px;
-  border-bottom: 1px solid var(--color-text-primary);
-  min-width: 400px;
-}
-
 /* Estilos específicos para o contrato no PDF */
 #os-preview[data-pdf-target="true"] .contract-section {
   border-bottom: none !important;
@@ -1311,43 +1273,21 @@
   color: #000 !important;
 }
 
-#os-preview[data-pdf-target="true"] .contract-content strong {
-  font-weight: bold !important;
+#os-preview[data-pdf-target="true"] .contract-text-clause-title {
+  font-size: 10.5px !important;
   color: #000 !important;
 }
 
-#os-preview[data-pdf-target="true"] .contract-declaration {
-  margin-top: 5px !important;
-  margin-bottom: 6px !important;
-  font-weight: 500 !important;
-  color: #000 !important;
-  font-size: 12px !important;
-}
-
-#os-preview[data-pdf-target="true"] .signature-area {
+#os-preview[data-pdf-target="true"] .contract-text-declarations {
   margin-top: 6px !important;
-}
-
-#os-preview[data-pdf-target="true"] .signature-line-contract {
-  display: flex !important;
-  align-items: flex-end !important;
   gap: 6px !important;
-  margin-top: 3px !important;
 }
 
-#os-preview[data-pdf-target="true"] .signature-line-contract span {
-  font-weight: 500 !important;
-  font-size: 10px !important;
+#os-preview[data-pdf-target="true"] .contract-text-signature {
+  margin: 8px 0 0 !important;
   color: #000 !important;
 }
 
-#os-preview[data-pdf-target="true"] .signature-box-contract {
-  flex: 1 !important;
-  height: 1px !important;
-  border-bottom: 1px solid #000 !important;
-  min-width: 300px !important;
-  background: white !important;
-}
 
 /* Lista compacta de itens e pagamentos no PDF */
 #os-preview[data-pdf-target="true"] .os-print-items {
@@ -1380,7 +1320,15 @@
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
 }
 
-/* Sinal editor (PaymentRows) spans the whole payment grid. */
+/* osb components (event, parceria, sinal) span the whole payment grid. They
+   are not .form-group: its "> div { display: flex }" and input rules would
+   restyle their insides. */
+.os-step-wide {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+/* Sinal editor (PaymentRows). */
 .os-sinal {
   border: 0;
   padding: 0;
@@ -1403,4 +1351,10 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .contract-content p {
+    text-align: left;
+  }
 }

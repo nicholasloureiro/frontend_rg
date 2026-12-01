@@ -190,3 +190,16 @@
         width: 100%;
     }
 }
+/* Below 1000px the phone/tablet bottom bar (about 80px) sits over the page,
+   and this dialog lives inside <main>: keep its last buttons above the bar. */
+@media screen and (max-width: 999px) {
+    .modal.fade.show {
+        padding-bottom: 80px;
+    }
+    .modal-dialog-modal {
+        max-height: calc(100dvh - 103px) !important;
+    }
+    .modal-body-modal {
+        max-height: calc(100dvh - 220px) !important;
+    }
+}

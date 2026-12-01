@@ -221,7 +221,8 @@
 
 .tab {
   flex: 1;
-  padding: 16px 24px;
+  /* Tight enough for all eight phases (Canceladas included) at 1440. */
+  padding: 14px 12px;
   border: none;
   background: transparent;
   color: #6c757d;
@@ -231,7 +232,7 @@
   border-radius: 8px;
   transition: all 0.3s ease;
   border-bottom: 3px solid transparent;
-  margin: 0 10px;
+  margin: 0 2px;
   white-space: nowrap;
   text-align: center;
 }
@@ -1057,76 +1058,13 @@
   }
 }
 
-/* Pickup dialog: the arithmetic stays visible while typing. */
-.pickup-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin-bottom: 16px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--color-bg-secondary);
-  color: var(--color-text-primary);
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-}
-
-.pickup-summary-missing {
-  color: #c62828;
-}
-
-.pickup-row {
-  margin: 0 0 12px;
-  padding: 0;
-  border: none;
-}
-
-.pickup-row legend {
-  font-size: 14px;
-  font-weight: 600;
-  margin-bottom: 6px;
-  color: var(--color-text-primary);
-}
-
-.pickup-row-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-.pickup-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.pickup-field label {
-  font-size: 13px;
-  color: var(--color-text-secondary);
-}
-
-.pickup-field input.is-invalid {
-  border-color: #c62828 !important;
-}
-
+/* Payment dialogs (pickup, Pagamento); PaymentRows draws the rows. */
 .field-error {
   color: #c62828;
   font-size: 13px;
   font-weight: 500;
 }
 
-.pickup-toggle-second {
-  border: none;
-  background: transparent;
-  color: var(--color-accent);
-  font-weight: 600;
-  padding: 4px 0;
-  margin-bottom: 8px;
-  text-decoration: underline;
-}
-
-.pickup-total-error,
 .pickup-api-error {
   margin: 8px 0;
 }
@@ -1136,12 +1074,6 @@
   font-size: 14px;
   color: var(--color-text-secondary);
   margin: 8px 0 16px;
-}
-
-@media (max-width: 480px) {
-  .pickup-row-fields {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* Bulk selection: stays on top of the rows while scrolling. */
@@ -1255,4 +1187,23 @@
   align-items: center;
   max-width: 100%;
   min-width: 0;
+}
+
+.info-row--event .info-row-event {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  max-width: 70%;
+}
+.info-row--event .info-row-event .value {
+  max-width: none;
+  min-width: 0;
+}
+.order-event-link {
+  flex: none;
+}
+.cell-event .cell-truncate {
+  min-width: 0;
+  flex: 0 1 auto;
 }

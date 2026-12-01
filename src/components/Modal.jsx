@@ -20,6 +20,9 @@ const Modal = ({ show, onClose, onCloseX, title, bodyContent, buttonText }) => {
     if (first && typeof first.focus === 'function') first.focus();
 
     const onKeyDown = (event) => {
+      // A dialog opened on top of this one (e.g. the voucher picker over the
+      // pickup) handles its own Esc; it must not close this one as well.
+      if (event.target?.closest?.('.osb-backdrop')) return;
       if (event.key === 'Escape' && dismiss) {
         event.stopPropagation();
         dismiss();

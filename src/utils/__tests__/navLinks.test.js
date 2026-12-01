@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  isCurrentPath,
   getNavLinks,
   isAdmin,
   personTypeOf,
@@ -96,5 +97,13 @@ describe("isAdmin / personTypeOf", () => {
     expect(personTypeOf(null)).toBe(null);
     expect(isAdmin("ATENDENTE")).toBe(false);
     expect(isAdmin(null)).toBe(false);
+  });
+});
+
+describe("isCurrentPath", () => {
+  it("o contrato de uma OS fica em Ordens de serviço, não na página Contrato", () => {
+    expect(isCurrentPath("/ordens/1207/contrato", "/ordens")).toBe(true);
+    expect(isCurrentPath("/ordens/1207/contrato", "/contrato")).toBe(false);
+    expect(isCurrentPath("/contrato", "/contrato")).toBe(true);
   });
 });

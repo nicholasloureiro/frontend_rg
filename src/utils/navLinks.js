@@ -41,7 +41,10 @@ export function getNavLinks(personType) {
 // (AM-12); everything else, admin pages included, goes behind "Mais".
 export const PHONE_FIXED_PATHS = ["/dashboard", "/triagem", "/ordens", "/clientes"];
 
-const isCurrent = (pathname, to) => pathname === to || pathname.startsWith(`${to}/`);
+// Prefix match on whole segments: "/ordens/12/contrato" is inside /ordens,
+// not the /contrato admin page (a substring test lit both).
+export const isCurrentPath = (pathname, to) => pathname === to || pathname.startsWith(`${to}/`);
+const isCurrent = isCurrentPath;
 
 // "Mais" lights up when it holds the current page, so the bar still says where
 // you are even when that page is hidden in the menu.

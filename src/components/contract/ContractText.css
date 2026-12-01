@@ -57,3 +57,10 @@
   border-bottom: 1px solid currentColor;
   height: 1em;
 }
+
+/* Justified text on a phone-width column opens wide gaps between words. */
+@media (max-width: 600px) {
+  .contract-text-body {
+    text-align: left;
+  }
+}

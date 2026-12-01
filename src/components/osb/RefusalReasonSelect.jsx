@@ -45,7 +45,10 @@ export default function RefusalReasonSelect({
           id={selectId}
           className={`osb-input${error ? " is-invalid" : ""}`}
           value={value ?? ""}
-          disabled={disabled || state.status === "loading"}
+          // Not disabled while loading: a disabled select is skipped by the
+          // dialog's first-field focus, which then lands on the text box.
+          disabled={disabled}
+          aria-busy={state.status === "loading" || undefined}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           onChange={(e) => {

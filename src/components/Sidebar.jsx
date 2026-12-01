@@ -6,7 +6,7 @@ import EditingProfile from './EditingProfile';
 import { useAuth } from '../hooks/useAuth';
 import { logout as logoutService } from '../services/authService';
 import { capitalizeText } from '../utils/capitalizeText';
-import { getNavLinks, splitPhoneLinks } from '../utils/navLinks';
+import { getNavLinks, isCurrentPath, splitPhoneLinks } from '../utils/navLinks';
 import logo from '../assets/logo.png';
 
 import '../styles/Sidebar.css';
@@ -27,7 +27,7 @@ const SidebarLink = ({ to, label, onClick, iconBoot }) => {
     <Link
       to={to}
       onClick={handleClick}
-      className={`sidebar-link text-decoration-none ${location.pathname.includes(to) ? 'active' : ''
+      className={`sidebar-link text-decoration-none ${isCurrentPath(location.pathname, to) ? 'active' : ''
         }`}
     >
       {iconBoot && <i className={`bi bi-${iconBoot}`}></i>}
@@ -275,7 +275,7 @@ const Sidebar = ({ setSideOpen }) => {
 
                   <ul id="sidebar-more-menu" className="sidebar-more-menu dropdown-menu dropdown-menu-end">
                     {mobileMoreLinks.map((link) => {
-                      const isActive = location.pathname.includes(link.to);
+                      const isActive = isCurrentPath(location.pathname, link.to);
                       return (
                         <li 
                           key={link.to} 
