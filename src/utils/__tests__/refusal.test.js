@@ -23,6 +23,12 @@ describe("decideRefuseOrCancel", () => {
     expect(decideRefuseOrCancel({ ordem_servico: { pagamento: { pago_total: 280.5 } } })).toBe("cancelar");
   });
 
+  it("com a roupa na rua (aguardando devolução / atrasada) é sempre cancelamento: refuse/ não aceita essa fase", () => {
+    expect(decideRefuseOrCancel({ advance_payment: "0.00" }, "AGUARDANDO_DEVOLUCAO")).toBe("cancelar");
+    expect(decideRefuseOrCancel({ advance_payment: "0.00" }, "ATRASADO")).toBe("cancelar");
+    expect(decideRefuseOrCancel({ advance_payment: "0.00" }, "PENDENTE")).toBe("recusar");
+  });
+
   it("an estorno that zeroed the net paid goes back to refusal", () => {
     expect(decideRefuseOrCancel({ ordem_servico: { pagamento: { pago_total: 0 } }, advance_payment: "100.00" })).toBe("recusar");
   });

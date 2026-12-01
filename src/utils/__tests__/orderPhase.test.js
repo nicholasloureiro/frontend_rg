@@ -188,6 +188,11 @@ describe('actionsFor', () => {
     expect(label(paid)).toBe('Cancelar OS')
   })
 
+  it('atrasada sem pagamento (parceria a R$ 0) mostra Cancelar OS: recusar não vale com a roupa na rua', () => {
+    const unpaid = { id: 13, advance_payment: '0.00', remaining_payment: 0 }
+    expect(actionsFor('ATRASADO', { isAdmin: false, order: unpaid }).find((a) => a.id === 'cancelar').label).toBe('Cancelar OS')
+  })
+
   it('recusada com dinheiro pago (legado) pode virar cancelamento; sem pagamento, não', () => {
     const paid = { id: 11, advance_payment: '80.00', remaining_payment: 0 }
     const cancel = actionsFor('RECUSADA', { isAdmin: false, order: paid }).find((a) => a.id === 'cancelar')

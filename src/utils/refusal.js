@@ -16,8 +16,14 @@ export function netPaid(order) {
   );
 }
 
+// refuse/ only takes PENDENTE, EM_PRODUCAO and AGUARDANDO_RETIRADA; with the
+// clothes already out (ATRASADO is a late AGUARDANDO_DEVOLUCAO) only cancel/
+// applies, paid or not.
+const CANCEL_ONLY_PHASES = ["AGUARDANDO_DEVOLUCAO", "ATRASADO"];
+
 // The backend refuses "refuse/" with 400 when money was paid: that order is a
 // sale being undone, so the UI opens the cancel dialog (voucher) instead.
-export function decideRefuseOrCancel(order) {
+export function decideRefuseOrCancel(order, phase) {
+  if (CANCEL_ONLY_PHASES.includes(order?.phase || phase)) return "cancelar";
   return Math.round(netPaid(order) * 100) > 0 ? "cancelar" : "recusar";
 }

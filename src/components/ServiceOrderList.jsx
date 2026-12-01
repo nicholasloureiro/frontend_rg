@@ -47,6 +47,7 @@ import { useAuth } from "../hooks/useAuth";
 import { useOrderPrinter } from "../hooks/useOrderPrinter";
 import { useOrderListParams } from "../hooks/useOrderListParams";
 import { useNewBackend } from "../hooks/useNewBackend";
+import { supportsOrderSearch } from "../services/backendCapabilities";
 
 // What the per-phase date filter filters on (backend filter_date map).
 const DATE_FILTER_LABELS = {
@@ -385,6 +386,16 @@ const ServiceOrderList = ({ error }) => {
     }
   };
 
+  // Paid orders are cancelled under clause 3 (voucher); refuse/ answers 400
+  // for them. The old backend has no cancel/, so it keeps refusing. Right
+  // after the list opens the probe may still be running: wait for it rather
+  // than guess "old backend" and send a paid order to refuse/.
+  const openCancelDialog = async (order) => {
+    const kind = decideRefuseOrCancel(order, rowsPhase || activeTab);
+    const modern = newBackend ?? (await supportsOrderSearch());
+    setDialog({ type: modern && kind === "cancelar" ? "cancelar-os" : "recusar", order });
+  };
+
   const handleAction = (actionId, order) => {
     switch (actionId) {
       case "editar":
@@ -402,12 +413,7 @@ const ServiceOrderList = ({ error }) => {
       case "contrato":
         return openContract(order);
       case "cancelar":
-        // Paid orders are cancelled under clause 3 (voucher); refuse/ answers
-        // 400 for them. The old backend has no cancel/, so it keeps refusing.
-        return setDialog({
-          type: newBackend && decideRefuseOrCancel(order) === "cancelar" ? "cancelar-os" : "recusar",
-          order,
-        });
+        return openCancelDialog(order);
       default:
         return setDialog({ type: actionId, order });
     }

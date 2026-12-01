@@ -134,7 +134,7 @@ const owesNothing = (order) =>
 
 export function actionsFor(phase, { isAdmin = false, order } = {}) {
   const keys = BY_PHASE[phase] || ["imprimir", "contrato"];
-  const cancelKind = decideRefuseOrCancel(order);
+  const cancelKind = decideRefuseOrCancel(order, phase);
   return keys
     .map((key) => ({ tone: "default", menu: false, adminOnly: false, ...A[key] }))
     .filter((action) => isAdmin || !action.adminOnly)
