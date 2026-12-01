@@ -553,6 +553,25 @@ const OrdemServico = () => {
     return null;
   };
 
+  // A saved sinal row only gets its ledger id from the server. Without it a
+  // second sinal edit in the same visit goes through the backend's id-less
+  // path, which refuses the save when the ledger also has parcial/restante.
+  // Re-read the payments after a save that sent the sinal; the rest of the
+  // form stays as the attendant left it.
+  const refreshSinalAfterSave = async (orderId, sentForms) => {
+    storedSinalRef.current = sentForms;
+    try {
+      const order = await serviceOrderService.getServiceOrderById(orderId);
+      const sinal = sinalRowsFromOrder(order);
+      storedSinalRef.current = sinalRowsToForms(sinal.rows);
+      setSelectedOrder(order);
+      setSinalRows(sinal.rows);
+      setOtherPaid(sinal.otherPaid);
+    } catch (error) {
+      console.error("Erro ao recarregar os pagamentos da OS:", error);
+    }
+  };
+
   const handleFinalizeOS = async () => {
     // New OS only come from Triagem, so this screen always edits an existing one.
     if (!selectedOrder || submittingRef.current) return;
@@ -575,7 +594,9 @@ const OrdemServico = () => {
         isAdmin: isAdministrator,
       });
       await serviceOrderService.updateServiceOrder(selectedOrder.id, payload);
-      storedSinalRef.current = sinalForms;
+      if (payload.ordem_servico.pagamento.sinal.pagamentos) {
+        await refreshSinalAfterSave(selectedOrder.id, sinalForms);
+      }
       Swal.fire({
         icon: "success",
         title: "Sucesso!",
@@ -617,7 +638,9 @@ const OrdemServico = () => {
         isAdmin: isAdministrator,
       });
       await serviceOrderService.updateServiceOrder(selectedOrder.id, payload, true);
-      storedSinalRef.current = sinalForms;
+      if (payload.ordem_servico.pagamento.sinal.pagamentos) {
+        await refreshSinalAfterSave(selectedOrder.id, sinalForms);
+      }
       Swal.fire({
         icon: "success",
         title: "Rascunho salvo!",
