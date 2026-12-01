@@ -8,6 +8,7 @@ import {
   voucherBalance,
   isVoucherExpired,
   applyVoucherToRow,
+  voucherRowTarget,
 } from "../paymentRows";
 import { formatCurrency } from "../format";
 
@@ -140,5 +141,17 @@ describe("vouchers", () => {
       voucher: { code: "V-3", balance: 100 },
     });
     expect(applyVoucherToRow(row({ valor: "", forma: "voucher" }), v, 40)).toMatchObject({ valor: "40,00" });
+  });
+
+  it("starts at the voucher balance when the dialog has no remaining amount to aim at", () => {
+    const v = { id: 4, code: "V-4", balance: "100.00" };
+    expect(applyVoucherToRow(row({ valor: "", forma: "voucher" }), v, 0)).toMatchObject({ valor: "100,00" });
+  });
+
+  it("aims a voucher row at what is still owed when the dialog only knows the order's balance", () => {
+    const rows = [row({ valor: "50", forma: "pix" }), row({ valor: "", forma: "voucher" })];
+    expect(voucherRowTarget(rows, 1, { summary: null, target: 170 })).toBe(120);
+    expect(voucherRowTarget(rows, 1, { summary: null, target: null })).toBe(0);
+    expect(voucherRowTarget(rows, 1, { summary: { falta: 30 }, target: 170 })).toBe(30);
   });
 });

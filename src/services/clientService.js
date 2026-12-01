@@ -7,7 +7,10 @@ export const clientService = {
             const response = await api.get(`/api/v1/clients/search/?cpf=${cpf}`);
             return response.data;
         } catch (error) {
-            console.error('Erro ao buscar cliente por CPF:', error);
+            // 404 = CPF not registered yet, the normal case for a new client.
+            if (error.response?.status !== 404) {
+                console.error('Erro ao buscar cliente por CPF:', error);
+            }
             throw error;
         }
     },

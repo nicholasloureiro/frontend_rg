@@ -427,8 +427,9 @@ const Triagem = () => {
                 }
             }
         } catch (error) {
-            console.error('Erro ao buscar cliente:', error);
+            // 404 just means the CPF isn't registered yet — a normal new client.
             if (error.response?.status !== 404) {
+                console.error('Erro ao buscar cliente:', error);
                 appSwal.fire({
                     icon: 'error',
                     title: 'Erro!',

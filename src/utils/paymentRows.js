@@ -26,9 +26,22 @@ export function isVoucherExpired(voucher, now = new Date()) {
   return expiry ? isBeforeToday(expiry, now) : false;
 }
 
+// What a voucher picked for rows[index] should cover: the dialog's gap when it
+// enforces a total (summary), else the order's balance minus the other rows.
+export function voucherRowTarget(rows, index, { summary = null, target = null } = {}) {
+  const own = toNumber(rows[index]?.valor);
+  if (summary) return summary.falta + own;
+  if (target === null || target === undefined) return 0;
+  const others = rows.reduce((sum, r, i) => (i === index ? sum : sum + toNumber(r.valor)), 0);
+  return Math.max(Math.round((toNumber(target) - others) * 100) / 100, 0);
+}
+
 export function applyVoucherToRow(row, voucher, falta) {
   const balance = voucherBalance(voucher);
-  const wanted = cents(row.valor) > 0 ? toNumber(row.valor) : toNumber(falta);
+  // Dialogs without a fixed remaining amount (e.g. "Pagamento") pass falta 0;
+  // starting at the voucher's balance beats starting at R$ 0,00.
+  const target = toNumber(falta) > 0 ? toNumber(falta) : balance;
+  const wanted = cents(row.valor) > 0 ? toNumber(row.valor) : target;
   return {
     ...row,
     forma: "voucher",

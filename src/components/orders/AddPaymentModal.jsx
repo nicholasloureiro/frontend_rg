@@ -63,6 +63,7 @@ const AddPaymentModal = ({ order, onClose, onDone }) => {
               setApiError("");
             }}
             restante={null}
+            target={remaining}
             clientId={order.client?.id ?? null}
             clientName={capitalizeText(order.client?.name || "")}
             showErrors={tried}

@@ -3,6 +3,7 @@ import MoneyInput from "./MoneyInput";
 import VoucherPicker from "./VoucherPicker";
 import {
   applyVoucherToRow,
+  voucherRowTarget,
   emptyPaymentRow,
   isOverVoucherBalance,
   paymentSummary,
@@ -11,7 +12,6 @@ import {
 } from "../../utils/paymentRows";
 import { INSTALLMENT_OPTIONS, needsInstallments, paymentMethodOptions } from "../../utils/paymentMethods";
 import { formatCurrency } from "../../utils/format";
-import { toNumber } from "../../utils/money";
 import { moneyField } from "../../utils/moneyField";
 import "./osb.css";
 
@@ -23,6 +23,7 @@ export default function PaymentRows({
   rows,
   onChange,
   restante = null,
+  target = null,
   clientId = null,
   clientName = "",
   allowVoucher = true,
@@ -171,7 +172,7 @@ export default function PaymentRows({
           onClose={() => setPickerFor(null)}
           onPick={(voucher) => {
             // What this row may still cover: the gap plus whatever it already holds.
-            const falta = summary ? summary.falta + toNumber(rows[pickerFor].valor) : 0;
+            const falta = voucherRowTarget(rows, pickerFor, { summary, target });
             onChange(rows.map((r, i) => (i === pickerFor ? applyVoucherToRow(r, voucher, falta) : r)));
             setPickerFor(null);
           }}
