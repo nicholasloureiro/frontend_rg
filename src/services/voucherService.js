@@ -28,3 +28,12 @@ export const updateVoucher = async (id, patch) => {
 };
 
 export const voidVoucher = (id) => updateVoucher(id, { status: "CANCELADO" });
+
+// The payment step lists only this client's vouchers (balance and expiry
+// included), so it doesn't page through the admin list.
+export const listClientVouchers = async (personId) => {
+  const response = await api.get(`${BASE}client/${personId}/`);
+  const data = response.data;
+  if (Array.isArray(data)) return data;
+  return Array.isArray(data?.results) ? data.results : [];
+};

@@ -14,7 +14,8 @@ import {
 } from "../utils/Mascaras";
 import { orderToForm, orderToItems, buildOsPayload } from "../utils/osMappers";
 import { shouldSkipEnterAdvance } from "../utils/formKeyboard";
-import { ACCESSORIES, joinFilled, itemsReducer } from "../utils/osItems";
+import { itemsReducer } from "../utils/osItems";
+import { suitPreviewCards, accessoryPreviewLines, soldItemOptions } from "../utils/osPreview";
 import ItemListStep from "../components/os/ItemListStep";
 import AcessoriosStep from "../components/os/AcessoriosStep";
 import { capitalizeText } from "../utils/capitalizeText";
@@ -1173,13 +1174,10 @@ const OrdemServico = () => {
                     Itens Vendidos <span style={{ color: "red" }}>*</span>
                   </label>
                   <CustomSelect
-                    value={[...new Set(items.filter((i) => i.venda).map((i) => i.tipo))]}
-                    onChange={(tipos) => {
-                      dispatchItems({
-                        type: "setSold",
-                        uids: items.filter((i) => tipos.includes(i.tipo)).map((i) => i.uid),
-                      });
-                      if (tipos.length > 0) {
+                    value={items.filter((i) => i.venda).map((i) => i.uid)}
+                    onChange={(uids) => {
+                      dispatchItems({ type: "setSold", uids });
+                      if (uids.length > 0) {
                         setValidationErrors((prev) => {
                           const next = { ...prev };
                           delete next.itensVendidos;
@@ -1187,14 +1185,7 @@ const OrdemServico = () => {
                         });
                       }
                     }}
-                    options={[
-                      { value: "paleto", label: "Paletó" },
-                      { value: "camisa", label: "Camisa" },
-                      { value: "calca", label: "Calça" },
-                      ...ACCESSORIES.filter((a) => items.some((i) => i.tipo === a.key)).map(
-                        (a) => ({ value: a.key, label: a.label })
-                      ),
-                    ]}
+                    options={soldItemOptions(items)}
                     placeholder="Selecione os itens vendidos"
                     searchPlaceholder="Pesquisar itens..."
                     isMulti={true}
@@ -1534,10 +1525,9 @@ const OrdemServico = () => {
     return brand ? capitalizeText(brand.description) : "Não informada";
   };
 
-  const previewPaleto = items.find((i) => i.tipo === "paleto") || {};
-  const previewCamisa = items.find((i) => i.tipo === "camisa") || {};
-  const previewCalca = items.find((i) => i.tipo === "calca") || {};
-  const accessory = (tipo) => items.find((i) => i.tipo === tipo);
+  const previewOptions = { modalidade: formData.tipoPagamento, brandName: getBrandName };
+  const previewSuitCards = suitPreviewCards(items, previewOptions);
+  const previewAccessories = accessoryPreviewLines(items, previewOptions);
 
   // Componente para exibir mensagens de erro
   const ValidationError = ({ errors }) => {
@@ -1787,103 +1777,27 @@ const OrdemServico = () => {
                     </svg>
                     ITENS
                   </h4>
-                  <div className="d-flex justify-content-between">
-                    <div className="item-card">
-                      <div className="item-header">
-                        <span className="item-title">Paletó</span>
-                      </div>
-                      <div className="item-details">
-                        <span>
-                          <strong>Nº:</strong> {previewPaleto.numero}
-                        </span>
-                        <span>
-                          <strong>Cor:</strong>{" "}
-                          {capitalizeText(previewPaleto.cor)}
-                        </span>
-                        <span>
-                          <strong>Manga:</strong> {previewPaleto.manga}
-                        </span>
-                        <span>
-                          <strong>Marca:</strong>{" "}
-                          {getBrandName(previewPaleto.marca)}
-                        </span>
-                        <span>
-                          <strong>Ajuste:</strong>{" "}
-                          {previewPaleto.ajusteAtivo
-                            ? previewPaleto.ajuste
-                            : "Não"}
-                        </span>
-                        <span>
-                          <strong>Extras:</strong> {previewPaleto.extras}
-                        </span>
-                      </div>
+                  {previewSuitCards.length > 0 ? (
+                    <div className="os-preview-items">
+                      {previewSuitCards.map((card) => (
+                        <div className="item-card" key={card.uid}>
+                          <div className="item-header">
+                            <span className="item-title">{card.title}</span>
+                            {card.sold && <span className="item-sold">Vendido</span>}
+                          </div>
+                          <div className="item-details">
+                            {card.details.map((d) => (
+                              <span key={d.label}>
+                                <strong>{d.label}:</strong> {d.value}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
                     </div>
-
-                    <div className="item-card">
-                      <div className="item-header">
-                        <span className="item-title">Camisa</span>
-                      </div>
-                      <div className="item-details">
-                        <span>
-                          <strong>Nº:</strong> {previewCamisa.numero}
-                        </span>
-                        <span>
-                          <strong>Cor:</strong>{" "}
-                          {capitalizeText(previewCamisa.cor)}
-                        </span>
-                        <span>
-                          <strong>Manga:</strong> {previewCamisa.manga}
-                        </span>
-                        <span>
-                          <strong>Marca:</strong>{" "}
-                          {getBrandName(previewCamisa.marca)}
-                        </span>
-                        <span>
-                          <strong>Extras:</strong> {previewCamisa.extras}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="item-card">
-                      <div className="item-header">
-                        <span className="item-title">Calça</span>
-                      </div>
-                      <div className="item-details">
-                        <span>
-                          <strong>Nº:</strong> {previewCalca.numero}
-                        </span>
-                        <span>
-                          <strong>Cor:</strong>{" "}
-                          {capitalizeText(previewCalca.cor)}
-                        </span>
-                        <span>
-                          <strong>Cós:</strong> {previewCalca.cintura}
-                        </span>
-                        <span>
-                          <strong>Comprimento:</strong> {previewCalca.perna}
-                        </span>
-                        <span>
-                          <strong>Marca:</strong>{" "}
-                          {getBrandName(previewCalca.marca)}
-                        </span>
-                        {previewCalca.ajusteCinturaAtivo && (
-                          <span>
-                            <strong>Ajuste Cós:</strong>{" "}
-                            {previewCalca.ajusteCintura} cm
-                          </span>
-                        )}
-                        {previewCalca.ajusteComprimentoAtivo && (
-                          <span>
-                            <strong>Ajuste Comprimento:</strong>{" "}
-                            {previewCalca.ajusteComprimento} cm
-                          </span>
-                        )}
-                        <span>
-                          <strong>Extras:</strong> {previewCalca.extras}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                  ) : (
+                    <p className="os-preview-empty">Nenhuma peça escolhida</p>
+                  )}
                 </div>
 
                 <div className="preview-section-group">
@@ -1900,88 +1814,19 @@ const OrdemServico = () => {
                     ACESSÓRIOS
                   </h4>
                   <div className="accessories-grid">
-                    {accessory("suspensorio") && (
-                      <div className="accessory-item">
-                        <span className="accessory-label">Suspensório:</span>
-                        <span className="accessory-value">
-                          {joinFilled([capitalizeText(accessory("suspensorio").cor), accessory("suspensorio").descricao])}
+                    {previewAccessories.map((line) => (
+                      <div className="accessory-item" key={line.key}>
+                        <span className="accessory-label">
+                          {line.label}:
+                          {line.sold && formData.tipoPagamento === "Aluguel + Venda" && (
+                            <span className="item-sold">Vendido</span>
+                          )}
                         </span>
+                        <span className="accessory-value">{line.value}</span>
                       </div>
-                    )}
-                    {accessory("passante") && (
-                      <div className="accessory-item">
-                        <span className="accessory-label">Passante:</span>
-                        <span className="accessory-value">
-                          {joinFilled([capitalizeText(accessory("passante").cor), accessory("passante").descricao])}
-                        </span>
-                      </div>
-                    )}
-                    {accessory("passante")?.extensor && (
-                      <div className="accessory-item">
-                        <span className="accessory-label">Extensor:</span>
-                        <span className="accessory-value">Sim</span>
-                      </div>
-                    )}
-                    {accessory("lenco") && (
-                      <div className="accessory-item">
-                        <span className="accessory-label">Lenço:</span>
-                        <span className="accessory-value">
-                          {joinFilled([capitalizeText(accessory("lenco").cor), accessory("lenco").descricao])}
-                        </span>
-                      </div>
-                    )}
-                    {accessory("gravata") && (
-                      <div className="accessory-item">
-                        <span className="accessory-label">Gravata:</span>
-                        <span className="accessory-value">
-                          {joinFilled([capitalizeText(accessory("gravata").cor), accessory("gravata").descricao])}
-                        </span>
-                      </div>
-                    )}
-                    {accessory("cinto") && (
-                      <div className="accessory-item">
-                        <span className="accessory-label">Cinto:</span>
-                        <span className="accessory-value">
-                          {joinFilled([
-                            capitalizeText(accessory("cinto").cor),
-                            accessory("cinto").numero && `${accessory("cinto").numero}cm`,
-                            accessory("cinto").descricao,
-                          ])}
-                          {accessory("cinto").marca && ` (${getBrandName(accessory("cinto").marca)})`}
-                        </span>
-                      </div>
-                    )}
-                    {accessory("sapato") && (
-                      <div className="accessory-item">
-                        <span className="accessory-label">Sapato:</span>
-                        <span className="accessory-value">
-                          {joinFilled([
-                            capitalizeText(accessory("sapato").cor),
-                            accessory("sapato").numero && `Número ${accessory("sapato").numero}`,
-                            accessory("sapato").descricao,
-                          ])}
-                          {accessory("sapato").marca && ` (${getBrandName(accessory("sapato").marca)})`}
-                        </span>
-                      </div>
-                    )}
-                    {accessory("meia") && (
-                      <div className="accessory-item">
-                        <span className="accessory-label">Meia:</span>
-                        <span className="accessory-value">
-                          {joinFilled([capitalizeText(accessory("meia").cor), accessory("meia").descricao])}
-                        </span>
-                      </div>
-                    )}
-                    {accessory("colete") && (
-                      <div className="accessory-item">
-                        <span className="accessory-label">Colete:</span>
-                        <span className="accessory-value">
-                          {joinFilled([capitalizeText(accessory("colete").cor), accessory("colete").descricao])}
-                        </span>
-                      </div>
-                    )}
+                    ))}
 
-                    {!items.some((i) => ACCESSORIES.some((a) => a.key === i.tipo)) && (
+                    {previewAccessories.length === 0 && (
                         <div
                           className="accessory-item full-width"
                           style={{

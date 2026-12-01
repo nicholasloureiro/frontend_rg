@@ -147,28 +147,6 @@ const Sidebar = ({ setSideOpen }) => {
     return 'Usuário';
   };
 
-  // Obtém o nome completo do usuário
-  const getFullUserName = () => {
-    if (isLoading || !user) {
-      return 'Carregando...';
-    }
-    
-    if (user?.person?.name) {
-      return capitalizeText(user.person.name);
-    }
-    
-    if (user?.first_name && user?.last_name) {
-      return capitalizeText(`${user.first_name} ${user.last_name}`);
-    }
-    
-    if (user?.first_name) {
-      return capitalizeText(user.first_name);
-    }
-    
-    return 'Usuário';
-  };
-
-
   // Obtém as iniciais do nome do usuário (primeira letra do nome + primeira letra do sobrenome)
   const getUserInitials = () => {
     if (isLoading || !user) {

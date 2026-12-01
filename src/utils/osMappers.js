@@ -1,10 +1,10 @@
 import {
-  ACCESSORIES,
-  SUIT_TYPES,
+  accessoriesInCatalogueOrder,
   createItem,
-  isItemEmpty,
-  isSuitType,
+  isItemSent,
+  isSoldIn,
   itemsReducer,
+  suitPiecesBySuit,
 } from "./osItems";
 import { buildServiceOrderPayload } from "./osPayload";
 
@@ -163,12 +163,6 @@ export function orderToItems(order) {
   return itemsReducer([], { type: "hydrate", items: raw.map(apiToItem) });
 }
 
-function soldFlag(modalidade, item) {
-  if (modalidade === "Venda") return true;
-  if (modalidade === "Aluguel + Venda") return !!item.venda;
-  return false;
-}
-
 function suitToPayload(item, venda) {
   const base = { tipo: item.tipo, numero: item.numero, cor: item.cor };
   if (item.tipo === "calca") {
@@ -222,28 +216,15 @@ function accessoryToPayload(item, venda) {
   }
 }
 
-const SUIT_ORDER = Object.fromEntries(SUIT_TYPES.map((t, i) => [t, i]));
-const ACCESSORY_ORDER = Object.fromEntries(ACCESSORIES.map((a, i) => [a.key, i]));
-
-// Suit pieces go out grouped by conjunto (paletó, camisa, calça inside each),
-// the order the printed OS lists them; accessories in catalogue order.
+// Suit pieces go out grouped by conjunto, accessories in catalogue order.
 export function itemsToPayload(items, modalidade) {
   const settled = itemsReducer([], { type: "hydrate", items });
-  const itens = settled
-    .filter((i) => isSuitType(i.tipo))
-    .map((item) => ({ item, venda: soldFlag(modalidade, item) }))
-    // An empty piece would become a blank product row; a sold one still
-    // carries information (the sale).
-    .filter(({ item, venda }) => venda || !isItemEmpty(item))
-    .sort(
-      (a, b) =>
-        a.item.conjunto - b.item.conjunto || SUIT_ORDER[a.item.tipo] - SUIT_ORDER[b.item.tipo]
-    )
-    .map(({ item, venda }) => suitToPayload(item, venda));
-  const acessorios = settled
-    .filter((i) => !isSuitType(i.tipo) && i.tipo in ACCESSORY_ORDER)
-    .sort((a, b) => ACCESSORY_ORDER[a.tipo] - ACCESSORY_ORDER[b.tipo])
-    .map((item) => accessoryToPayload(item, soldFlag(modalidade, item)));
+  const itens = suitPiecesBySuit(settled)
+    .filter((item) => isItemSent(item, modalidade))
+    .map((item) => suitToPayload(item, isSoldIn(modalidade, item)));
+  const acessorios = accessoriesInCatalogueOrder(settled).map((item) =>
+    accessoryToPayload(item, isSoldIn(modalidade, item))
+  );
   return { itens, acessorios };
 }
 
