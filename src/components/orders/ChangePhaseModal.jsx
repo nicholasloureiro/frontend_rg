@@ -6,6 +6,7 @@ import Button from "../Button";
 import { toastSuccess } from "../../utils/swal";
 import { serviceOrderService } from "../../services/serviceOrderService";
 import { tabByKey } from "../../utils/orderPhase";
+import UndoCancelModal from "./UndoCancelModal";
 
 const FORWARD = ["PENDENTE", "EM_PRODUCAO", "AGUARDANDO_RETIRADA", "AGUARDANDO_DEVOLUCAO", "FINALIZADO"];
 
@@ -19,6 +20,10 @@ const backwardPhases = (current) => {
 const ChangePhaseModal = ({ order, phase, onClose, onDone }) => {
   const [target, setTarget] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
+
+  // CANCELADA is not on the forward flow, so the list used to be empty;
+  // leaving it is undoing the cancellation, which has its own consequences.
+  if (phase === "CANCELADA") return <UndoCancelModal order={order} onClose={onClose} onDone={onDone} />;
 
   const handleSubmit = async () => {
     if (!target) {

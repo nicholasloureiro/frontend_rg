@@ -105,6 +105,7 @@ const A = {
   reabrir: { id: "reabrir", label: "Voltar para pendentes" },
   estorno: { id: "estorno", label: "Estorno", adminOnly: true, menu: true },
   fase: { id: "fase", label: "Alterar fase", adminOnly: true, menu: true },
+  desfazer: { id: "desfazer", label: "Desfazer cancelamento", adminOnly: true, menu: true },
   cancelar: { id: "cancelar", label: "Cancelar", tone: "danger" },
   excluir: { id: "excluir", label: "Excluir", tone: "danger", adminOnly: true, menu: true },
 };
@@ -118,7 +119,9 @@ const BY_PHASE = {
   AGUARDANDO_DEVOLUCAO: ["devolvida", "pagamento", "imprimir", "contrato", "estorno", "fase", "excluir"],
   ATRASADO: ["devolvida", "editar", "imprimir", "contrato", "cancelar", "excluir"],
   RECUSADA: ["reabrir", "imprimir", "contrato", "cancelar", "excluir"],
-  CANCELADA: ["imprimir", "contrato", "fase", "excluir"],
+  // Leaving CANCELADA is the undo (change-phase restores totals and voids the
+  // voucher), so it gets its own name instead of a generic "Alterar fase".
+  CANCELADA: ["imprimir", "contrato", "desfazer", "excluir"],
   FINALIZADO: ["imprimir", "contrato", "estorno", "fase", "excluir"],
 };
 

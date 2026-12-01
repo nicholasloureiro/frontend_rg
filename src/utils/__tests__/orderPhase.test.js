@@ -200,9 +200,12 @@ describe('actionsFor', () => {
     expect(ids(actionsFor('RECUSADA', { isAdmin: false, order: { id: 12, advance_payment: 0 } }))).not.toContain('cancelar')
   })
 
-  it('cancelada: imprimir e contrato para todos; alterar fase e excluir só para o administrador', () => {
+  it('cancelada: imprimir e contrato para todos; desfazer o cancelamento e excluir só para o administrador', () => {
     expect(ids(actionsFor('CANCELADA', { isAdmin: false, order }))).toEqual(['imprimir', 'contrato'])
-    expect(ids(actionsFor('CANCELADA', { isAdmin: true, order }))).toEqual(['imprimir', 'contrato', 'fase', 'excluir'])
+    // "Alterar fase" abria uma lista vazia; sair de CANCELADA é desfazer o cancelamento.
+    expect(ids(actionsFor('CANCELADA', { isAdmin: true, order }))).toEqual(['imprimir', 'contrato', 'desfazer', 'excluir'])
+    const undo = actionsFor('CANCELADA', { isAdmin: true, order }).find((a) => a.id === 'desfazer')
+    expect(undo).toMatchObject({ label: 'Desfazer cancelamento', menu: true })
   })
 
   it('fase desconhecida não oferece nada além de imprimir e contrato', () => {

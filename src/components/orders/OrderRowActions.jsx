@@ -15,6 +15,7 @@ const ICONS = {
   reabrir: "arrow-counterclockwise",
   estorno: "arrow-return-left",
   fase: "arrow-repeat",
+  desfazer: "arrow-counterclockwise",
   cancelar: "x-circle",
   excluir: "trash",
 };

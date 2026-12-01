@@ -44,6 +44,7 @@ import { toNumber } from "../utils/money";
 import { correctionSavesAsDraft, orderPhase, wizardJump } from "../utils/contractView";
 import { correctionPayload, validateCorrection } from "../utils/osCorrection";
 import { saveWarnings, saveWarningsAlert, validationDetailLines } from "../utils/saveFeedback";
+import UndoCancelModal from "../components/orders/UndoCancelModal";
 import { toastSuccess } from "../utils/swal";
 import { getCurrentContract } from "../services/contractService";
 
@@ -61,6 +62,7 @@ const OrdemServico = () => {
   const [validationErrors, setValidationErrors] = useState({});
   const [printing, setPrinting] = useState(false);
   const [attendantPreselected, setAttendantPreselected] = useState(false);
+  const [undoCancelOpen, setUndoCancelOpen] = useState(false);
   // Below 1200px the preview sits under the form, collapsed behind "Ver resumo".
   const [previewOpen, setPreviewOpen] = useState(false);
   // ?etapa=…&voltar=contrato: opened from the contract view to fix one thing.
@@ -1455,8 +1457,25 @@ const OrdemServico = () => {
                 iconName="printer"
                 aria-busy={printing}
               />
+              {isAdministrator && orderPhase(selectedOrder) === "CANCELADA" && !jump.backToContract && (
+                <Button
+                  text="Desfazer cancelamento"
+                  onClick={() => setUndoCancelOpen(true)}
+                  variant="light"
+                  className="action-btn1"
+                  disabled={loading}
+                  iconName="arrow-counterclockwise"
+                />
+              )}
             </div>
           </div>
+          {undoCancelOpen && (
+            <UndoCancelModal
+              order={selectedOrder}
+              onClose={() => setUndoCancelOpen(false)}
+              onDone={() => loadOrderById(selectedOrder.id)}
+            />
+          )}
 
           {attendantPreselected && !isReadOnly && (
             <p className="os-attendant-note" role="status">

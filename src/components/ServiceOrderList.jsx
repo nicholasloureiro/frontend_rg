@@ -39,6 +39,7 @@ import AddPaymentModal from "./orders/AddPaymentModal";
 import RefundModal from "./orders/RefundModal";
 import AssignAttendantModal from "./orders/AssignAttendantModal";
 import ChangePhaseModal from "./orders/ChangePhaseModal";
+import UndoCancelModal from "./orders/UndoCancelModal";
 import CancelOrderModal from "./osb/CancelOrderModal";
 import GlobalOrderSearch from "./osb/GlobalOrderSearch";
 import LinkEventModal from "./orders/LinkEventModal";
@@ -934,6 +935,9 @@ const ServiceOrderList = ({ error }) => {
       {dialog?.type === "estorno" && <RefundModal order={dialog.order} onClose={closeDialog} onDone={reloadOrders} />}
       {dialog?.type === "fase" && (
         <ChangePhaseModal order={dialog.order} phase={rowsTab} onClose={closeDialog} onDone={reloadOrders} />
+      )}
+      {dialog?.type === "desfazer" && (
+        <UndoCancelModal order={dialog.order} onClose={closeDialog} onDone={reloadOrders} />
       )}
       {printHost}
     </div>
