@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildPaymentEntryPatch, transactionKey, methodCards, entryDateParts } from "../financeTransactions";
+import { buildPaymentEntryPatch, transactionKey, methodCards, entryDateParts, normalizeFinanceSummary, shiftEntryDay } from "../financeTransactions";
 
 const tx = { entry_id: "e1", amount: 140.25, payment_method: "pix", parcelas: null, date: "2026-11-30", time: "14:05" };
 
@@ -68,5 +68,74 @@ describe("methodCards", () => {
   it("returns an empty list for missing totals", () => {
     expect(methodCards(undefined)).toEqual([]);
     expect(methodCards({ pix: 0 })).toEqual([{ key: "pix", label: "Pix", amount: 0, percent: 0 }]);
+  });
+});
+
+// The production backend still runs the old ledger: no applied_filters, no
+// parcelas, `time` cut from the stored ISO text (UTC for most entries) and a
+// total_amount that still counts vouchers.
+describe("normalizeFinanceSummary", () => {
+  const oldPayload = {
+    total_transactions: 3,
+    total_amount: "380.00",
+    totals_by_method: { pix: "200", VOUCHER: "80", dinheiro: "100" },
+    transactions: [{ entry_id: "a", amount: "200.00", payment_method: "pix", date: "2026-11-30", time: "23:10:17" }],
+  };
+
+  it("old backend: no filter, no time column, voucher taken out of the cash total", () => {
+    const s = normalizeFinanceSummary(oldPayload);
+    expect(s.ledgerV2).toBe(false);
+    expect(s.total_voucher).toBe(80);
+    expect(s.total_amount).toBe(300);
+    expect(s.transactions[0].amount).toBe(200);
+    expect(s.applied_method).toBeUndefined();
+  });
+
+  it("new backend: trusts total_amount and total_voucher as sent", () => {
+    const s = normalizeFinanceSummary({
+      ...oldPayload,
+      total_amount: "300.00",
+      total_voucher: "80.00",
+      applied_filters: { start_date: "2026-11-30", end_date: "2026-11-30", payment_method: null },
+    });
+    expect(s.ledgerV2).toBe(true);
+    expect(s.total_amount).toBe(300);
+    expect(s.total_voucher).toBe(80);
+  });
+
+  it("echoes the method the server applied", () => {
+    expect(normalizeFinanceSummary({ ...oldPayload, applied_filters: { payment_method: "pix" } }).applied_method).toBe("pix");
+  });
+});
+
+describe("shiftEntryDay", () => {
+  it("keeps the stored time and offset, only the day changes", () => {
+    expect(shiftEntryDay("2026-11-30T23:10:17+00:00", "2026-11-29")).toBe("2026-11-29T23:10:17+00:00");
+    expect(shiftEntryDay("2026-11-30T14:05:00.123456-03:00", "2026-11-28")).toBe("2026-11-28T14:05:00.123456-03:00");
+  });
+
+  it("a date-only entry stays date-only; unreadable text falls back to the day", () => {
+    expect(shiftEntryDay("2026-11-30", "2026-11-29")).toBe("2026-11-29");
+    expect(shiftEntryDay(null, "2026-11-29")).toBe("2026-11-29");
+    expect(shiftEntryDay("ontem", "2026-11-29")).toBe("2026-11-29");
+  });
+});
+
+describe("buildPaymentEntryPatch on the old ledger", () => {
+  const legacy = { entry_id: "e1", amount: 200, payment_method: "PIX", date: "2026-11-30", time: "23:10:17" };
+  const opts = { legacyLedger: true };
+
+  it("an amount-only edit never sends data, so the stored datetime is kept", () => {
+    expect(buildPaymentEntryPatch(legacy, { amount: "210", forma: "pix", date: "2026-11-30" }, opts)).toEqual({ amount: 210 });
+  });
+
+  it("never sends parcelas (the old server drops them silently)", () => {
+    expect(buildPaymentEntryPatch(legacy, { amount: "200", forma: "credito", parcelas: "3", date: "2026-11-30" }, opts)).toEqual({ forma_pagamento: "credito" });
+  });
+
+  it("a new day keeps the stored time when the raw entry is known", () => {
+    expect(
+      buildPaymentEntryPatch(legacy, { amount: "200", forma: "pix", date: "2026-11-29" }, { ...opts, rawData: "2026-11-30T23:10:17+00:00" })
+    ).toEqual({ data: "2026-11-29T23:10:17+00:00" });
   });
 });

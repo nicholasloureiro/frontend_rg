@@ -21,7 +21,10 @@ export function entryDateParts(tx) {
 
 // PATCH only what the admin changed: a PATCH without `data` keeps the stored
 // datetime, while the old dialog always sent a date-only value and wiped the time.
-export function buildPaymentEntryPatch(tx, form) {
+// `legacyLedger` = the production backend before the ledger release: it drops
+// parcelas silently and its `time` is cut from UTC text, so neither is editable;
+// a new day is written over the stored text (`rawData`) to keep its time.
+export function buildPaymentEntryPatch(tx, form, { legacyLedger = false, rawData } = {}) {
   const patch = {};
   if (cents(form.amount) !== cents(Math.abs(toNumber(tx.amount)))) {
     patch.amount = cents(form.amount) / 100;
@@ -31,7 +34,7 @@ export function buildPaymentEntryPatch(tx, form) {
   const afterMethod = normalizePaymentMethod(form.forma);
   if (afterMethod && afterMethod !== beforeMethod) patch.forma_pagamento = afterMethod;
 
-  if (afterMethod === "credito") {
+  if (!legacyLedger && afterMethod === "credito") {
     const before = Number(tx.parcelas) || 1;
     const after = Number(form.parcelas) || 1;
     if (after !== before || (patch.forma_pagamento && after > 1)) patch.parcelas = after;
@@ -39,11 +42,47 @@ export function buildPaymentEntryPatch(tx, form) {
 
   const original = entryDateParts(tx);
   const date = form.date || original.date;
+  if (legacyLedger) {
+    if (date !== original.date) patch.data = shiftEntryDay(rawData, date);
+    return patch;
+  }
   const time = form.time || "";
   if (date !== original.date || time !== original.time) {
     patch.data = time ? `${date}T${time}:00` : date;
   }
   return patch;
+}
+
+// Same stored instant text on another day: "2026-11-30T23:10:17+00:00" moved to
+// the 29th keeps "T23:10:17+00:00", so neither the time nor its offset is lost.
+export function shiftEntryDay(raw, newDate) {
+  const text = typeof raw === "string" ? raw : "";
+  if (!/^\d{4}-\d{2}-\d{2}/.test(text)) return newDate;
+  return `${newDate}${text.slice(10)}`;
+}
+
+// The ledger release adds applied_filters, total_voucher (with a total_amount
+// that already excludes vouchers), parcelas and a São Paulo `time`. Without it
+// (`ledgerV2` false) vouchers are taken out of the cash total here, so the hero
+// matches the cards and the "não entra no caixa" box.
+export function normalizeFinanceSummary(payload) {
+  const transactions = Array.isArray(payload?.transactions)
+    ? payload.transactions.map((tx) => ({ ...tx, amount: toNumber(tx.amount) }))
+    : [];
+  const ledgerV2 = Boolean(payload && typeof payload === "object" && "applied_filters" in payload);
+  const hasVoucherTotal = payload?.total_voucher !== undefined && payload?.total_voucher !== null;
+  const legacyVoucher = mergeTotalsByMethod(payload?.totals_by_method).voucher || 0;
+  const totalVoucher = hasVoucherTotal ? toNumber(payload.total_voucher) : legacyVoucher;
+  const rawTotal = toNumber(payload?.total_amount);
+  return {
+    ledgerV2,
+    total_transactions: payload?.total_transactions ?? transactions.length,
+    total_amount: hasVoucherTotal ? rawTotal : Math.round((rawTotal - legacyVoucher) * 100) / 100,
+    totals_by_method: payload?.totals_by_method || {},
+    total_voucher: totalVoucher,
+    applied_method: payload?.applied_filters?.payment_method ?? undefined,
+    transactions,
+  };
 }
 
 export function transactionKey(tx, index) {

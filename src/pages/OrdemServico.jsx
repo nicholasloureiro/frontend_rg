@@ -9,6 +9,7 @@ import { serviceOrderService } from "../services/serviceOrderService";
 import { clientService } from "../services/clientService";
 import { mascaraCPF, mascaraCEP } from "../utils/Mascaras";
 import { orderToForm, orderToItems, buildOsPayload } from "../utils/osMappers";
+import { sameSinal } from "../utils/osPayload";
 import { shouldSkipEnterAdvance } from "../utils/formKeyboard";
 import { itemsReducer } from "../utils/osItems";
 import { soldItemOptions, previewPaymentRows } from "../utils/osPreview";
@@ -509,12 +510,16 @@ const OrdemServico = () => {
     }
   }, [id]);
 
+  // Sinal rows as last loaded or saved; an untouched sinal is not re-sent (see sameSinal).
+  const storedSinalRef = useRef(null);
+
   // Função para selecionar uma ordem da lista
   const handleSelectOrder = (order) => {
     setSelectedOrder(order);
     const attendant = preselectAttendant(order.ordem_servico?.employee_id, user);
     const mappedData = { ...orderToForm(order), employeeId: attendant.employeeId };
     setAttendantPreselected(attendant.preselected);
+    storedSinalRef.current = Array.isArray(mappedData.sinalForms) ? mappedData.sinalForms : null;
     dispatchItems({ type: "hydrate", items: orderToItems(order) });
 
     setFormData(mappedData);
@@ -578,8 +583,14 @@ const OrdemServico = () => {
     submittingRef.current = true;
     setLoading(true);
     try {
-      const payload = buildOsPayload({ form: formData, items, sinalForms });
+      const payload = buildOsPayload({
+        form: formData,
+        items,
+        sinalForms,
+        keepStoredSinal: sameSinal(storedSinalRef.current, sinalForms),
+      });
       await serviceOrderService.updateServiceOrder(selectedOrder.id, payload);
+      storedSinalRef.current = sinalForms;
       Swal.fire({
         icon: "success",
         title: "Sucesso!",
@@ -616,8 +627,10 @@ const OrdemServico = () => {
         items,
         sinalForms,
         draft: true,
+        keepStoredSinal: sameSinal(storedSinalRef.current, sinalForms),
       });
       await serviceOrderService.updateServiceOrder(selectedOrder.id, payload, true);
+      storedSinalRef.current = sinalForms;
       Swal.fire({
         icon: "success",
         title: "Rascunho salvo!",
