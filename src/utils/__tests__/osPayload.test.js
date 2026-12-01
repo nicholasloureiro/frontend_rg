@@ -165,17 +165,23 @@ describe('buildServiceOrderPayload — itens', () => {
 })
 
 // The production backend rewrites every sinal entry (new id, date = now) when
-// pagamentos arrive, and the form loads the sinal as advance_payment, which
-// already includes later payments. Re-saving an untouched sinal must not send it.
+// pagamentos arrive, and sets advance_payment = sinal.total on every save.
+// Re-saving an untouched sinal must send neither.
 describe('sinal guardado', () => {
-  it('keepStoredSinal manda só o total, sem pagamentos', () => {
-    const p = buildServiceOrderPayload(baseForm, { sinalForms, keepStoredSinal: true })
-    expect(p.ordem_servico.pagamento.sinal).toEqual({ total: 50 })
+  it('keepStoredSinal não manda pagamentos nem total: o backend antigo rebaixaria o valor pago', () => {
+    const p = buildServiceOrderPayload(baseForm, { sinalForms, keepStoredSinal: true, otherPaid: 300 })
+    expect(p.ordem_servico.pagamento.sinal).toEqual({})
   })
 
   it('sem a opção manda os pagamentos como antes', () => {
     const p = buildServiceOrderPayload(baseForm, { sinalForms })
     expect(p.ordem_servico.pagamento.sinal.pagamentos).toHaveLength(2)
+    expect(p.ordem_servico.pagamento.sinal.total).toBe(50)
+  })
+
+  it('sinal alterado manda como total o valor pago: sinal + restante/parcial já lançados', () => {
+    const p = buildServiceOrderPayload(baseForm, { sinalForms, otherPaid: 300 })
+    expect(p.ordem_servico.pagamento.sinal.total).toBe(350)
   })
 })
 

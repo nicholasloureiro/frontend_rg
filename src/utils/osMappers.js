@@ -237,12 +237,21 @@ export function itemsToPayload(items, modalidade) {
 // blank header fields so a draft never wipes what is already saved.
 // Partnership fields only go out for an admin: the backend answers 403/400
 // when anyone else sends them, even unchanged.
-export function buildOsPayload({ form, items = [], sinalForms = [], draft = false, keepStoredSinal = false, isAdmin = false }) {
+export function buildOsPayload({
+  form,
+  items = [],
+  sinalForms = [],
+  draft = false,
+  keepStoredSinal = false,
+  otherPaid = 0,
+  isAdmin = false,
+}) {
   const payload = buildServiceOrderPayload(form, {
     sinalForms,
     ...itemsToPayload(items, form.tipoPagamento),
     draft,
     keepStoredSinal,
+    otherPaid,
   });
   Object.assign(payload.ordem_servico, partnershipPayload(form, isAdmin));
   return payload;

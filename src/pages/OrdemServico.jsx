@@ -571,6 +571,7 @@ const OrdemServico = () => {
         items,
         sinalForms,
         keepStoredSinal: sameSinal(storedSinalRef.current, sinalForms),
+        otherPaid,
         isAdmin: isAdministrator,
       });
       await serviceOrderService.updateServiceOrder(selectedOrder.id, payload);
@@ -612,6 +613,7 @@ const OrdemServico = () => {
         sinalForms,
         draft: true,
         keepStoredSinal: sameSinal(storedSinalRef.current, sinalForms),
+        otherPaid,
         isAdmin: isAdministrator,
       });
       await serviceOrderService.updateServiceOrder(selectedOrder.id, payload, true);
@@ -669,6 +671,7 @@ const OrdemServico = () => {
         sinalForms,
         draft,
         keepStoredSinal: sameSinal(storedSinalRef.current, sinalForms),
+        otherPaid,
         isAdmin: isAdministrator,
       });
       await serviceOrderService.updateServiceOrder(selectedOrder.id, payload, draft);

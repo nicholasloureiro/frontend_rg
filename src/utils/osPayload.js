@@ -13,7 +13,7 @@ const ADDRESS_KEYS = ["cep", "rua", "numero", "bairro", "complemento", "cidade"]
 // from the item list).
 export function buildServiceOrderPayload(
   formData,
-  { sinalForms = [], itens = [], acessorios = [], draft = false, keepStoredSinal = false } = {}
+  { sinalForms = [], itens = [], acessorios = [], draft = false, keepStoredSinal = false, otherPaid = 0 } = {}
 ) {
   const f = formData;
   // A draft must not wipe fields the attendant has not filled yet.
@@ -47,10 +47,13 @@ export function buildServiceOrderPayload(
       acessorios,
       pagamento: {
         total: toNumber(f.total),
-        sinal: {
-          total: round2(pagamentos.reduce((sum, p) => sum + p.amount, 0)),
-          ...(keepStoredSinal ? {} : { pagamentos }),
-        },
+        // The production backend sets advance_payment = sinal.total on every
+        // save, so the total is the amount paid (the sinal plus the
+        // parcial/restante already in the ledger), and an untouched sinal
+        // sends nothing. The new backend ignores it when a ledger exists.
+        sinal: keepStoredSinal
+          ? {}
+          : { total: round2(toNumber(otherPaid) + pagamentos.reduce((sum, p) => sum + p.amount, 0)), pagamentos },
         restante: toNumber(f.restante),
       },
     },
@@ -90,15 +93,15 @@ const sinalRows = (forms) =>
     })
     .filter((r) => r.cents !== 0 || r.forma !== "");
 
-// Did the attendant leave the sinal as it was loaded? Then the save must not
-// send `pagamentos`: the production backend replaces every sinal entry it
-// receives (new id, date = now), which moved old sinais to the day of the edit,
-// and the loaded amount is advance_payment, which already counts later payments.
-// The new backend (reconcile_form_sinal) keeps ids and dates and ignores an
-// exact echo of the loaded summary, but refuses the whole save when an echo it
-// cannot recognise meets a ledger with parcial/restante/voucher or several
-// methods; with a ledger it also ignores sinal.total. Leaving the list out is
-// therefore still a no-op there and cannot block an unrelated edit.
+// Did the attendant leave the sinal as it was loaded? Then the save sends
+// neither `pagamentos` nor `total`. The production backend replaces every sinal
+// entry it receives (new id, date = now), which moved old sinais to the day of
+// the edit, and overwrites advance_payment with sinal.total, which would drop
+// the parcial/restante already paid. The new backend (reconcile_form_sinal)
+// keeps ids and dates and ignores an exact echo of the loaded summary, but
+// refuses the whole save when an echo it cannot recognise meets a ledger with
+// parcial/restante/voucher or several methods. An empty sinal is a no-op on
+// both and cannot block an unrelated edit.
 export function sameSinal(loaded, current) {
   if (!Array.isArray(loaded)) return false;
   const a = sinalRows(loaded);
