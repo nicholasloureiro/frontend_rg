@@ -10,6 +10,8 @@ import PhoneInput from "react-phone-number-input";
 import { PHONE_INPUT_PROPS, phoneToApi, toPhoneInputValue } from "../utils/phone";
 import Swal from "sweetalert2";
 import { escapeHtml } from "../utils/swal";
+import { useAuth } from "../hooks/useAuth";
+import { employeePermissions, canCreateEmployee } from "../utils/employeePermissions";
 import "../styles/Funcionarios.css";
 import Header from "../components/Header";
 import Button from "../components/Button";
@@ -23,6 +25,7 @@ import {
 import CustomSelect from "../components/CustomSelect";
 
 const Funcionarios = () => {
+  const { user } = useAuth();
   const [funcionarios, setFuncionarios] = useState([]);
   const [formData, setFormData] = useState({
     name: "",
@@ -267,6 +270,7 @@ const Funcionarios = () => {
         icon: "error",
         title: "Erro ao alterar status",
         text:
+          error.error ||
           error.message ||
           "Ocorreu um erro ao alterar o status do funcionário.",
         timer: 2000,
@@ -281,6 +285,15 @@ const Funcionarios = () => {
       funcionario.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
       funcionario.role.toLowerCase().includes(searchTerm.toLowerCase())
   );
+
+  const permissionsFor = (funcionario) =>
+    employeePermissions(funcionario, { user, employees: funcionarios });
+  const editingEmployee = editingId
+    ? funcionarios.find((f) => (f.person_id || f.id) === editingId)
+    : null;
+  // Creating is admin-only in the API; others only see the form to fix their own data.
+  const showForm = editingId ? true : canCreateEmployee(user);
+  const roleLocked = editingEmployee ? !permissionsFor(editingEmployee).canChangeRole : !canCreateEmployee(user);
 
   const getCargoColor = (role) => {
     switch (role) {
@@ -299,7 +312,14 @@ const Funcionarios = () => {
     <>
       <Header nomeHeader={"Funcionários"} />
       <div className="funcionarios-container">
+        {!showForm && (
+          <p className="form-section mb-4" role="note" style={{ backgroundColor: "var(--color-bg-card)" }}>
+            Para cadastrar um funcionário, ativar ou desativar uma conta, fale com o administrador.
+            Você pode corrigir os seus próprios dados pelo lápis no seu cartão.
+          </p>
+        )}
         {/* Formulário de Cadastro */}
+        {showForm && (
         <div
           className="form-section mb-4"
           style={{ backgroundColor: "var(--color-bg-card)" }}
@@ -387,7 +407,8 @@ const Funcionarios = () => {
                   value={formData.role}
                   onChange={(value) => setFormData(prev => ({ ...prev, role: value }))}
                   required
-                  disabled={isLoading}
+                  // The API refuses a role change from non-admins and a demotion of the last active admin.
+                  disabled={isLoading || roleLocked}
                   options={[
                     { value: "", label: "Selecione um cargo" },
                     { value: "ADMINISTRADOR", label: "ADMINISTRADOR" },
@@ -430,6 +451,7 @@ const Funcionarios = () => {
             </div>
           </form>
         </div>
+        )}
 
         {/* Listagem de Funcionários */}
         <div className="list-section">
@@ -514,19 +536,25 @@ const Funcionarios = () => {
                       </span>
                     </div>
                     <div className="funcionario-actions">
+                      {permissionsFor(funcionario).canEdit && (
                       <button
                         onClick={() => handleEdit(funcionario)}
                         className="btn-edit"
                         title="Editar"
+                        aria-label={`Editar ${capitalizeText(funcionario.name)}`}
                       >
-                        <i className="bi bi-pencil"></i>
+                        <i className="bi bi-pencil" aria-hidden="true"></i>
                       </button>
+                      )}
+                      {/* Hidden, not just refused: an attendant deactivated the only admin here. */}
+                      {permissionsFor(funcionario).canToggle && (
                       <button
                         onClick={() => handleToggleStatus(funcionario)}
                         className={`btn-toggle-status ${
                           funcionario.active ? "deactivate" : "activate"
                         }`}
                         title={funcionario.active ? "Desativar" : "Ativar"}
+                        aria-label={`${funcionario.active ? "Desativar" : "Ativar"} ${capitalizeText(funcionario.name)}`}
                       >
                         <i
                           className={`bi ${
@@ -536,6 +564,7 @@ const Funcionarios = () => {
                           }`}
                         ></i>
                       </button>
+                      )}
                     </div>
                   </div>
 

@@ -85,7 +85,8 @@ const ChangePassword = ({ handleCloseModalPassword }) => {
                 confirmButtonColor: '#198754',
             });
         } catch (error) {
-            setError(error.message || "Erro ao alterar a senha");
+            // The API answers {error: "Senha antiga inválida"}; `message` only exists on network errors.
+            setError(error.error || error.message || "Erro ao alterar a senha");
         } finally {
             setLoading(false);
         }
