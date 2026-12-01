@@ -40,6 +40,7 @@ import RefundModal from "./orders/RefundModal";
 import AssignAttendantModal from "./orders/AssignAttendantModal";
 import ChangePhaseModal from "./orders/ChangePhaseModal";
 import CancelOrderModal from "./osb/CancelOrderModal";
+import GlobalOrderSearch from "./osb/GlobalOrderSearch";
 import { useAuth } from "../hooks/useAuth";
 import { useOrderPrinter } from "../hooks/useOrderPrinter";
 import { useOrderListParams } from "../hooks/useOrderListParams";
@@ -232,6 +233,12 @@ const ServiceOrderList = ({ error }) => {
   paramsRef.current = params;
   const onSearch = useCallback((busca) => setParams(withFilters(paramsRef.current, { busca })), [setParams]);
   const onPeriod = useCallback(({ de, ate }) => setParams(withFilters(paramsRef.current, { de, ate })), [setParams]);
+  // "Ver na aba" from the global search: that tab, filtered by the same term
+  // (the `busca` URL param), so the attendant sees only those orders there.
+  const onSearchGoToTab = useCallback(
+    (tab, term) => setParams({ ...withTab(paramsRef.current, tab), busca: term || "" }, { replace: false }),
+    [setParams]
+  );
 
   const openOrder = useCallback(
     (order) => {
@@ -696,6 +703,25 @@ const ServiceOrderList = ({ error }) => {
 
   return (
     <div className="service-order-list-container">
+      <div className="orders-search-row mb-3">
+        {newBackend === false ? (
+          // The old backend has no service-orders/search/: keep the per-tab box.
+          <OrderSearchBox value={params.busca} onSubmit={onSearch} />
+        ) : (
+          <GlobalOrderSearch onSelect={onOpen} onGoToTab={onSearchGoToTab} />
+        )}
+        {newBackend !== false && params.busca && (
+          <p className="orders-filter-note" role="status">
+            <span>
+              Só as OS com &quot;{params.busca}&quot; nesta aba.
+            </span>
+            <button type="button" className="orders-filter-clear" onClick={() => applyFilters({ busca: "" })}>
+              Mostrar todas
+            </button>
+          </p>
+        )}
+      </div>
+
       <div className="tabs-wrapper mb-3">
         <button
           className="tabs-nav-btn"
@@ -731,7 +757,6 @@ const ServiceOrderList = ({ error }) => {
       </div>
 
       <div className="search-toggle-btn-container mb-3">
-        <OrderSearchBox value={params.busca} onSubmit={onSearch} />
         <div className="orders-toolbar">
           <div className="orders-toolbar-field">
             <label>Visualização</label>

@@ -80,7 +80,8 @@ describe("GlobalOrderSearch", () => {
     await user.type(input, "silva");
     await act(async () => vi.advanceTimersByTime(400));
     await user.click(screen.getByRole("button", { name: "Aguardando retirada (1)" }));
-    expect(onGoToTab).toHaveBeenCalledWith("AGUARDANDO_RETIRADA");
+    // The term goes along so the tab can show just those orders.
+    expect(onGoToTab).toHaveBeenCalledWith("AGUARDANDO_RETIRADA", "silva");
   });
 
   it("ignores a stale response that arrives after a newer one", async () => {

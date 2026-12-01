@@ -1203,3 +1203,36 @@
   z-index: 3 !important;
   opacity: 1 !important;
 }
+
+/* Global search above the tabs; the note says when the tab is filtered by it. */
+.orders-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.orders-search-row .osb-search {
+  flex: 1 1 320px;
+}
+.orders-search-row .order-search {
+  flex: 1 1 320px;
+  margin-bottom: 0;
+}
+.orders-filter-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+.orders-filter-clear {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--color-accent);
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}

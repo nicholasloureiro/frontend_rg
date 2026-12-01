@@ -158,7 +158,7 @@ export default function GlobalOrderSearch({ onSelect, onGoToTab, search, debounc
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     setOpen(false);
-                    onGoToTab(g.tab);
+                    onGoToTab(g.tab, term);
                   }}
                 >
                   {g.label} ({g.count})
