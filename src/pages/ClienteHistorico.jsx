@@ -10,7 +10,7 @@ import Button from '../components/Button';
 import '../styles/PhaseChip.css';
 import { formatDateBR } from '../utils/dateTime';
 import { toNumber } from '../utils/money';
-import { phaseLabel, phaseClassName } from '../utils/orderPhases';
+import { phaseLabel, phaseClassName } from '../utils/orderPhase';
 
 const isAbort = (error) => error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED';
 

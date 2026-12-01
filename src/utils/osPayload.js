@@ -6,6 +6,7 @@ import { toNumber } from "./money";
 
 const round2 = (n) => Math.round(n * 100) / 100;
 const digits = (value) => String(value ?? "").replace(/\D/g, "");
+const ADDRESS_KEYS = ["cep", "rua", "numero", "bairro", "complemento", "cidade"];
 
 // `itens` / `acessorios` arrive ready (osMappers.itemsToPayload builds them
 // from the item list).
@@ -30,7 +31,9 @@ export function buildServiceOrderPayload(
       data_devolucao: header(f.dataDevolucao),
       ocasiao: header(f.ocasiao),
       modalidade: header(f.tipoPagamento),
-      ...(draft ? { employee_id: f.employeeId || undefined } : {}),
+      // Only sent when known: the list preselects whoever opens an OS with
+      // no attendant, and a blank value must not clear a saved one.
+      ...(f.employeeId ? { employee_id: f.employeeId } : {}),
       is_partnership: f.isPartnership || false,
       partnership_type: f.partnershipType || "",
       itens,
@@ -50,16 +53,20 @@ export function buildServiceOrderPayload(
       is_infant: f.isInfant === true,
       email: f.email,
       contatos: [{ tipo: "telefone", valor: digits(f.telefone) }],
-      enderecos: [
-        {
-          cep: f.cep,
-          rua: f.rua,
-          numero: f.numero,
-          bairro: f.bairro,
-          complemento: f.complemento,
-          cidade: f.cidade,
-        },
-      ],
+      // The address is optional; an all-blank one would be filed by the
+      // server as a new address under a city named "".
+      enderecos: ADDRESS_KEYS.some((k) => String(f[k] ?? "").trim() !== "")
+        ? [
+            {
+              cep: f.cep,
+              rua: f.rua,
+              numero: f.numero,
+              bairro: f.bairro,
+              complemento: f.complemento,
+              cidade: f.cidade,
+            },
+          ]
+        : [],
     },
   };
 }

@@ -5,7 +5,11 @@ import {
   suitPreviewCards,
   accessoryPreviewLines,
   soldItemOptions,
+  filledDetails,
+  previewAddress,
+  previewPaymentRows,
 } from '../osPreview'
+import { orderToForm } from '../osMappers'
 
 const hydrate = (items) => itemsReducer([], { type: 'hydrate', items })
 const brandName = (id) => ({ 3: 'Marca Três', 4: 'Marca Quatro' })[id] || 'Não informada'
@@ -134,6 +138,16 @@ describe('accessoryPreviewLines', () => {
     ])
   })
 
+  it('marca fora da lista carregada não imprime "()" vazio', () => {
+    const items = hydrate([
+      createItem('cinto', { cor: 'preto', numero: '100', marca: '9' }),
+      createItem('sapato', { cor: 'preto', numero: '41', marca: '9' }),
+    ])
+    expect(
+      accessoryPreviewLines(items, { modalidade: 'Aluguel', brandName: () => '' }).map((l) => l.value),
+    ).toEqual(['Preto - 100cm', 'Preto - Número 41'])
+  })
+
   it('venda marca tudo como vendido', () => {
     const lines = accessoryPreviewLines(hydrate([createItem('lenco')]), { modalidade: 'Venda', brandName })
     expect(lines[0].sold).toBe(true)
@@ -147,6 +161,212 @@ describe('soldItemOptions', () => {
       { value: items[0].uid, label: 'Paletó 1' },
       { value: items[2].uid, label: 'Paletó 2' },
       { value: items[1].uid, label: 'Gravata' },
+    ])
+  })
+})
+
+describe('filledDetails', () => {
+  it('tira as linhas vazias para a lista compacta não imprimir rótulo sem valor', () => {
+    const details = [
+      { label: 'Nº', value: '50' },
+      { label: 'Cor', value: '' },
+      { label: 'Marca', value: undefined },
+      { label: 'Extras', value: '  ' },
+      { label: 'Manga', value: '62' },
+    ]
+    expect(filledDetails(details)).toEqual([
+      { label: 'Nº', value: '50' },
+      { label: 'Manga', value: '62' },
+    ])
+  })
+})
+
+describe('previewAddress', () => {
+  it('junta só as partes preenchidas', () => {
+    expect(
+      previewAddress({ rua: 'rua das flores', numero: '100', complemento: '', bairro: 'centro', cidade: 'Uberlândia' }),
+    ).toBe('Rua Das Flores, 100 - Centro, Uberlândia')
+  })
+
+  it('com complemento', () => {
+    expect(
+      previewAddress({ rua: 'rua a', numero: '1', complemento: 'apto 2', bairro: 'centro', cidade: 'uberlândia' }),
+    ).toBe('Rua A, 1 - Apto 2 - Centro, Uberlândia')
+  })
+
+  it('sem endereço o contrato mostra um traço', () => {
+    expect(previewAddress({ rua: '', numero: '', complemento: '', bairro: '', cidade: '' })).toBe('—')
+    expect(previewAddress({})).toBe('—')
+  })
+})
+
+describe('previewPaymentRows', () => {
+  it('na OS em edição o sinal vem do formulário, uma linha por forma, com parcelas quando houver', () => {
+    const rows = previewPaymentRows({
+      sinalForms: [
+        { amount: '100.00', forma_pagamento: 'pix' },
+        { amount: '50.00', forma_pagamento: 'credito', parcelas: 3 },
+        { amount: '', forma_pagamento: '' },
+      ],
+      paymentDetails: [{ id: 'a1', tipo: 'sinal', amount: 150, forma_pagamento: 'pix' }],
+    })
+    expect(rows.map(({ kind, method, amount }) => [kind, method, amount])).toEqual([
+      ['Sinal', 'Pix', 100],
+      ['Sinal', 'Crédito 3x', 50],
+    ])
+  })
+
+  it('pagamentos já lançados depois do sinal (restante, estorno) entram junto', () => {
+    const rows = previewPaymentRows({
+      sinalForms: [{ amount: '150.00', forma_pagamento: 'PIX' }],
+      paymentDetails: [
+        { id: 'a1', tipo: 'sinal', amount: 150, forma_pagamento: 'pix' },
+        { id: 'a2', tipo: 'restante', amount: 300, forma_pagamento: 'CREDITO', parcelas: 2 },
+        { id: 'a3', tipo: 'estorno', amount: 20, forma_pagamento: 'dinheiro' },
+      ],
+    })
+    expect(rows.map(({ kind, method, amount }) => [kind, method, amount])).toEqual([
+      ['Sinal', 'Pix', 150],
+      ['Restante', 'Crédito 2x', 300],
+      ['Estorno', 'Dinheiro', -20],
+    ])
+  })
+
+  it('na OS somente leitura tudo vem do que foi lançado', () => {
+    const rows = previewPaymentRows({
+      readOnly: true,
+      sinalForms: [{ amount: '150.00', forma_pagamento: 'pix' }],
+      paymentDetails: [
+        { id: 'a1', tipo: 'sinal', amount: 100, forma_pagamento: 'pix' },
+        { id: 'a2', tipo: 'sinal', amount: 50, forma_pagamento: 'debito' },
+      ],
+    })
+    expect(rows.map(({ kind, method, amount }) => [kind, method, amount])).toEqual([
+      ['Sinal', 'Pix', 100],
+      ['Sinal', 'Débito', 50],
+    ])
+  })
+
+  it('somente leitura sem lançamentos (OS antiga) cai no sinal do formulário', () => {
+    const rows = previewPaymentRows({
+      readOnly: true,
+      sinalForms: [{ amount: '80.00', forma_pagamento: 'dinheiro' }],
+      paymentDetails: undefined,
+    })
+    expect(rows.map(({ kind, method, amount }) => [kind, method, amount])).toEqual([
+      ['Sinal', 'Dinheiro', 80],
+    ])
+  })
+
+  it('valor zero não vira linha e forma vazia aparece como Não informado', () => {
+    const rows = previewPaymentRows({
+      sinalForms: [{ amount: '40', forma_pagamento: '' }],
+      paymentDetails: [{ id: 'z', tipo: 'parcial', amount: 0, forma_pagamento: 'pix' }],
+    })
+    expect(rows.map(({ kind, method, amount }) => [kind, method, amount])).toEqual([
+      ['Sinal', 'Não informado', 40],
+    ])
+  })
+
+  it('cada linha tem chave única para o React', () => {
+    const rows = previewPaymentRows({
+      sinalForms: [
+        { amount: '10', forma_pagamento: 'pix' },
+        { amount: '10', forma_pagamento: 'pix' },
+      ],
+      // Sem id no livro e o mesmo sinal reenviado: as chaves não podem colidir.
+      paymentDetails: [
+        { tipo: 'sinal', amount: 10, forma_pagamento: 'pix' },
+        { tipo: 'sinal', amount: 10, forma_pagamento: 'pix' },
+        { tipo: 'indenizacao', amount: 5, forma_pagamento: 'pix' },
+      ],
+    })
+    expect(new Set(rows.map((r) => r.key)).size).toBe(3)
+    expect(rows[2].kind).toBe('Indenização')
+  })
+
+  // O detalhe da API (payments.payment_details_payload) devolve sinal =
+  // advance_payment, o líquido de TODO o livro, e forma = as formas juntas;
+  // orderToForm transforma isso numa linha-resumo de sinal.
+  const orderWithPickup = {
+    id: 77,
+    ordem_servico: {
+      modalidade: 'Aluguel',
+      pagamento: {
+        total: 450,
+        sinal: 450,
+        restante: 0,
+        forma_pagamento: 'pix, dinheiro',
+        payment_details: [
+          { id: 'a', tipo: 'sinal', amount: 150, forma_pagamento: 'pix', parcelas: null },
+          { id: 'b', tipo: 'restante', amount: 300, forma_pagamento: 'dinheiro', parcelas: null },
+        ],
+      },
+    },
+    cliente: { nome: 'x' },
+  }
+  const ledgerOf = (order) => order.ordem_servico.pagamento.payment_details
+  const asTuples = (rows) => rows.map(({ kind, method, amount }) => [kind, method, amount])
+
+  it('OS em edição com restante já pago: a linha-resumo do formulário não soma de novo', () => {
+    const { sinalForms } = orderToForm(orderWithPickup)
+    const rows = previewPaymentRows({ sinalForms, paymentDetails: ledgerOf(orderWithPickup) })
+    expect(asTuples(rows)).toEqual([
+      ['Sinal', 'Pix', 150],
+      ['Restante', 'Dinheiro', 300],
+    ])
+    expect(rows.reduce((sum, r) => sum + r.amount, 0)).toBe(450)
+  })
+
+  it('resumo alterado que o backend recusaria gravar: imprime o que está lançado', () => {
+    // Com restante no livro, mudar o dinheiro do sinal é recusado
+    // (reconcile_form_sinal), então o papel não pode mostrar o valor digitado.
+    const rows = previewPaymentRows({
+      sinalForms: [{ amount: '400', forma_pagamento: 'pix, dinheiro' }],
+      paymentDetails: ledgerOf(orderWithPickup),
+    })
+    expect(asTuples(rows)).toEqual([
+      ['Sinal', 'Pix', 150],
+      ['Restante', 'Dinheiro', 300],
+    ])
+  })
+
+  it('livro só com sinal e forma trocada no formulário: imprime o novo sinal', () => {
+    const rows = previewPaymentRows({
+      sinalForms: [{ amount: '150', forma_pagamento: 'dinheiro' }],
+      paymentDetails: [{ id: 'a', tipo: 'sinal', amount: 150, forma_pagamento: 'pix' }],
+    })
+    expect(asTuples(rows)).toEqual([['Sinal', 'Dinheiro', 150]])
+  })
+
+  it('voucher no livro conta como pagamento fora do sinal', () => {
+    const ledger = [
+      { id: 'a', tipo: 'sinal', amount: 100, forma_pagamento: 'pix' },
+      { id: 'v', tipo: 'sinal', amount: 50, forma_pagamento: 'voucher', voucher_id: 3 },
+    ]
+    const { sinalForms } = orderToForm({
+      id: 1,
+      ordem_servico: { pagamento: { total: 150, sinal: 150, forma_pagamento: 'pix, voucher', payment_details: ledger } },
+      cliente: { nome: 'x' },
+    })
+    expect(asTuples(previewPaymentRows({ sinalForms, paymentDetails: ledger }))).toEqual([
+      ['Sinal', 'Pix', 100],
+      ['Sinal', 'Voucher', 50],
+    ])
+  })
+
+  it('estorno sai negativo e o resumo líquido é reconhecido', () => {
+    const ledger = [
+      { id: 'a', tipo: 'sinal', amount: 150, forma_pagamento: 'pix' },
+      { id: 'e', tipo: 'estorno', amount: 20, forma_pagamento: 'pix' },
+    ]
+    const rows = previewPaymentRows({
+      sinalForms: [{ amount: '130', forma_pagamento: 'pix' }],
+      paymentDetails: ledger,
+    })
+    expect(asTuples(rows)).toEqual([
+      ['Sinal', 'Pix', 150],
+      ['Estorno', 'Pix', -20],
     ])
   })
 })

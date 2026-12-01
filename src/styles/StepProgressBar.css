@@ -93,3 +93,54 @@
     max-width: 100%;
     word-break: break-word;
 }
+/* Clickable steps (OS wizard): a plain button around the circle and label. */
+.step-button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    padding: 0 2px 4px;
+    background: none;
+    border: 0;
+    border-radius: 8px;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.step-button:hover .step-circle {
+    border-color: var(--color-accent-step);
+}
+
+.step-button:hover .step-label {
+    text-decoration: underline;
+}
+
+.step-button:focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+}
+
+/* "You are here" with two cues: the filled dot and bold text. */
+.step-button.is-active .step-label {
+    font-weight: 700;
+}
+
+.step-issues {
+    color: var(--color-error);
+    font-weight: 600;
+}
+
+@media (max-width: 480px) {
+    .step-label {
+        font-size: 11px;
+        word-break: normal;
+        overflow-wrap: normal;
+        hyphens: auto;
+    }
+
+    .step-circle {
+        width: 26px;
+        height: 26px;
+    }
+}

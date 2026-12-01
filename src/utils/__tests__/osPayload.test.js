@@ -70,6 +70,18 @@ describe('buildServiceOrderPayload — rascunho x finalização', () => {
     const p = buildServiceOrderPayload(baseForm, { sinalForms })
     expect(p.ordem_servico.data_prova).toBe('')
     expect(p.ordem_servico.modalidade).toBe('Aluguel')
+  })})
+
+describe('buildServiceOrderPayload — atendente', () => {
+  it('atendente pré-selecionado vai no rascunho e na finalização', () => {
+    const form = { ...baseForm, employeeId: 41 }
+    expect(buildServiceOrderPayload(form, { sinalForms }).ordem_servico.employee_id).toBe(41)
+    expect(buildServiceOrderPayload(form, { sinalForms, draft: true }).ordem_servico.employee_id).toBe(41)
+  })
+
+  it('sem atendente o campo não vai, para não apagar o que está salvo', () => {
+    expect('employee_id' in buildServiceOrderPayload(baseForm, { sinalForms }).ordem_servico).toBe(false)
+    expect('employee_id' in buildServiceOrderPayload(baseForm, { sinalForms, draft: true }).ordem_servico).toBe(false)
   })
 })
 
@@ -90,6 +102,29 @@ describe('buildServiceOrderPayload — cliente', () => {
   it('telefone apagado (undefined do PhoneInput) não quebra', () => {
     const p = buildServiceOrderPayload({ ...baseForm, telefone: undefined }, { sinalForms })
     expect(p.cliente.contatos[0].valor).toBe('')
+  })
+})
+
+describe('buildServiceOrderPayload — endereço opcional', () => {
+  it('com endereço manda o endereço', () => {
+    const p = buildServiceOrderPayload(baseForm)
+    expect(p.cliente.enderecos).toEqual([
+      { cep: '38400-000', rua: 'Rua A', numero: '10', bairro: 'Centro', complemento: '', cidade: 'Uberlândia' },
+    ])
+  })
+
+  it.each([[true], [false]])(
+    'sem endereço nenhum manda lista vazia (draft=%s): o servidor não grava um endereço em branco',
+    (draft) => {
+      const semEndereco = { ...baseForm, cep: '', rua: '', numero: '', bairro: '', complemento: '', cidade: '' }
+      expect(buildServiceOrderPayload(semEndereco, { draft }).cliente.enderecos).toEqual([])
+    },
+  )
+
+  it('campos ausentes contam como vazios', () => {
+    const semCampos = { ...baseForm }
+    ;['cep', 'rua', 'numero', 'bairro', 'complemento', 'cidade'].forEach((k) => delete semCampos[k])
+    expect(buildServiceOrderPayload(semCampos).cliente.enderecos).toEqual([])
   })
 })
 

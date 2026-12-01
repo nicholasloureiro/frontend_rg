@@ -4,57 +4,71 @@ import Swal from "sweetalert2";
 // "Cancelar" was invisible (the fixing CSS lived only in the lazily loaded
 // Funcionarios.css). One mixin keeps both buttons readable; the outline cancel
 // style lives once in index.css so screens that still call Swal directly are
-// fixed too.
+// fixed too. Every dialog below leaves the cancel colour alone.
+
+const ACCENT = "#1F3B4D";
+// Darker than SweetAlert's #d33 so the white label keeps AA contrast.
+export const DANGER = "#b42318";
+
 export const appSwal = Swal.mixin({
-  confirmButtonColor: "#1F3B4D",
+  confirmButtonColor: ACCENT,
   cancelButtonText: "Cancelar",
   reverseButtons: true,
   buttonsStyling: true,
   customClass: { cancelButton: "app-swal-cancel" },
 });
 
-// Destructive confirmations start focused on the safe choice (Krug K34): an
-// Enter pressed out of habit keeps the record instead of deleting it.
-export async function confirmDestructive({ title, text, html, confirmText, cancelText = "Manter" }) {
-  const result = await appSwal.fire({
-    icon: "warning",
+export function confirmOptions({
+  title,
+  text,
+  html,
+  confirmText = "Confirmar",
+  cancelText = "Manter como está",
+  destructive = false,
+  icon,
+} = {}) {
+  return {
     title,
-    text,
-    html,
+    ...(html ? { html } : { text }),
+    icon: icon || (destructive ? "warning" : "question"),
     showCancelButton: true,
     confirmButtonText: confirmText,
     cancelButtonText: cancelText,
-    confirmButtonColor: "#b42318",
-    focusCancel: true,
-  });
+    confirmButtonColor: destructive ? DANGER : ACCENT,
+    reverseButtons: true,
+    // Destructive confirmations start focused on the safe choice (Krug K34):
+    // an Enter pressed out of habit keeps the record instead of deleting it.
+    focusCancel: destructive,
+  };
+}
+
+export async function confirmDialog(options) {
+  const result = await appSwal.fire(confirmOptions(options));
   return result.isConfirmed;
 }
 
-export async function confirmAction({ title, text, html, confirmText, cancelText = "Voltar" }) {
-  const result = await appSwal.fire({
-    icon: "question",
-    title,
-    text,
-    html,
-    showCancelButton: true,
-    confirmButtonText: confirmText,
-    cancelButtonText: cancelText,
-  });
-  return result.isConfirmed;
-}
+export const confirmDestructive = (options) =>
+  confirmDialog({ cancelText: "Manter", ...options, destructive: true });
 
-export const toastSuccess = (title) =>
-  appSwal.fire({
-    toast: true,
-    position: "top-end",
-    icon: "success",
-    title,
-    showConfirmButton: false,
-    timer: 2500,
-  });
+export const confirmAction = (options) =>
+  confirmDialog({ cancelText: "Voltar", ...options, destructive: false });
 
-export const alertError = (title, text) =>
+export const TOAST_OPTIONS = {
+  toast: true,
+  position: "top-end",
+  showConfirmButton: false,
+  timer: 3000,
+  timerProgressBar: true,
+};
+
+// A success that needs no decision should not stop the attendant with "OK".
+export const toastSuccess = (title) => appSwal.fire({ ...TOAST_OPTIONS, icon: "success", title });
+
+export const alertError = (title = "Não foi possível concluir", text) =>
   appSwal.fire({ icon: "error", title, text, confirmButtonText: "Entendi" });
+
+export const alertWarning = (title, text) =>
+  appSwal.fire({ icon: "warning", title, text, confirmButtonText: "Entendi" });
 
 // Swal `html` renders markup; names typed by staff must not become tags.
 export const escapeHtml = (value) =>

@@ -19,7 +19,7 @@ describe("phases", () => {
     expect(phaseLabel("CANCELADA")).toBe("Cancelada");
     expect(phaseLabel("AGUARDANDO_RETIRADA")).toBe("Aguardando retirada");
     expect(phaseLabel("FINALIZADO")).toBe("Finalizada");
-    expect(phaseLabel("XYZ")).toBe("XYZ");
+    expect(phaseLabel("XYZ")).toBe("Xyz");
   });
 
   it("a late return lives in the Atrasadas tab", () => {

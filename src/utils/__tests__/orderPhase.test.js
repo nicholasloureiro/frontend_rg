@@ -1,0 +1,212 @@
+import { describe, it, expect } from 'vitest'
+import {
+  TABS,
+  tabByKey,
+  isReadOnly,
+  isLateInPhase,
+  actionsFor,
+  bulkActionsFor,
+  phaseLabel,
+  phaseClassName,
+} from '../orderPhase'
+
+// 2026-12-10 at noon in São Paulo
+const NOW = new Date('2026-12-10T15:00:00Z')
+const ids = (actions) => actions.map((a) => a.id)
+
+describe('TABS', () => {
+  it('lista as sete abas na ordem do balcão', () => {
+    expect(TABS.map((t) => t.key)).toEqual([
+      'PENDENTE',
+      'EM_PRODUCAO',
+      'AGUARDANDO_RETIRADA',
+      'AGUARDANDO_DEVOLUCAO',
+      'ATRASADO',
+      'RECUSADA',
+      'FINALIZADO',
+    ])
+  })
+
+  it('tabByKey devolve undefined para fase desconhecida', () => {
+    expect(tabByKey('EM_PRODUCAO').label).toBe('EM PRODUÇÃO')
+    expect(tabByKey('XPTO')).toBeUndefined()
+  })
+
+  it('toda aba tem texto de lista vazia em pt-BR, sem o enum', () => {
+    for (const tab of TABS) {
+      expect(tab.empty).toMatch(/^Nenhuma OS/)
+      expect(tab.empty).not.toContain('_')
+    }
+  })
+})
+
+describe('isReadOnly', () => {
+  it('finalizada ou recusada é somente leitura', () => {
+    expect(isReadOnly({ data_finalizado: '2026-12-01' })).toBe(true)
+    expect(isReadOnly({ data_recusa: '2026-12-01' })).toBe(true)
+  })
+
+  it('as demais podem ser editadas', () => {
+    expect(isReadOnly({ data_finalizado: null, data_recusa: null })).toBe(false)
+    expect(isReadOnly(null)).toBe(false)
+  })
+})
+
+describe('isLateInPhase', () => {
+  it('aguardando devolução: só a devolução vencida conta', () => {
+    const order = { devolucao_date: '2026-12-09', retirada_date: '2026-12-01', esta_atrasada: false }
+    expect(isLateInPhase(order, 'AGUARDANDO_DEVOLUCAO', NOW)).toBe(true)
+  })
+
+  it('aguardando devolução: retirada atrasada no passado não marca atraso', () => {
+    // esta_atrasada stays true after a late pickup; the order is on time now.
+    const order = { devolucao_date: '2026-12-12', retirada_date: '2026-12-01', esta_atrasada: true }
+    expect(isLateInPhase(order, 'AGUARDANDO_DEVOLUCAO', NOW)).toBe(false)
+  })
+
+  it('aguardando devolução: já devolvida não está atrasada', () => {
+    const order = { devolucao_date: '2026-12-01', data_devolvido: '2026-12-02' }
+    expect(isLateInPhase(order, 'AGUARDANDO_DEVOLUCAO', NOW)).toBe(false)
+  })
+
+  it('aguardando devolução sem data de devolução: evento que já passou é atraso', () => {
+    // Same fallback as the backend's late_return_q: no return date, so the event decides.
+    expect(isLateInPhase({ devolucao_date: null, event_date: '2026-12-05' }, 'AGUARDANDO_DEVOLUCAO', NOW)).toBe(true)
+    expect(isLateInPhase({ devolucao_date: null, event_date: '2026-12-12' }, 'AGUARDANDO_DEVOLUCAO', NOW)).toBe(false)
+  })
+
+  it('aguardando devolução com data de devolução no prazo: evento passado não decide', () => {
+    const order = { devolucao_date: '2026-12-12', event_date: '2026-12-05' }
+    expect(isLateInPhase(order, 'AGUARDANDO_DEVOLUCAO', NOW)).toBe(false)
+  })
+
+  it('devolução hoje ainda não está atrasada', () => {
+    expect(isLateInPhase({ devolucao_date: '2026-12-10' }, 'AGUARDANDO_DEVOLUCAO', NOW)).toBe(false)
+  })
+
+  it('aguardando retirada: retirada vencida está atrasada', () => {
+    expect(isLateInPhase({ retirada_date: '2026-12-09' }, 'AGUARDANDO_RETIRADA', NOW)).toBe(true)
+    expect(isLateInPhase({ retirada_date: '2026-12-11' }, 'AGUARDANDO_RETIRADA', NOW)).toBe(false)
+  })
+
+  it('aguardando retirada: evento que já passou também é atraso', () => {
+    const order = { retirada_date: null, event_date: '2026-12-05' }
+    expect(isLateInPhase(order, 'AGUARDANDO_RETIRADA', NOW)).toBe(true)
+  })
+
+  it('aguardando retirada: já retirada não está atrasada', () => {
+    const order = { retirada_date: '2026-12-01', data_retirado: '2026-12-01' }
+    expect(isLateInPhase(order, 'AGUARDANDO_RETIRADA', NOW)).toBe(false)
+  })
+
+  it('nas outras fases nunca marca atraso', () => {
+    const order = { retirada_date: '2026-01-01', devolucao_date: '2026-01-02', esta_atrasada: true }
+    for (const tab of ['PENDENTE', 'EM_PRODUCAO', 'ATRASADO', 'RECUSADA', 'FINALIZADO']) {
+      expect(isLateInPhase(order, tab, NOW)).toBe(false)
+    }
+  })
+})
+
+describe('actionsFor', () => {
+  const order = { id: 7, remaining_payment: 100 }
+
+  it('toda aba oferece Imprimir', () => {
+    for (const tab of TABS) {
+      expect(ids(actionsFor(tab.key, { isAdmin: false, order }))).toContain('imprimir')
+      expect(ids(actionsFor(tab.key, { isAdmin: true, order }))).toContain('imprimir')
+    }
+  })
+
+  it('finalizada e recusada não têm Editar nem Cancelar', () => {
+    for (const phase of ['FINALIZADO', 'RECUSADA']) {
+      const actions = ids(actionsFor(phase, { isAdmin: true, order }))
+      expect(actions).not.toContain('editar')
+      expect(actions).not.toContain('cancelar')
+    }
+  })
+
+  it('a ação principal da fase vem primeiro', () => {
+    expect(actionsFor('PENDENTE', { isAdmin: false, order })[0].id).toBe('editar')
+    expect(actionsFor('EM_PRODUCAO', { isAdmin: false, order })[0].id).toBe('produzida')
+    expect(actionsFor('AGUARDANDO_RETIRADA', { isAdmin: false, order })[0].id).toBe('retirada')
+    expect(actionsFor('AGUARDANDO_DEVOLUCAO', { isAdmin: false, order })[0].id).toBe('devolvida')
+    expect(actionsFor('ATRASADO', { isAdmin: false, order })[0].id).toBe('devolvida')
+    expect(actionsFor('RECUSADA', { isAdmin: false, order })[0].id).toBe('reabrir')
+    expect(actionsFor('FINALIZADO', { isAdmin: false, order })[0].id).toBe('imprimir')
+  })
+
+  it('ações destrutivas ficam sempre no fim', () => {
+    for (const tab of TABS) {
+      const actions = actionsFor(tab.key, { isAdmin: true, order })
+      const firstDanger = actions.findIndex((a) => a.tone === 'danger')
+      if (firstDanger === -1) continue
+      expect(actions.slice(firstDanger).every((a) => a.tone === 'danger')).toBe(true)
+    }
+  })
+
+  it('excluir, estorno e alterar fase só aparecem para o administrador', () => {
+    for (const tab of TABS) {
+      const actions = ids(actionsFor(tab.key, { isAdmin: false, order }))
+      expect(actions).not.toContain('excluir')
+      expect(actions).not.toContain('estorno')
+      expect(actions).not.toContain('fase')
+    }
+    expect(ids(actionsFor('FINALIZADO', { isAdmin: true, order }))).toEqual(
+      expect.arrayContaining(['estorno', 'fase', 'excluir'])
+    )
+  })
+
+  it('pagamento some quando não há nada a receber', () => {
+    expect(ids(actionsFor('AGUARDANDO_RETIRADA', { isAdmin: false, order }))).toContain('pagamento')
+    const paid = { id: 8, remaining_payment: '0.00' }
+    expect(ids(actionsFor('AGUARDANDO_RETIRADA', { isAdmin: false, order: paid }))).not.toContain('pagamento')
+  })
+
+  it('todas as ações têm rótulo de texto', () => {
+    for (const tab of TABS) {
+      for (const action of actionsFor(tab.key, { isAdmin: true, order })) {
+        expect(action.label).toMatch(/^[A-ZÁÉÍÓÚ]/)
+      }
+    }
+  })
+
+  it('fase desconhecida não oferece nada além de imprimir', () => {
+    expect(ids(actionsFor('XPTO', { isAdmin: true, order }))).toEqual(['imprimir'])
+  })
+})
+
+describe('bulkActionsFor', () => {
+  it('cada fase tem a sua transição em lote e todas imprimem', () => {
+    expect(ids(bulkActionsFor('EM_PRODUCAO'))).toEqual(['produzidas', 'imprimir'])
+    expect(ids(bulkActionsFor('AGUARDANDO_RETIRADA'))).toEqual(['retiradas', 'imprimir'])
+    expect(ids(bulkActionsFor('AGUARDANDO_DEVOLUCAO'))).toEqual(['devolvidas', 'imprimir'])
+    expect(ids(bulkActionsFor('ATRASADO'))).toEqual(['devolvidas', 'imprimir'])
+    expect(ids(bulkActionsFor('PENDENTE'))).toEqual(['imprimir'])
+    expect(ids(bulkActionsFor('FINALIZADO'))).toEqual(['imprimir'])
+  })
+
+  it('rótulos dizem o resultado', () => {
+    const labels = bulkActionsFor('AGUARDANDO_RETIRADA').map((a) => a.label)
+    expect(labels).toEqual(['Marcar como retiradas', 'Imprimir selecionadas'])
+  })
+})
+
+describe('phaseLabel / phaseClassName', () => {
+  it('labels every phase in shop vocabulary, CANCELADA and EM_PRODUCAO included', () => {
+    expect(phaseLabel('EM_PRODUCAO')).toBe('Em produção')
+    expect(phaseLabel('CANCELADA')).toBe('Cancelada')
+    expect(phaseLabel('AGUARDANDO_DEVOLUCAO')).toBe('Aguardando devolução')
+    expect(phaseLabel('aguardando retirada')).toBe('Aguardando retirada')
+    expect(phaseLabel('FINALIZADO')).toBe('Finalizada')
+  })
+
+  it('returns a neutral fallback instead of the raw enum when unknown or empty', () => {
+    expect(phaseLabel(null)).toBe('Sem fase')
+    expect(phaseLabel('NOVA_FASE')).toBe('Nova fase')
+  })
+
+  it('gives a stable CSS class per phase', () => {
+    expect(phaseClassName('CANCELADA')).toBe('phase-chip phase-cancelada')
+    expect(phaseClassName(undefined)).toBe('phase-chip phase-desconhecida')
+  })
+})

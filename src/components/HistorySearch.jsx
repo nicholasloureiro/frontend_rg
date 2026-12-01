@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import '../styles/HistorySearch.css';
-import { phaseLabel } from '../utils/orderPhases';
+import { phaseLabel } from '../utils/orderPhase';
 
 const HistorySearch = ({ 
   serviceOrders, 

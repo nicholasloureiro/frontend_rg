@@ -6,9 +6,47 @@
 }
 
 /* Layout Principal */
+/* minmax(0, …) lets long content shrink instead of pushing the preview past
+   the right edge (it overflowed by ~70px at 1440). */
 .ordem-servico-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 30px;
   margin: 0 auto;
+}
+
+.ordem-servico-content--com-form {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+/* Finalized/refused OS: only the printable preview, at a readable width. */
+.ordem-servico-content--leitura {
+  max-width: 960px;
+}
+
+.ordem-servico-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.os-readonly-banner,
+.os-attendant-note {
+  max-width: 960px;
+  margin: 0 auto 16px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-bg-secondary);
+  color: var(--color-text-primary);
+  font-size: 14px;
+}
+
+/* "Ver resumo" only exists when the preview is below the form. */
+.preview-toggle {
+  display: none;
 }
 
 /* Seção do Formulário */
@@ -213,11 +251,38 @@
 /* Ações do Formulário */
 .form-actions {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
+  gap: 10px;
   margin-top: 40px;
   padding-top: 30px;
   border-top: 1px solid var(--color-border);
+}
+
+.form-actions-back {
+  margin-right: auto;
+}
+
+.form-actions-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.form-actions-hint kbd {
+  padding: 3px 8px;
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  line-height: 1;
 }
 
 .action-btn {
@@ -559,10 +624,80 @@
   background: var(--color-text-muted);
 }
 
+/* Lista compacta de itens da prévia / OS impressa */
+.os-print-items {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.os-print-items thead th {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  text-align: left;
+  padding: 0 8px 6px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.os-print-items tbody th,
+.os-print-items tbody td {
+  padding: 6px 8px 6px 0;
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: top;
+  text-align: left;
+}
+
+.os-print-item-title {
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  width: 1%;
+}
+
+.os-print-item-details {
+  color: var(--color-text-secondary);
+}
+
+.os-print-detail {
+  display: inline-block;
+  margin-right: 12px;
+}
+
+.os-print-detail strong {
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.os-print-payments {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  font-size: 12px;
+}
+
+.os-print-payments li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--color-border);
+  color: var(--color-text-secondary);
+}
+
+.os-print-payment-amount {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
 /* Responsividade */
 @media (max-width: 1200px) {
-  .ordem-servico-content {
-    grid-template-columns: 1fr;
+  .ordem-servico-content,
+  .ordem-servico-content--com-form {
+    grid-template-columns: minmax(0, 1fr);
     gap: 20px;
   }
 
@@ -572,6 +707,40 @@
 
   .preview-card {
     max-height: none;
+  }
+
+  /* The form comes first; the preview waits behind "Ver resumo". */
+  .ordem-servico-content--com-form .preview-toggle {
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    margin-bottom: 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background-color: var(--color-bg-card);
+    color: var(--color-text-primary);
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .ordem-servico-content--com-form .preview-toggle:focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  .preview-toggle-summary {
+    font-weight: 400;
+    color: var(--color-text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ordem-servico-content--com-form .preview-section:not(.is-open) .preview-card {
+    display: none;
   }
 }
 
@@ -587,7 +756,26 @@
 
 
   .form-actions {
-    gap: 15px;
+    gap: 10px;
+  }
+
+  /* Phones have no Enter key worth advertising; the main action takes the
+     full width under the secondary ones, where the thumb is. */
+  .form-actions-hint {
+    display: none;
+  }
+
+  .form-actions-back {
+    margin-right: 0;
+  }
+
+  .form-actions-back,
+  .form-actions-draft {
+    flex: 1 1 0;
+  }
+
+  .form-actions-primary {
+    flex: 1 1 100%;
   }
 
   .action-btn {
@@ -597,6 +785,21 @@
 
   .item-details {
     grid-template-columns: 1fr;
+  }
+
+  /* Three columns of "Data da Devolução: 14/12/2026" do not fit a phone; the
+     preview card hides overflow, so the values were silently cut. */
+  .info-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .payment-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .signature-box-contract {
+    min-width: 0;
   }
 
   .preview-header {
@@ -628,9 +831,7 @@
   }
 
   .ordem-servico-header {
-    flex-direction: column;
-    gap: 16px;
-    padding: 16px;
+    gap: 10px;
   }
 
   .order-details {
@@ -1146,4 +1347,35 @@
   border-bottom: 1px solid #000 !important;
   min-width: 300px !important;
   background: white !important;
+}
+
+/* Lista compacta de itens e pagamentos no PDF */
+#os-preview[data-pdf-target="true"] .os-print-items {
+  width: 100% !important;
+  border-collapse: collapse !important;
+  font-size: 11px !important;
+}
+
+#os-preview[data-pdf-target="true"] .os-print-items th,
+#os-preview[data-pdf-target="true"] .os-print-items td {
+  border-bottom: 1px solid #ddd !important;
+  padding: 4px 8px 4px 0 !important;
+  color: #000 !important;
+}
+
+#os-preview[data-pdf-target="true"] .os-print-items thead th {
+  color: #666 !important;
+  font-size: 10px !important;
+}
+
+#os-preview[data-pdf-target="true"] .os-print-payments li {
+  border-bottom: 1px dashed #ddd !important;
+  color: #000 !important;
+  padding: 3px 0 !important;
+}
+
+/* The PDF copy is 800px wide even when printed from a phone, where the
+   narrow-screen grid rules above would otherwise apply to it too. */
+#os-preview[data-pdf-target="true"] .info-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
 }

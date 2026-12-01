@@ -8,7 +8,7 @@ import eventService from '../services/eventService';
 import { capitalizeText } from '../utils/capitalizeText';
 import { parseLocalDate } from '../utils/dateTime';
 import { eventStatusInfo } from '../utils/eventStatus';
-import { phaseLabel, phaseClassName } from '../utils/orderPhases';
+import { phaseLabel, phaseClassName } from '../utils/orderPhase';
 import { formatCurrency } from '../utils/format';
 import { toNumber } from '../utils/money';
 import { apiErrorMessage } from '../utils/apiError';

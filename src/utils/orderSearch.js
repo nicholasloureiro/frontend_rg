@@ -1,3 +1,5 @@
+import { phaseLabel } from "./orderPhase";
+
 // Order of the list tabs; also the order of the "found in" chips.
 export const PHASE_ORDER = [
   "PENDENTE",
@@ -10,18 +12,8 @@ export const PHASE_ORDER = [
   "FINALIZADO",
 ];
 
-const LABELS = {
-  PENDENTE: "Pendente",
-  EM_PRODUCAO: "Em produção",
-  AGUARDANDO_RETIRADA: "Aguardando retirada",
-  AGUARDANDO_DEVOLUCAO: "Aguardando devolução",
-  ATRASADO: "Atrasada",
-  RECUSADA: "Recusada",
-  CANCELADA: "Cancelada",
-  FINALIZADO: "Finalizada",
-};
-
-export const phaseLabel = (phase) => LABELS[phase] || phase || "—";
+// Re-exported so search callers keep one import; the labels live with the phases.
+export { phaseLabel };
 
 export const normalizeSearchTerm = (q) => String(q ?? "").trim().replace(/^#/, "").trim();
 

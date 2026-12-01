@@ -6,7 +6,7 @@ import eventService from '../services/eventService';
 import { buscarOrdensServico } from '../services/orderSearchService';
 import { capitalizeText } from '../utils/capitalizeText';
 import { formatDateBR } from '../utils/dateTime';
-import { phaseLabel, phaseClassName } from '../utils/orderPhases';
+import { phaseLabel, phaseClassName } from '../utils/orderPhase';
 import { apiErrorMessage } from '../utils/apiError';
 import { appSwal } from '../utils/swal';
 
