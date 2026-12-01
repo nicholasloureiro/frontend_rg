@@ -143,6 +143,16 @@
 .planilha-row--pendente { background-color: #fff8e1 !important; }
 .planilha-row--avulso { background-color: #f3e8ff !important; }
 .planilha-row--cancelada { background-color: #eceff1 !important; color: #455a64; }
+/* material-react-table paints every body row with its own `background-color: … !important`
+   from an emotion class injected after this file, so the single-class rules above lost on the
+   desktop table and every row came out white (the cells inherit the row colour). The wrapper
+   class lifts specificity above emotion's single class. */
+.planilha-table-wrapper tr.planilha-row--fechada { background-color: #e8f5e9 !important; }
+.planilha-table-wrapper tr.planilha-row--nao-fechada { background-color: #ffebee !important; }
+.planilha-table-wrapper tr.planilha-row--pendente { background-color: #fff8e1 !important; }
+.planilha-table-wrapper tr.planilha-row--avulso { background-color: #f3e8ff !important; }
+.planilha-table-wrapper tr.planilha-row--cancelada { background-color: #eceff1 !important; }
+.planilha-table-wrapper tr.planilha-row--cancelada td { color: #455a64; }
 tr.planilha-row--fechada:hover td,
 tr.planilha-row--nao-fechada:hover td,
 tr.planilha-row--pendente:hover td,
