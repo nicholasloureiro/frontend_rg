@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
-  CLAUSE_3_TEXT,
+  cancellationRule,
+  cancellationClause,
+  contractVersionLabel,
   cancellationDefaults,
   validateCancellation,
   buildCancelPayload,
@@ -32,11 +34,80 @@ const base = {
   generateVoucher: true,
 };
 
-describe("CLAUSE_3_TEXT", () => {
-  it("cites clause 3 in one line", () => {
-    expect(CLAUSE_3_TEXT).toBe(
-      "Cláusula 3: desistência com menos de 30 dias da retirada retém multa de 50% do valor total; o restante vira crédito por 12 meses"
+// The fine depends on the contract the order was signed under (50% in the
+// current text, 30% in the previous one), so nothing here is hard-coded.
+const contratoNovo = {
+  id: 2,
+  version: 1,
+  title: "CONTRATO DE LOCAÇÃO",
+  multa_cancelamento_percentual: 50,
+  clauses: [
+    { titulo: "CLÁUSULA 1ª", texto: "Objeto." },
+    { titulo: "CLÁUSULA 2ª", texto: "Prazo." },
+    { titulo: "CLÁUSULA 3ª", texto: "Em caso de desistência a menos de 30 dias da retirada, multa de 50%." },
+  ],
+};
+const contratoAnterior = {
+  id: 1,
+  version: 0,
+  title: "CONTRATO DE LOCAÇÃO (anterior)",
+  multa_cancelamento_percentual: 30,
+  clauses: [
+    { titulo: "1", texto: "Objeto." },
+    { titulo: "2", texto: "Prazo." },
+    { titulo: "3", texto: "Cancelamento: taxa de 30% quando o cliente desiste com menos de 30 dias." },
+  ],
+};
+
+describe("contractVersionLabel", () => {
+  it("names the version and title of the order's own contract", () => {
+    expect(contractVersionLabel(contratoNovo)).toBe("Contrato versão 1 · CONTRATO DE LOCAÇÃO");
+  });
+  it("the pre-system contract (version 0) is named by its title only", () => {
+    expect(contractVersionLabel(contratoAnterior)).toBe("CONTRATO DE LOCAÇÃO (anterior)");
+  });
+  it("without a contract there is no label", () => {
+    expect(contractVersionLabel(null)).toBeNull();
+  });
+});
+
+describe("cancellationClause", () => {
+  it("finds the clause that talks about giving up / cancelling", () => {
+    expect(cancellationClause(contratoAnterior).texto).toMatch(/30%/);
+    expect(cancellationClause(contratoNovo).titulo).toBe("CLÁUSULA 3ª");
+  });
+  it("returns null when no clause mentions it", () => {
+    expect(cancellationClause({ clauses: [{ titulo: "1", texto: "Objeto." }] })).toBeNull();
+    expect(cancellationClause(undefined)).toBeNull();
+  });
+});
+
+describe("cancellationRule", () => {
+  it("uses the percent of the order's contract, not a fixed 50%", () => {
+    const rule = cancellationRule({ preview: { ...preview, multa_percentual: 30, contrato_versao: 0 }, contract: contratoAnterior });
+    expect(rule.text).toBe(
+      "CONTRATO DE LOCAÇÃO (anterior): desistência com menos de 30 dias da retirada retém multa de 30% do valor total; o restante vira crédito."
     );
+    expect(rule.clause.texto).toMatch(/taxa de 30%/);
+  });
+
+  it("with 30 days or more the preview says 0%, but the rule still shows the contract's percent", () => {
+    const rule = cancellationRule({ preview: { ...preview, dias_ate_retirada: 40, multa_percentual: 0 }, contract: contratoNovo });
+    expect(rule.text).toContain("retém multa de 50% do valor total");
+  });
+
+  it("without the contract, the preview's percent and version are enough", () => {
+    const rule = cancellationRule({ preview: { ...preview, multa_percentual: 30, contrato_versao: 3 }, contract: null });
+    expect(rule.text).toBe(
+      "Contrato versão 3: desistência com menos de 30 dias da retirada retém multa de 30% do valor total; o restante vira crédito."
+    );
+    expect(rule.clause).toBeNull();
+  });
+
+  it("with nothing known it does not invent a percent", () => {
+    const rule = cancellationRule({ preview: { ...preview, multa_percentual: 0 }, contract: null });
+    expect(rule.text).toBe("Valores calculados pela cláusula de cancelamento do contrato desta OS.");
+    expect(rule.text).not.toMatch(/%/);
   });
 });
 

@@ -29,6 +29,13 @@ export async function getCancelPreview(orderId) {
   }
 }
 
+// The cancel dialog names the contract the order was signed under and its
+// cancellation clause; the OS detail carries it as `contrato`.
+export async function getOrderContract(orderId) {
+  const response = await api.get(`/api/v1/service-orders/${orderId}/`);
+  return response.data?.contrato || null;
+}
+
 export async function cancelOrder(orderId, payload) {
   const response = await api.post(`/api/v1/service-orders/${orderId}/cancel/`, payload);
   return response.data;

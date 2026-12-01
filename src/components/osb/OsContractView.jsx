@@ -10,6 +10,7 @@ import {
   orderPhase,
 } from "../../utils/contractView";
 import { formatCurrency } from "../../utils/format";
+import { contractVersionLabel } from "../../utils/cancellation";
 import { formatDateBR } from "../../utils/dateTime";
 import { toNumber } from "../../utils/money";
 import { capitalizeText } from "../../utils/capitalizeText";
@@ -174,6 +175,21 @@ export default function OsContractView({
         </div>
       </section>
 
+      {contract && (
+        // Staff must see which text this OS was signed under: the fine in the
+        // cancellation clause differs between versions (30% vs 50%).
+        <p className="osb-muted osb-contract__version" aria-label="Versão do contrato">
+          {contractVersionLabel(contract)}
+          {!own && " (versão vigente; esta OS ainda não tem versão gravada)"}
+          {contract.multa_cancelamento_percentual !== undefined && contract.multa_cancelamento_percentual !== null && (
+            <>
+              <br />
+              Multa por desistência a menos de 30 dias da retirada: {contract.multa_cancelamento_percentual}% do valor
+              total.
+            </>
+          )}
+        </p>
+      )}
       {contract ? (
         // The shared renderer is a plain article; the landmark keeps the
         // clause text reachable by name for screen readers on this view.

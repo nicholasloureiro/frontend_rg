@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import OsbDialog from "./OsbDialog";
 import MoneyInput from "./MoneyInput";
-import { cancelOrder, getCancelPreview, getReasons } from "../../services/osExtrasService";
+import { cancelOrder, getCancelPreview, getOrderContract, getReasons } from "../../services/osExtrasService";
 import {
-  CLAUSE_3_TEXT,
   buildCancelPayload,
   cancelConfirmLabel,
   cancellationDefaults,
+  cancellationRule,
   multaRetida,
   pickupDaysText,
   suggestedVoucher,
@@ -25,6 +25,7 @@ const ESTORNO_METHODS = paymentMethodOptions().filter((o) => o.value !== "vouche
 function CancelOrderBody({ orderId, clientName, fallbackPaid, isAdmin, onClose, onCancelled }) {
   const formId = useId();
   const [preview, setPreview] = useState({ status: "loading", data: null });
+  const [contract, setContract] = useState(null);
   const [reasons, setReasons] = useState({ status: "loading", items: [] });
   const [form, setForm] = useState(null);
   const [attempted, setAttempted] = useState(false);
@@ -36,6 +37,17 @@ function CancelOrderBody({ orderId, clientName, fallbackPaid, isAdmin, onClose, 
     getCancelPreview(orderId)
       .then((data) => alive && setPreview({ status: data ? "ok" : "missing", data }))
       .catch(() => alive && setPreview({ status: "missing", data: null }));
+    return () => {
+      alive = false;
+    };
+  }, [orderId]);
+
+  // Optional: without it the rule line falls back to the preview's numbers.
+  useEffect(() => {
+    let alive = true;
+    getOrderContract(orderId)
+      .then((data) => alive && setContract(data))
+      .catch(() => {});
     return () => {
       alive = false;
     };
@@ -79,12 +91,13 @@ function CancelOrderBody({ orderId, clientName, fallbackPaid, isAdmin, onClose, 
       // Distinct keys: the form must mount a new dialog so focus reaches the first field.
       <OsbDialog key="loading" title={`Cancelar OS #${orderId}`} onClose={onClose}>
         <p className="osb-muted" role="status">
-          Calculando valores da cláusula 3…
+          Calculando multa e crédito do contrato…
         </p>
       </OsbDialog>
     );
   }
 
+  const rule = cancellationRule({ preview: preview.data, contract });
   const estorno = toNumber(form.estornoRaw);
   const suggested = suggestedVoucher(defaults, estorno);
   const voucherEdited = isAdmin && form.voucherEdited;
@@ -179,7 +192,14 @@ function CancelOrderBody({ orderId, clientName, fallbackPaid, isAdmin, onClose, 
             </>
           )}
         </dl>
-        <p className="osb-rule">{CLAUSE_3_TEXT}</p>
+        <p className="osb-rule">{rule.text}</p>
+        {rule.clause && (
+          <details className="osb-rule">
+            <summary>Ler a cláusula do contrato</summary>
+            {rule.clause.titulo && <strong>{rule.clause.titulo}</strong>}
+            <p style={{ whiteSpace: "pre-line", margin: "4px 0 0" }}>{rule.clause.texto}</p>
+          </details>
+        )}
         {!defaults.hasSuggestion && (
           <p className="osb-notice" role="status">
             {isAdmin
@@ -306,7 +326,7 @@ function CancelOrderBody({ orderId, clientName, fallbackPaid, isAdmin, onClose, 
                 {shown.voucher ||
                   (isAdmin
                     ? `Entre R$ 0,00 e ${formatCurrency(voucherCap)}.`
-                    : "Valor da cláusula 3. Só o administrador pode alterar ou dispensar o voucher.")}
+                    : "Valor calculado pelo contrato da OS. Só o administrador pode alterar ou dispensar o voucher.")}
               </p>
               {voucherEdited && toNumber(voucherValue) !== suggested && (
                 <button type="button" className="osb-link" onClick={() => set({ voucherEdited: false })}>

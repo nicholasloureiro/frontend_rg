@@ -82,4 +82,28 @@ describe("OsContractView", () => {
     expect(load).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: "Atualizar para a versão atual" })).not.toBeInTheDocument();
   });
+
+  it("names the order's own contract version and its cancellation fine", () => {
+    const legacy = { ...v1, id: 7, version: 0, title: "CONTRATO DE LOCAÇÃO (anterior)", multa_cancelamento_percentual: 30 };
+    render(<OsContractView order={{ ...order, contrato: legacy }} user={attendant} />);
+    const info = screen.getByLabelText("Versão do contrato");
+    expect(info).toHaveTextContent("CONTRATO DE LOCAÇÃO (anterior)");
+    expect(info).toHaveTextContent("Multa por desistência a menos de 30 dias da retirada: 30% do valor total.");
+    expect(screen.queryByText(/50%/)).toBeNull();
+  });
+
+  it("current version as fallback says the OS has no version of its own", async () => {
+    const load = vi.fn().mockResolvedValue({ ...v2, multa_cancelamento_percentual: 50 });
+    render(<OsContractView order={{ ...order, contrato: undefined }} user={attendant} loadCurrentContract={load} />);
+    const info = await screen.findByLabelText("Versão do contrato");
+    expect(info).toHaveTextContent("Contrato versão 2 · CONTRATO DE LOCAÇÃO (versão vigente; esta OS ainda não tem versão gravada)");
+    expect(info).toHaveTextContent("50% do valor total");
+  });
+
+  it("an older backend without the percent shows only the version", () => {
+    render(<OsContractView order={order} user={attendant} />);
+    const info = screen.getByLabelText("Versão do contrato");
+    expect(info).toHaveTextContent("Contrato versão 1 · CONTRATO DE LOCAÇÃO");
+    expect(info).not.toHaveTextContent("Multa");
+  });
 });

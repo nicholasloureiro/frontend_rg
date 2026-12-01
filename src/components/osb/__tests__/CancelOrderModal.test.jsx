@@ -11,6 +11,7 @@ const formatCurrency = (n) => fmt(n).replace(/\s/g, " ");
 
 vi.mock("../../../services/osExtrasService", () => ({
   getCancelPreview: vi.fn(),
+  getOrderContract: vi.fn(),
   getReasons: vi.fn(),
   cancelOrder: vi.fn(),
 }));
@@ -43,6 +44,7 @@ function setup(props = {}) {
 beforeEach(() => {
   vi.mocked(service.getCancelPreview).mockReset().mockResolvedValue(preview);
   vi.mocked(service.getReasons).mockReset().mockResolvedValue(reasons);
+  vi.mocked(service.getOrderContract).mockReset().mockResolvedValue(null);
   vi.mocked(service.cancelOrder).mockReset().mockResolvedValue({ success: true, phase: "CANCELADA" });
 });
 
@@ -51,11 +53,33 @@ describe("CancelOrderModal", () => {
     setup();
     expect(await screen.findByText("Faltam 12 dias para a retirada (menos de 30)")).toBeInTheDocument();
     expect(screen.getByText(formatCurrency(280.5))).toBeInTheDocument();
-    expect(screen.getByText(/Cláusula 3: desistência com menos de 30 dias/)).toBeInTheDocument();
+    expect(screen.getByText(/desistência com menos de 30 dias da retirada retém multa de 50%/i)).toBeInTheDocument();
     expect(screen.getByText("válido até 30/11/2027")).toBeInTheDocument();
     expect(screen.getByText("Multa sugerida (50%)")).toBeInTheDocument();
     expect(service.getReasons).toHaveBeenCalledWith("CANCELAMENTO");
     expect(screen.getByRole("dialog", { name: "Cancelar OS #12 · Maria Souza" })).toBeInTheDocument();
+  });
+
+  it("legacy order: the rule and the clause come from the order's own contract (30%), not a fixed 50%", async () => {
+    vi.mocked(service.getCancelPreview).mockResolvedValue({ ...preview, multa_percentual: 30, multa_sugerida: "168.30", voucher_sugerido: "112.20", contrato_versao: 0 });
+    vi.mocked(service.getOrderContract).mockResolvedValue({
+      id: 1,
+      version: 0,
+      title: "CONTRATO DE LOCAÇÃO (anterior)",
+      multa_cancelamento_percentual: 30,
+      clauses: [{ titulo: "3", texto: "Cancelamento: taxa de 30% quando o cliente desiste com menos de 30 dias." }],
+    });
+    const { user } = setup();
+    expect(
+      await screen.findByText(
+        "CONTRATO DE LOCAÇÃO (anterior): desistência com menos de 30 dias da retirada retém multa de 30% do valor total; o restante vira crédito."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByText("Multa sugerida (30%)")).toBeInTheDocument();
+    expect(screen.queryByText(/50%/)).toBeNull();
+    await user.click(screen.getByText("Ler a cláusula do contrato"));
+    expect(screen.getByText(/taxa de 30% quando o cliente desiste/)).toBeVisible();
+    expect(service.getOrderContract).toHaveBeenCalledWith(12);
   });
 
   it("focus moves from the loading state into the form", async () => {
@@ -74,7 +98,7 @@ describe("CancelOrderModal", () => {
     expect(voucher).toHaveValue("140,25");
     expect(screen.getByLabelText("Valor do estorno")).toBeDisabled();
     expect(
-      screen.getByText("Valor da cláusula 3. Só o administrador pode alterar ou dispensar o voucher.")
+      screen.getByText("Valor calculado pelo contrato da OS. Só o administrador pode alterar ou dispensar o voucher.")
     ).toBeInTheDocument();
     // The attendant cannot drop the credit and keep everything that was paid.
     expect(screen.getByLabelText("Gerar voucher")).toBeChecked();

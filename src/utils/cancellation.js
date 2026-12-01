@@ -1,11 +1,49 @@
 import { toNumber } from "./money";
 import { formatCurrency } from "./format";
 
-// Contract clause 3 rule shown in the cancel dialog. The numbers come from the
-// cancel-preview endpoint; this line only tells the attendant where they come
-// from, so it is safe to show even when the preview is missing.
-export const CLAUSE_3_TEXT =
-  "Cláusula 3: desistência com menos de 30 dias da retirada retém multa de 50% do valor total; o restante vira crédito por 12 meses";
+// The fine depends on the contract the order was signed under (the previous
+// text retains 30%, the current one 50%; the backend keeps the percent on each
+// version). The dialog and the contract view read it from the API instead of
+// a fixed "Cláusula 3 … 50%" line, which was wrong for legacy orders.
+
+export function contractVersionLabel(contract) {
+  if (!contract) return null;
+  const version = Number(contract.version);
+  const title = String(contract.title || "").trim();
+  // Version 0 is the contract printed before the system; its title says so.
+  if (!(version > 0)) return title || null;
+  return [`Contrato versão ${version}`, title].filter(Boolean).join(" · ");
+}
+
+const CANCEL_WORDS = /desist|cancel/i;
+
+export function cancellationClause(contract) {
+  const clauses = Array.isArray(contract?.clauses) ? contract.clauses : [];
+  return clauses.find((c) => CANCEL_WORDS.test(`${c?.titulo || ""} ${c?.texto || ""}`)) || null;
+}
+
+const percentOf = (value) => {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+};
+
+export function cancellationRule({ preview, contract } = {}) {
+  // The preview only reports a percent when the fine applies (< 30 days);
+  // the contract carries it always.
+  const fromPreview = percentOf(preview?.multa_percentual);
+  const percent = percentOf(contract?.multa_cancelamento_percentual) ?? (fromPreview > 0 ? fromPreview : null);
+  const version = preview?.contrato_versao;
+  const label =
+    contractVersionLabel(contract) ||
+    (version !== null && version !== undefined ? contractVersionLabel({ version, title: "" }) : null);
+  const clause = cancellationClause(contract);
+  if (percent === null) {
+    return { label, text: "Valores calculados pela cláusula de cancelamento do contrato desta OS.", clause };
+  }
+  const rule = `desistência com menos de 30 dias da retirada retém multa de ${percent}% do valor total; o restante vira crédito.`;
+  return { label, text: label ? `${label}: ${rule}` : rule.charAt(0).toUpperCase() + rule.slice(1), clause };
+}
 
 // Money compared in cents: 0.1 + 0.2 must equal 0.3 at the voucher cap.
 const cents = (value) => Math.round(toNumber(value) * 100);
