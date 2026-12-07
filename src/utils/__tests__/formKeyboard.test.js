@@ -56,3 +56,17 @@ describe('shouldSkipEnterAdvance', () => {
     expect(shouldSkipEnterAdvance(null)).toBe(true)
   })
 })
+
+describe('shouldSkipEnterAdvance com o CustomSelect focado e fechado', () => {
+  it('pula Enter no controle combobox (Enter abre o select, não avança a etapa)', () => {
+    const host = mount('<div role="combobox" tabindex="0" aria-expanded="false" id="ctl">52</div>')
+    expect(shouldSkipEnterAdvance(host.querySelector('#ctl'))).toBe(true)
+  })
+
+  it('pula Enter numa opção do listbox no portal', () => {
+    const host = mount(
+      '<div class="custom-select-portal-wrapper"><div role="listbox"><div role="option" id="op">52</div></div></div>',
+    )
+    expect(shouldSkipEnterAdvance(host.querySelector('#op'))).toBe(true)
+  })
+})

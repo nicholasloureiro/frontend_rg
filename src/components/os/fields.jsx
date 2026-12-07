@@ -12,9 +12,10 @@ export const Field = ({ label, full = false, children }) => (
   </div>
 );
 
-export const SelectField = ({ label, value, onChange, options, placeholder, disabled }) => (
+export const SelectField = ({ label, value, onChange, options, placeholder, disabled, ariaLabel }) => (
   <Field label={label}>
     <CustomSelect
+      ariaLabel={ariaLabel || label}
       value={value}
       onChange={onChange}
       options={options}

@@ -55,6 +55,7 @@ const CalcaFields = ({ item, label, onChange, options, paletoLabel, onCopyFromPa
         onChange={(ajusteCintura) => onChange({ ajusteCintura })}
         options={AJUSTE_COS_OPTIONS}
         placeholder="Selecione o ajuste"
+        ariaLabel="Ajuste do cós"
         disabled={!item.ajusteCinturaAtivo}
       />
     </div>
@@ -77,6 +78,7 @@ const CalcaFields = ({ item, label, onChange, options, paletoLabel, onCopyFromPa
         onChange={(ajusteComprimento) => onChange({ ajusteComprimento })}
         options={AJUSTE_COMPRIMENTO_OPTIONS}
         placeholder="Selecione o ajuste"
+        ariaLabel="Ajuste do comprimento"
         disabled={!item.ajusteComprimentoAtivo}
       />
     </div>

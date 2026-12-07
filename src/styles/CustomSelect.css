@@ -165,3 +165,19 @@ color: var(--color-text-primary);
   color: #6c757d;
   text-align: center;
 }
+/* Keyboard focus and the option Enter will pick: visible without changing the
+   resting look of the control. */
+.custom-select-control:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.custom-select-option.highlighted:not(.selected) {
+  color: var(--font-color-secondary);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+
+.custom-select-option.selected.highlighted {
+  box-shadow: inset 3px 0 0 #fff;
+}
