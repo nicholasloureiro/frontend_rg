@@ -13,7 +13,9 @@ import { phaseLabel, phaseClassName } from '../utils/orderPhase';
 import { formatCurrency } from '../utils/format';
 import { toNumber } from '../utils/money';
 import { apiErrorMessage } from '../utils/apiError';
-import { appSwal, confirmDestructive } from '../utils/swal';
+import { appSwal, alertError, confirmDestructive, toastSuccess } from '../utils/swal';
+import { canDeleteEvent, deleteEventConfirmText, deletedEventMessage } from '../utils/eventDeletion';
+import { useRole } from '../hooks/useRole';
 import Button from '../components/Button';
 import EditEventModal from '../components/EditEventModal';
 import LinkServiceOrderModal from '../components/LinkServiceOrderModal';
@@ -54,6 +56,8 @@ const EventoDetalhes = () => {
     const [showEditModal, setShowEditModal] = useState(false);
     const [showLinkModal, setShowLinkModal] = useState(false);
     const [unlinkingId, setUnlinkingId] = useState(null);
+    const [deleting, setDeleting] = useState(false);
+    const { personType } = useRole();
     // Old backends have no OS search and reject event_id null; until the probe
     // answers, neither "Adicionar OS" nor "Desvincular" is offered.
     const [canManageOrders, setCanManageOrders] = useState(false);
@@ -104,6 +108,31 @@ const EventoDetalhes = () => {
             });
         } finally {
             setUnlinkingId(null);
+        }
+    };
+
+    const handleDelete = async () => {
+        const linked = evento.service_orders_count ?? (Array.isArray(evento.service_orders) ? evento.service_orders.length : 0);
+        const nome = evento.name ? capitalizeText(evento.name) : 'sem nome';
+        // confirmDestructive passes title/text as plain text, so the event name cannot inject markup.
+        const confirmed = await confirmDestructive({
+            title: `Excluir o evento ${nome}?`,
+            text: deleteEventConfirmText(linked),
+            confirmText: 'Excluir evento',
+        });
+        if (!confirmed) return;
+        setDeleting(true);
+        try {
+            const response = await eventService.deletarEvento(evento.id ?? id);
+            navigate('/eventos');
+            toastSuccess(deletedEventMessage(response));
+        } catch (err) {
+            // 403 (sem permissão) and 404 (já excluído) come with a pt-BR message from the API.
+            const fallback = err?.response?.status === 404
+                ? 'Este evento não existe mais (talvez já tenha sido excluído).'
+                : 'Tente novamente em instantes.';
+            alertError('Não foi possível excluir o evento', apiErrorMessage(err, fallback));
+            setDeleting(false);
         }
     };
 
@@ -173,8 +202,18 @@ const EventoDetalhes = () => {
                                 {status.label}
                             </span>
                         </div>
-                        <div className="evento-actions" style={{ marginLeft: 'auto' }}>
+                        <div className="evento-actions d-flex flex-wrap gap-2" style={{ marginLeft: 'auto' }}>
                             <Button text="Editar evento" onClick={() => setShowEditModal(true)} variant="light" iconName="pencil" iconPosition="left" />
+                            {canDeleteEvent(personType) && (
+                                <Button
+                                    text={deleting ? 'Excluindo…' : 'Excluir evento'}
+                                    onClick={handleDelete}
+                                    variant="danger"
+                                    iconName="trash"
+                                    iconPosition="left"
+                                    disabled={deleting}
+                                />
+                            )}
                         </div>
                     </div>
 
