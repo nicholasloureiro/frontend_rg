@@ -513,3 +513,16 @@ button.method-card:focus-visible { outline: 3px solid #1f3b4d; outline-offset: 2
   .tx-actions { justify-content: flex-end; }
   .financeiro-controls.enhanced label { min-width: 0; }
 }
+
+button.financeiro-voucher {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.financeiro-voucher:focus-visible { outline: 3px solid #1f3b4d; outline-offset: 2px; }
+.financeiro-voucher.is-active {
+  background: #581c87;
+  border-style: solid;
+  color: #fff;
+}

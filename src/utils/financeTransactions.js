@@ -1,5 +1,5 @@
 import { toNumber } from "./money";
-import { mergeTotalsByMethod, normalizePaymentMethod, paymentMethodLabel } from "./paymentMethods";
+import { mergeTotalsByMethod, normalizePaymentMethod, paymentMethodFilterOptions, paymentMethodLabel } from "./paymentMethods";
 import { todaySaoPaulo } from "./dateTime";
 
 const cents = (value) => Math.round(toNumber(value) * 100);
@@ -105,4 +105,31 @@ export function methodCards(totalsByMethod) {
       amount,
       percent: sum > 0 ? Math.round((amount / sum) * 1000) / 10 : 0,
     }));
+}
+
+// `?forma=` comes from a URL anyone can edit; an unknown value would send a
+// filter the API ignores while the screen claims "Filtrado por …".
+export function methodFromParam(raw) {
+  const key = normalizePaymentMethod(raw);
+  if (!key) return "";
+  return paymentMethodFilterOptions().some((o) => o.value === key) ? key : "";
+}
+
+// The API's total_amount leaves vouchers out but total_transactions counts their
+// rows, so "total ÷ count" mixed two different sets. The average uses every row on
+// both sides (cash + voucher over all rows); the hero total stays cash-only,
+// except under the voucher filter, where the cash total is zero by definition.
+export function heroFigures(summary, methodFilter) {
+  const cash = toNumber(summary?.total_amount);
+  const voucher = toNumber(summary?.total_voucher);
+  const count = Number(summary?.total_transactions) || 0;
+  const onlyVoucher = methodFilter === "voucher";
+  const amount = onlyVoucher ? voucher : cash;
+  const moved = cash + voucher;
+  return {
+    amount,
+    count,
+    average: count > 0 ? Math.round((moved / count) * 100) / 100 : 0,
+    averageIncludesVoucher: !onlyVoucher && voucher > 0 && count > 0,
+  };
 }
