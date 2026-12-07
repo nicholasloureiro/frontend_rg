@@ -4,6 +4,7 @@ import {
   tabByKey,
   isReadOnly,
   isLateInPhase,
+  LATE_TOLERANCE_DAYS,
   actionsFor,
   canLinkEvent,
   bulkActionsFor,
@@ -69,8 +70,18 @@ describe('isReadOnly', () => {
 })
 
 describe('isLateInPhase', () => {
-  it('aguardando devolução: só a devolução vencida conta', () => {
+  // NOW = 10/12: 09/12 (ontem) ainda está na tolerância; 08/12 (anteontem) já é atraso.
+  it('tolerância de um dia, igual à do backend', () => {
+    expect(LATE_TOLERANCE_DAYS).toBe(1)
+  })
+
+  it('aguardando devolução: devolução de ontem ainda não é atraso', () => {
     const order = { devolucao_date: '2026-12-09', retirada_date: '2026-12-01', esta_atrasada: false }
+    expect(isLateInPhase(order, 'AGUARDANDO_DEVOLUCAO', NOW)).toBe(false)
+  })
+
+  it('aguardando devolução: devolução de anteontem é atraso', () => {
+    const order = { devolucao_date: '2026-12-08', retirada_date: '2026-12-01' }
     expect(isLateInPhase(order, 'AGUARDANDO_DEVOLUCAO', NOW)).toBe(true)
   })
 
@@ -85,9 +96,9 @@ describe('isLateInPhase', () => {
     expect(isLateInPhase(order, 'AGUARDANDO_DEVOLUCAO', NOW)).toBe(false)
   })
 
-  it('aguardando devolução sem data de devolução: evento que já passou é atraso', () => {
-    // Same fallback as the backend's late_return_q: no return date, so the event decides.
+  it('aguardando devolução sem data de devolução: o evento decide, com a mesma tolerância', () => {
     expect(isLateInPhase({ devolucao_date: null, event_date: '2026-12-05' }, 'AGUARDANDO_DEVOLUCAO', NOW)).toBe(true)
+    expect(isLateInPhase({ devolucao_date: null, event_date: '2026-12-09' }, 'AGUARDANDO_DEVOLUCAO', NOW)).toBe(false)
     expect(isLateInPhase({ devolucao_date: null, event_date: '2026-12-12' }, 'AGUARDANDO_DEVOLUCAO', NOW)).toBe(false)
   })
 
@@ -100,14 +111,21 @@ describe('isLateInPhase', () => {
     expect(isLateInPhase({ devolucao_date: '2026-12-10' }, 'AGUARDANDO_DEVOLUCAO', NOW)).toBe(false)
   })
 
-  it('aguardando retirada: retirada vencida está atrasada', () => {
-    expect(isLateInPhase({ retirada_date: '2026-12-09' }, 'AGUARDANDO_RETIRADA', NOW)).toBe(true)
+  it('aba Atrasadas: a OS mostra o atraso (badge e data em vermelho)', () => {
+    expect(isLateInPhase({ devolucao_date: '2026-12-01' }, 'ATRASADO', NOW)).toBe(true)
+    expect(isLateInPhase({ devolucao_date: null, event_date: '2026-12-01' }, 'ATRASADO', NOW)).toBe(true)
+    expect(isLateInPhase({ devolucao_date: '2026-12-01', data_devolvido: '2026-12-10' }, 'ATRASADO', NOW)).toBe(false)
+  })
+
+  it('aguardando retirada: retirada de anteontem está atrasada, a de ontem não', () => {
+    expect(isLateInPhase({ retirada_date: '2026-12-08' }, 'AGUARDANDO_RETIRADA', NOW)).toBe(true)
+    expect(isLateInPhase({ retirada_date: '2026-12-09' }, 'AGUARDANDO_RETIRADA', NOW)).toBe(false)
     expect(isLateInPhase({ retirada_date: '2026-12-11' }, 'AGUARDANDO_RETIRADA', NOW)).toBe(false)
   })
 
-  it('aguardando retirada: evento que já passou também é atraso', () => {
-    const order = { retirada_date: null, event_date: '2026-12-05' }
-    expect(isLateInPhase(order, 'AGUARDANDO_RETIRADA', NOW)).toBe(true)
+  it('aguardando retirada: evento que já passou também é atraso, com a mesma tolerância', () => {
+    expect(isLateInPhase({ retirada_date: null, event_date: '2026-12-05' }, 'AGUARDANDO_RETIRADA', NOW)).toBe(true)
+    expect(isLateInPhase({ retirada_date: null, event_date: '2026-12-09' }, 'AGUARDANDO_RETIRADA', NOW)).toBe(false)
   })
 
   it('aguardando retirada: já retirada não está atrasada', () => {
@@ -117,7 +135,7 @@ describe('isLateInPhase', () => {
 
   it('nas outras fases nunca marca atraso', () => {
     const order = { retirada_date: '2026-01-01', devolucao_date: '2026-01-02', esta_atrasada: true }
-    for (const tab of ['PENDENTE', 'EM_PRODUCAO', 'ATRASADO', 'RECUSADA', 'FINALIZADO']) {
+    for (const tab of ['PENDENTE', 'EM_PRODUCAO', 'RECUSADA', 'FINALIZADO', 'CANCELADA']) {
       expect(isLateInPhase(order, tab, NOW)).toBe(false)
     }
   })

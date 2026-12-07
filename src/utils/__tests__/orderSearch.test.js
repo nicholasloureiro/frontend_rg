@@ -28,6 +28,16 @@ describe("phases", () => {
     expect(tabForResult({ phase: "AGUARDANDO_RETIRADA", is_late: true })).toBe("AGUARDANDO_RETIRADA");
   });
 
+  it("a devolução de ontem fica em Aguardando devolução (tolerância de 1 dia)", () => {
+    // 2026-12-10 ao meio-dia em São Paulo
+    const now = new Date("2026-12-10T15:00:00Z");
+    const base = { phase: "AGUARDANDO_DEVOLUCAO" };
+    expect(tabForResult({ ...base, is_late: true, devolucao_date: "2026-12-09" }, now)).toBe("AGUARDANDO_DEVOLUCAO");
+    expect(tabForResult({ ...base, is_late: false, devolucao_date: "2026-12-08" }, now)).toBe("ATRASADO");
+    // Without the date (the search payload today) the server's is_late decides.
+    expect(tabForResult({ ...base, is_late: true }, now)).toBe("ATRASADO");
+  });
+
   it("groups results by tab in tab order", () => {
     expect(
       groupByTab([

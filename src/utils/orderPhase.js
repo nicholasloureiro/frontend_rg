@@ -1,4 +1,4 @@
-import { isBeforeToday } from "./dateTime";
+import { daysSince } from "./dateTime";
 import { toNumber } from "./money";
 import { decideRefuseOrCancel } from "./refusal";
 
@@ -78,24 +78,37 @@ export const isReadOnly = (order, listPhase) =>
   CLOSED_PHASES.includes(phaseKey(order?.phase)) ||
   CLOSED_PHASES.includes(phaseKey(listPhase));
 
+// The store gives one day of grace: a rental due yesterday is often returned
+// first thing today, and flagging it red sent attendants chasing clients who
+// were on their way. Same constant as the backend (late only when the due date
+// is before today − 1 day), so the tab counts and the badges agree.
+export const LATE_TOLERANCE_DAYS = 1;
+
+const isOverdue = (value, now) => {
+  const days = daysSince(value, now);
+  return days !== null && days > LATE_TOLERANCE_DAYS;
+};
+
+// Same rule as the backend's late-return flag: the return date decides; only
+// an order without one falls back to the event having passed.
+const isLateReturn = (order, now) => {
+  if (order.data_devolvido) return false;
+  return order.devolucao_date ? isOverdue(order.devolucao_date, now) : isOverdue(order.event_date, now);
+};
+
 // `esta_atrasada` is only kept in sync while the order waits for pickup and
 // stays true after it moves on, so a late pickup used to flag an order as late
 // for the whole return phase. Each phase now judges its own date.
 export function isLateInPhase(order, tab, now = new Date()) {
   if (!order) return false;
-  if (tab === "AGUARDANDO_DEVOLUCAO") {
-    if (order.data_devolvido) return false;
-    // Same rule as the backend's late-return flag: the return date decides;
-    // only an order without one falls back to the event having passed.
-    return order.devolucao_date
-      ? isBeforeToday(order.devolucao_date, now)
-      : isBeforeToday(order.event_date, now);
-  }
+  // Atrasadas holds the late returns; it judges the same date, so its cards
+  // show the badge and the red return date too.
+  if (tab === "AGUARDANDO_DEVOLUCAO" || tab === "ATRASADO") return isLateReturn(order, now);
   if (tab === "AGUARDANDO_RETIRADA") {
     if (order.data_retirado) return false;
     // Same rule as the backend's late-pickup flag: past pickup date, or the
     // event already happened without the clothes leaving the store.
-    return isBeforeToday(order.retirada_date, now) || isBeforeToday(order.event_date, now);
+    return isOverdue(order.retirada_date, now) || isOverdue(order.event_date, now);
   }
   return false;
 }

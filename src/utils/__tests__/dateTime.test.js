@@ -5,6 +5,7 @@ import {
   formatTimeBR,
   todaySaoPaulo,
   isBeforeToday,
+  daysSince,
   formatMonthLabel,
 } from '../dateTime'
 
@@ -106,6 +107,27 @@ describe('isBeforeToday', () => {
 
   it('vazio não é passado', () => {
     expect(isBeforeToday(null, agora)).toBe(false)
+  })
+})
+
+describe('daysSince', () => {
+  // 2026-11-30 às 22h em São Paulo já é 01/12 em UTC: o dia que conta é o da loja.
+  const agora = new Date('2026-12-01T01:00:00Z')
+
+  it('conta os dias de calendário de São Paulo desde a data', () => {
+    expect(daysSince('2026-11-30', agora)).toBe(0)
+    expect(daysSince('2026-11-29', agora)).toBe(1)
+    expect(daysSince('2026-11-28', agora)).toBe(2)
+    expect(daysSince('2026-12-02', agora)).toBe(-2)
+  })
+
+  it('atravessa mês e horário de verão sem errar por um', () => {
+    expect(daysSince('2026-10-31', new Date('2026-11-02T15:00:00Z'))).toBe(2)
+  })
+
+  it('sem data não há contagem', () => {
+    expect(daysSince(null, agora)).toBe(null)
+    expect(daysSince('ontem', agora)).toBe(null)
   })
 })
 

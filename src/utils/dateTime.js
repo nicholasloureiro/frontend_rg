@@ -77,6 +77,19 @@ export function isBeforeToday(value, now = new Date()) {
   return day < todaySaoPaulo(now);
 }
 
+// Whole São Paulo calendar days from `value` to today (yesterday = 1, a future
+// date is negative). Counted on UTC midnights so a DST change in between never
+// turns a day into 23 hours and rounds it away.
+export function daysSince(value, now = new Date()) {
+  const day = toIsoDay(value);
+  if (!day) return null;
+  const utc = (iso) => {
+    const [y, m, d] = iso.split("-").map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  return Math.round((utc(todaySaoPaulo(now)) - utc(day)) / 86400000);
+}
+
 export function formatMonthLabel(value) {
   const match = /^(\d{4})-(\d{2})/.exec(String(value ?? ""));
   if (!match) return "";

@@ -56,10 +56,18 @@ const DATE_FILTER_LABELS = {
   EM_PRODUCAO: "Data de produção",
   AGUARDANDO_RETIRADA: "Data de retirada",
   AGUARDANDO_DEVOLUCAO: "Data de devolução",
-  ATRASADO: "Data de retirada",
+  // Atrasadas are late returns; the backend filters this tab on devolucao_date.
+  ATRASADO: "Data de devolução",
   FINALIZADO: "Data de finalização",
   RECUSADA: "Data de recusa",
   CANCELADA: "Data de cancelamento",
+};
+
+// Which date column is the overdue one in each tab that can be late.
+const LATE_DATE_COLUMN = {
+  AGUARDANDO_RETIRADA: "retirada",
+  AGUARDANDO_DEVOLUCAO: "devolucao",
+  ATRASADO: "devolucao",
 };
 
 const VIEW_KEY = "ordens-visualizacao";
@@ -520,9 +528,14 @@ const ServiceOrderList = ({ error }) => {
     if (run.refetch !== false) reloadOrders();
   };
 
-  // Only the date that is overdue in the phase on screen turns red.
+  // Only the date that is overdue in the phase on screen turns red: the
+  // pickup date while waiting for pickup, the return date while waiting for
+  // the return and in Atrasadas (which are late returns).
   const lateIn = useCallback(
-    (order, phase) => (rowsPhase || activeTab) === phase && isLateInPhase(order, phase),
+    (order, column) => {
+      const tab = rowsPhase || activeTab;
+      return LATE_DATE_COLUMN[tab] === column && isLateInPhase(order, tab);
+    },
     [rowsPhase, activeTab]
   );
 
@@ -582,7 +595,7 @@ const ServiceOrderList = ({ error }) => {
         header: "Retirada",
         size: 100,
         Cell: ({ cell, row }) => (
-          <span className={lateIn(row.original, "AGUARDANDO_RETIRADA") ? "cell-late" : ""}>{cell.getValue()}</span>
+          <span className={lateIn(row.original, "retirada") ? "cell-late" : ""}>{cell.getValue()}</span>
         ),
       },
       {
@@ -591,7 +604,7 @@ const ServiceOrderList = ({ error }) => {
         header: "Devolução",
         size: 100,
         Cell: ({ cell, row }) => (
-          <span className={lateIn(row.original, "AGUARDANDO_DEVOLUCAO") ? "cell-late" : ""}>{cell.getValue()}</span>
+          <span className={lateIn(row.original, "devolucao") ? "cell-late" : ""}>{cell.getValue()}</span>
         ),
       },
       {

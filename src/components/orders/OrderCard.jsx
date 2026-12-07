@@ -86,7 +86,7 @@ const OrderCard = ({ order, phase, isAdmin, late, busyAction, selected, onToggle
             </Row>
           )}
           {order.devolucao_date && (
-            <Row label="Data da Devolução:" className={late && phase === "AGUARDANDO_DEVOLUCAO" ? "is-late" : ""}>
+            <Row label="Data da Devolução:" className={late && (phase === "AGUARDANDO_DEVOLUCAO" || phase === "ATRASADO") ? "is-late" : ""}>
               {formatDateBR(order.devolucao_date)}
             </Row>
           )}

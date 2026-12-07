@@ -1,4 +1,4 @@
-import { phaseLabel } from "./orderPhase";
+import { isLateInPhase, phaseLabel } from "./orderPhase";
 
 // Order of the list tabs; also the order of the "found in" chips.
 export const PHASE_ORDER = [
@@ -27,10 +27,14 @@ export function shouldSearch(q) {
 }
 
 // ATRASADO is not a stored phase: it is AGUARDANDO_DEVOLUCAO past the return
-// date, so a late return opens the Atrasadas tab.
-export function tabForResult(result) {
-  if (result?.phase === "AGUARDANDO_DEVOLUCAO" && result.is_late) return "ATRASADO";
-  return result?.phase;
+// date (with the one-day grace), so a late return opens the Atrasadas tab.
+// When the row carries its return date the list's own rule decides, so the
+// tab chosen here is the one the OS is listed in; otherwise the server's
+// is_late (same rule) does.
+export function tabForResult(result, now = new Date()) {
+  if (result?.phase !== "AGUARDANDO_DEVOLUCAO") return result?.phase;
+  const late = "devolucao_date" in result ? isLateInPhase(result, "ATRASADO", now) : Boolean(result.is_late);
+  return late ? "ATRASADO" : "AGUARDANDO_DEVOLUCAO";
 }
 
 export function groupByTab(results) {
