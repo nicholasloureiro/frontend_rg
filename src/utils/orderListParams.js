@@ -7,17 +7,23 @@ import { TABS } from "./orderPhase";
 
 export const PAGE_SIZES = [20, 50, 100];
 
+// "Mais recentes" used to mean the highest OS number, which put an OS keyed
+// in late for an old attendance on top. The store reads recency by the
+// attendance date, so that is the default; the number order stays available
+// (and "-id" from saved URLs and bookmarks keeps working under its new name).
 export const ORDERING_OPTIONS = [
-  { value: "-id", label: "Mais recentes" },
-  { value: "id", label: "Mais antigos" },
+  { value: "-order_date", label: "Atendimento mais recente" },
+  { value: "order_date", label: "Atendimento mais antigo" },
+  { value: "-id", label: "Nº da OS maior" },
+  { value: "id", label: "Nº da OS menor" },
   { value: "-total_value", label: "Maior valor" },
   { value: "total_value", label: "Menor valor" },
-  { value: "renter__name", label: "Cliente A-Z" },
-  { value: "-renter__name", label: "Cliente Z-A" },
-  { value: "retirada_date", label: "Retirada (crescente)" },
-  { value: "-retirada_date", label: "Retirada (decrescente)" },
-  { value: "devolucao_date", label: "Devolução (crescente)" },
-  { value: "-devolucao_date", label: "Devolução (decrescente)" },
+  { value: "renter__name", label: "Cliente A–Z" },
+  { value: "-renter__name", label: "Cliente Z–A" },
+  { value: "retirada_date", label: "Retirada mais próxima" },
+  { value: "-retirada_date", label: "Retirada mais distante" },
+  { value: "devolucao_date", label: "Devolução mais próxima" },
+  { value: "-devolucao_date", label: "Devolução mais distante" },
 ];
 
 export const DEFAULT_PARAMS = Object.freeze({
@@ -25,7 +31,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   pagina: 1,
   tam: 20,
   busca: "",
-  ordem: "-id",
+  ordem: "-order_date",
   data: null,
   de: null,
   ate: null,
@@ -87,7 +93,9 @@ export function toApiFilters(params) {
   const search = normalizeSearch(p.busca);
   if (search) filters.search = search;
   if (p.data) filters.filter_date = p.data;
-  if (p.de) filters.initial_date = p.de;
+  // The V2 list reads start_date; initial_date was silently ignored, so the
+  // "Período" filter never filtered.
+  if (p.de) filters.start_date = p.de;
   if (p.ate) filters.end_date = p.ate;
   return filters;
 }

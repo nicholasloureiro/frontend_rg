@@ -124,8 +124,8 @@ export const serviceOrderService = {
             if (filters.search) {
                 params.append('search', filters.search);
             }
-            if (filters.initial_date) {
-                params.append('initial_date', filters.initial_date);
+            if (filters.start_date) {
+                params.append('start_date', filters.start_date);
             }
             if (filters.end_date) {
                 params.append('end_date', filters.end_date);

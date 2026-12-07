@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   DEFAULT_PARAMS,
+  ORDERING_OPTIONS,
   PAGE_SIZES,
   parseOrderListParams,
   serializeOrderListParams,
@@ -15,7 +16,7 @@ import {
 describe('parseOrderListParams', () => {
   it('URL vazia dá os padrões', () => {
     expect(parseOrderListParams('')).toEqual(DEFAULT_PARAMS)
-    expect(DEFAULT_PARAMS).toMatchObject({ aba: 'PENDENTE', pagina: 1, tam: 20, ordem: '-id', busca: '' })
+    expect(DEFAULT_PARAMS).toMatchObject({ aba: 'PENDENTE', pagina: 1, tam: 20, ordem: '-order_date', busca: '' })
   })
 
   it('lê todos os campos', () => {
@@ -107,12 +108,49 @@ describe('toApiFilters', () => {
       ordering: '-id',
       search: 'ana',
       filter_date: '2026-12-05',
-      initial_date: '2026-12-01',
+      start_date: '2026-12-01',
     })
   })
 
   it('sem filtros manda só paginação e ordem', () => {
-    expect(toApiFilters(DEFAULT_PARAMS)).toEqual({ page: 1, page_size: 20, ordering: '-id' })
+    expect(toApiFilters(DEFAULT_PARAMS)).toEqual({ page: 1, page_size: 20, ordering: '-order_date' })
+  })
+
+  it('o período vai como start_date e end_date, os nomes que a lista V2 lê', () => {
+    const filters = toApiFilters({ ...DEFAULT_PARAMS, de: '2026-11-01', ate: '2026-11-30' })
+    expect(filters).toMatchObject({ start_date: '2026-11-01', end_date: '2026-11-30' })
+    expect(filters).not.toHaveProperty('initial_date')
+  })
+})
+
+describe('ORDERING_OPTIONS', () => {
+  it('opções na ordem e com os nomes que a loja usa', () => {
+    expect(ORDERING_OPTIONS).toEqual([
+      { value: '-order_date', label: 'Atendimento mais recente' },
+      { value: 'order_date', label: 'Atendimento mais antigo' },
+      { value: '-id', label: 'Nº da OS maior' },
+      { value: 'id', label: 'Nº da OS menor' },
+      { value: '-total_value', label: 'Maior valor' },
+      { value: 'total_value', label: 'Menor valor' },
+      { value: 'renter__name', label: 'Cliente A–Z' },
+      { value: '-renter__name', label: 'Cliente Z–A' },
+      { value: 'retirada_date', label: 'Retirada mais próxima' },
+      { value: '-retirada_date', label: 'Retirada mais distante' },
+      { value: 'devolucao_date', label: 'Devolução mais próxima' },
+      { value: '-devolucao_date', label: 'Devolução mais distante' },
+    ])
+  })
+
+  it('o padrão é o atendimento mais recente', () => {
+    expect(parseOrderListParams('').ordem).toBe('-order_date')
+    expect(serializeOrderListParams({ ...DEFAULT_PARAMS, ordem: '-order_date' })).toBe('')
+  })
+
+  it('URL salva com o antigo padrão -id continua valendo (Nº da OS maior)', () => {
+    const p = parseOrderListParams('?ordem=-id')
+    expect(p.ordem).toBe('-id')
+    // No longer the default, so it stays in the URL and survives a reload.
+    expect(serializeOrderListParams(p)).toBe('ordem=-id')
   })
 })
 
