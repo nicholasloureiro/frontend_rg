@@ -233,13 +233,30 @@ describe('actionsFor', () => {
   it('cancelada: imprimir e contrato para todos; desfazer o cancelamento e excluir só para o administrador', () => {
     expect(ids(actionsFor('CANCELADA', { isAdmin: false, order }))).toEqual(['imprimir', 'contrato'])
     // "Alterar fase" abria uma lista vazia; sair de CANCELADA é desfazer o cancelamento.
-    expect(ids(actionsFor('CANCELADA', { isAdmin: true, order }))).toEqual(['imprimir', 'contrato', 'desfazer', 'excluir'])
+    expect(ids(actionsFor('CANCELADA', { isAdmin: true, order }))).toEqual(['imprimir', 'contrato', 'desfazer', 'atendente', 'excluir'])
     const undo = actionsFor('CANCELADA', { isAdmin: true, order }).find((a) => a.id === 'desfazer')
     expect(undo).toMatchObject({ label: 'Desfazer cancelamento', menu: true })
   })
 
   it('fase desconhecida não oferece nada além de imprimir e contrato', () => {
     expect(ids(actionsFor('XPTO', { isAdmin: true, order }))).toEqual(['imprimir', 'contrato'])
+  })
+})
+
+describe('trocar o atendente', () => {
+  const order = { id: 7, remaining_payment: 100 }
+
+  it('em Pendentes qualquer um troca, como antes', () => {
+    expect(ids(actionsFor('PENDENTE', { isAdmin: false, order }))).toContain('atendente')
+    expect(ids(actionsFor('PENDENTE', { isAdmin: true, order }))).toContain('atendente')
+  })
+
+  it('depois da locação só o administrador troca, em qualquer fase', () => {
+    for (const tab of TABS.filter((t) => t.key !== 'PENDENTE')) {
+      expect(ids(actionsFor(tab.key, { isAdmin: false, order }))).not.toContain('atendente')
+      const admin = actionsFor(tab.key, { isAdmin: true, order }).find((a) => a.id === 'atendente')
+      expect(admin).toMatchObject({ label: 'Atendente', adminOnly: true, menu: true })
+    }
   })
 })
 

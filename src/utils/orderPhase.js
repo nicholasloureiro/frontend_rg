@@ -116,6 +116,9 @@ export function isLateInPhase(order, tab, now = new Date()) {
 const A = {
   editar: { id: "editar", label: "Editar" },
   atendente: { id: "atendente", label: "Atendente" },
+  // After the rental the attendant is who gets the sale's credit, so changing
+  // it is an admin correction (the API answers 403 to anyone else).
+  atendenteAdmin: { id: "atendente", label: "Atendente", adminOnly: true, menu: true },
   produzida: { id: "produzida", label: "Marcar produzida" },
   retirada: { id: "retirada", label: "Retirada" },
   devolvida: { id: "devolvida", label: "Devolução" },
@@ -137,15 +140,15 @@ const A = {
 // ones come last so a slip of the finger never lands on them first.
 const BY_PHASE = {
   PENDENTE: ["editar", "atendente", "imprimir", "contrato", "cancelar", "excluir"],
-  EM_PRODUCAO: ["produzida", "editar", "pagamento", "imprimir", "contrato", "fase", "cancelar", "excluir"],
-  AGUARDANDO_RETIRADA: ["retirada", "editar", "pagamento", "imprimir", "contrato", "fase", "cancelar", "excluir"],
-  AGUARDANDO_DEVOLUCAO: ["devolvida", "pagamento", "imprimir", "contrato", "estorno", "fase", "cancelarAposRetirada", "excluir"],
-  ATRASADO: ["devolvida", "editar", "imprimir", "contrato", "cancelarAposRetirada", "excluir"],
-  RECUSADA: ["reabrir", "imprimir", "contrato", "cancelar", "excluir"],
+  EM_PRODUCAO: ["produzida", "editar", "pagamento", "imprimir", "contrato", "fase", "atendenteAdmin", "cancelar", "excluir"],
+  AGUARDANDO_RETIRADA: ["retirada", "editar", "pagamento", "imprimir", "contrato", "fase", "atendenteAdmin", "cancelar", "excluir"],
+  AGUARDANDO_DEVOLUCAO: ["devolvida", "pagamento", "imprimir", "contrato", "estorno", "fase", "atendenteAdmin", "cancelarAposRetirada", "excluir"],
+  ATRASADO: ["devolvida", "editar", "imprimir", "contrato", "atendenteAdmin", "cancelarAposRetirada", "excluir"],
+  RECUSADA: ["reabrir", "imprimir", "contrato", "atendenteAdmin", "cancelar", "excluir"],
   // Leaving CANCELADA is the undo (change-phase restores totals and voids the
   // voucher), so it gets its own name instead of a generic "Alterar fase".
-  CANCELADA: ["imprimir", "contrato", "desfazer", "excluir"],
-  FINALIZADO: ["imprimir", "contrato", "estorno", "fase", "excluir"],
+  CANCELADA: ["imprimir", "contrato", "desfazer", "atendenteAdmin", "excluir"],
+  FINALIZADO: ["imprimir", "contrato", "estorno", "fase", "atendenteAdmin", "excluir"],
 };
 
 // One button, two outcomes: an unpaid OS is a refusal (the client did not

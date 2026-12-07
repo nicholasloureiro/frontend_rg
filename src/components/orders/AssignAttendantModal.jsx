@@ -5,6 +5,7 @@ import Modal from "../Modal";
 import Button from "../Button";
 import CustomSelect from "../CustomSelect";
 import { toastSuccess } from "../../utils/swal";
+import { apiErrorMessage } from "../../utils/apiError";
 import { serviceOrderService } from "../../services/serviceOrderService";
 import { getEmployees } from "../../services/employeeService";
 
@@ -60,10 +61,13 @@ const AssignAttendantModal = ({ order, onClose, onDone }) => {
       onDone();
     } catch (error) {
       console.error("Erro ao atribuir atendente:", error);
+      // After the rental only the admin may change the attendant; the API's
+      // pt-BR reason says so, which a generic "try again" would hide.
+      const forbidden = error?.response?.status === 403;
       await Swal.fire({
         icon: "error",
-        title: "Erro!",
-        text: "Não foi possível atribuir o atendente. Tente novamente.",
+        title: forbidden ? "Sem permissão" : "Erro!",
+        text: apiErrorMessage(error, "Não foi possível atribuir o atendente. Tente novamente."),
         confirmButtonColor: "#d33",
       });
       setIsAssigning(false);
