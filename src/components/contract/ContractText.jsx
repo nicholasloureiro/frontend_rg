@@ -4,8 +4,7 @@ import "./ContractText.css";
 // stored: texto keeps its line breaks (clause items are separate paragraphs
 // joined with "\n"), and every declaration gets its own signature line. The
 // OS print reuses this, so no text is hard-coded here.
-// Extra props land on the <article>, e.g. the OS print's data-pdf-blocks so
-// each clause is kept whole across PDF pages.
+// Extra props land on the <article>.
 const ContractText = ({ contract, className = "", ...rest }) => {
   if (!contract) return null;
   const clauses = Array.isArray(contract.clauses) ? contract.clauses : [];

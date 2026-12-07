@@ -1,0 +1,218 @@
+/* One copy of the contract on one A4 portrait sheet. Text sizes are em of
+   --sheet-font so the fit step (utils/sheetFit) shrinks everything at once;
+   rules and the logo are in mm because they should not shrink with the text.
+   Always black on white: it is paper, whatever the app theme. */
+.os-sheet {
+  --sheet-font: 9pt;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: var(--sheet-font);
+  line-height: 1.28;
+  color: #000;
+  background: #fff;
+  text-align: left;
+}
+
+.os-sheet *,
+.os-sheet *::before,
+.os-sheet *::after {
+  box-sizing: border-box;
+}
+
+.os-sheet__via {
+  margin: 0 0 1.5mm;
+  font-size: 1.15em;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.os-sheet__head {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 3mm;
+  padding-bottom: 1.5mm;
+  border-bottom: 0.4mm solid #000;
+}
+
+.os-sheet__logo {
+  display: block;
+  width: 13mm;
+  height: 13mm;
+  object-fit: contain;
+}
+
+.os-sheet__title {
+  margin: 0;
+  font-size: 1.5em;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #000;
+}
+
+.os-sheet__brand {
+  margin: 0.3mm 0 0;
+  font-size: 1em;
+}
+
+.os-sheet__os {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0 2mm;
+  align-items: baseline;
+  margin: 0;
+  text-align: right;
+}
+
+.os-sheet__os dt {
+  font-size: 0.85em;
+  text-transform: uppercase;
+  color: #333;
+}
+
+.os-sheet__os dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.os-sheet__os-number {
+  font-size: 1.6em;
+}
+
+.os-sheet__refusal {
+  margin: 1.5mm 0 0;
+  padding: 1mm 2mm;
+  border: 0.3mm solid #000;
+}
+
+.os-sheet__facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1mm 3mm;
+  margin: 1.8mm 0 0;
+}
+
+.os-sheet__fact {
+  min-width: 0;
+}
+
+.os-sheet__fact--wide {
+  grid-column: span 2;
+}
+
+.os-sheet__fact dt {
+  font-size: 0.8em;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #333;
+}
+
+.os-sheet__fact dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.os-sheet__h {
+  margin: 2mm 0 0.8mm;
+  padding-bottom: 0.4mm;
+  border-bottom: 0.2mm solid #888;
+  font-size: 0.9em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #000;
+}
+
+.os-sheet__empty {
+  margin: 0;
+  font-style: italic;
+}
+
+.os-sheet__items {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.os-sheet__items th,
+.os-sheet__items td {
+  padding: 0.35mm 1.5mm 0.35mm 0;
+  border-bottom: 0.15mm solid #ccc;
+  text-align: left;
+  vertical-align: top;
+  font-size: 1em;
+}
+
+.os-sheet__items th {
+  width: 1%;
+  white-space: nowrap;
+  padding-right: 3mm;
+  font-weight: 700;
+}
+
+.os-sheet__pay {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5mm 5mm;
+}
+
+.os-sheet__pay-lines {
+  flex-basis: 100%;
+}
+
+/* Clauses in two columns: on portrait A4 a full-width line of 9pt text is
+   long to read and wastes the end of every short line. */
+.os-sheet .os-sheet__clauses {
+  margin-top: 2.5mm;
+  padding-top: 1.5mm;
+  border-top: 0.4mm solid #000;
+  columns: 2;
+  column-gap: 5mm;
+  column-rule: 0.15mm solid #bbb;
+  font-size: 1em;
+  line-height: 1.25;
+}
+
+.os-sheet .os-sheet__clauses .contract-text-clause {
+  margin: 0 0 1.2mm;
+  /* Breaking inside a clause lets the two columns end level; only the title
+     must stay with its text. */
+  break-inside: auto;
+}
+
+.os-sheet .os-sheet__clauses .contract-text-clause-title {
+  margin: 0;
+  font-size: 1em;
+  break-after: avoid;
+}
+
+.os-sheet .contract-text-body {
+  text-align: justify;
+  hyphens: auto;
+}
+
+.os-sheet .os-sheet__declarations {
+  margin-top: 2mm;
+  font-size: 1em;
+  line-height: 1.25;
+}
+
+.os-sheet .os-sheet__declarations .contract-text-declarations {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(60mm, 1fr));
+  gap: 2mm 8mm;
+  margin: 0;
+}
+
+.os-sheet .os-sheet__declarations .contract-text-signature {
+  margin: 4.5mm 0 0;
+}
+
+.os-sheet .os-sheet__declarations .contract-text-line {
+  max-width: none;
+  border-bottom: 0.25mm solid #000;
+}

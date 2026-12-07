@@ -14,7 +14,7 @@ import { shouldSkipEnterAdvance } from "../utils/formKeyboard";
 import { itemsReducer } from "../utils/osItems";
 import { soldItemOptions, previewPaymentRows } from "../utils/osPreview";
 import { validateOsStep, stepAfterJump } from "../utils/osValidation";
-import { generateOsPdf } from "../utils/osPdf";
+import { saveContractPdf } from "../utils/contractPdf";
 import OsPrintPreview from "../components/os/OsPrintPreview";
 import { isReadOnly as isOrderReadOnly } from "../utils/orderPhase";
 import { safeReturnSearch } from "../utils/orderListParams";
@@ -1492,15 +1492,24 @@ const OrdemServico = () => {
     }
   };
 
-  // Prints whatever the preview shows; never leaves the page, so the
-  // attendant can print again or keep editing.
+  // The contract sheet is built from what the preview shows (typed data
+  // included); never leaves the page, so the attendant can print again or
+  // keep editing.
+  const contractSheetProps = () => ({
+    orderId: selectedOrder?.id,
+    form: formData,
+    items,
+    payments: previewPayments,
+    brandName: getBrandName,
+    refusal,
+    contract: contractForPrint,
+  });
+
   const handlePrint = async () => {
     if (printing) return;
     setPrinting(true);
     try {
-      await generateOsPdf(document.getElementById("os-preview"), {
-        orderId: selectedOrder?.id,
-      });
+      await saveContractPdf(contractSheetProps());
     } catch (error) {
       console.error("Erro ao gerar PDF:", error);
       Swal.fire({

@@ -1,14 +1,13 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import OsPrintPreview from "../components/os/OsPrintPreview";
+import { useCallback, useRef } from "react";
 import { serviceOrderService } from "../services/serviceOrderService";
 import { productService } from "../services/productService";
 import { orderPrintProps } from "../utils/osPrint";
-import { generateOsPdf } from "../utils/osPdf";
+import { saveContractPdf } from "../utils/contractPdf";
 import { getCurrentContract } from "../services/contractService";
 
 // Brands only turn ids into names on paper; one request per session is enough.
 let brandsCache = null;
-async function loadBrands() {
+export async function loadBrands() {
   if (brandsCache) return brandsCache;
   try {
     const data = await productService.buscarMarcas();
@@ -19,54 +18,32 @@ async function loadBrands() {
   }
 }
 
-// Prints an OS from the list without opening it: fetches the detail, renders
-// the same OsPrintPreview off-screen and hands it to generateOsPdf. Jobs run
-// one at a time because there is a single off-screen host.
+// What the contract PDF needs for an order fetched from the API.
+export async function loadOrderPrintProps(orderOrId) {
+  const [order, brands] = await Promise.all([
+    typeof orderOrId === "object" ? orderOrId : serviceOrderService.getServiceOrderById(orderOrId),
+    loadBrands(),
+  ]);
+  const props = orderPrintProps(order, brands);
+  // Orders saved before contract versions existed print the current text.
+  // Without any text the paper would go out with no clauses: fail instead.
+  if (!props.contract) props.contract = await getCurrentContract();
+  return props;
+}
+
+// Prints an OS from the list without opening it. Jobs run one at a time: a
+// bulk print would otherwise rasterise every order at once.
 export function useOrderPrinter() {
-  const [job, setJob] = useState(null);
-  const hostRef = useRef(null);
   const queue = useRef(Promise.resolve());
 
-  useEffect(() => {
-    if (!job) return;
-    let active = true;
-    (async () => {
-      try {
-        const element = hostRef.current?.querySelector("#os-preview");
-        job.resolve(await generateOsPdf(element, { orderId: job.props.orderId }));
-      } catch (error) {
-        job.reject(error);
-      } finally {
-        if (active) setJob(null);
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [job]);
-
   const printOrder = useCallback((orderId) => {
-    const run = async () => {
-      const [order, brands] = await Promise.all([
-        serviceOrderService.getServiceOrderById(orderId),
-        loadBrands(),
-      ]);
-      const props = orderPrintProps(order, brands);
-      // Orders saved before contract versions existed print the current text.
-      // Without any text the paper would go out with no clauses: fail instead.
-      if (!props.contract) props.contract = await getCurrentContract();
-      return new Promise((resolve, reject) => setJob({ props, resolve, reject }));
-    };
+    const run = async () => saveContractPdf(await loadOrderPrintProps(orderId));
     const next = queue.current.then(run, run);
     queue.current = next.catch(() => {});
     return next;
   }, []);
 
-  const printHost = job ? (
-    <div ref={hostRef} className="os-print-host" aria-hidden="true">
-      <OsPrintPreview {...job.props} />
-    </div>
-  ) : null;
-
-  return { printOrder, printHost };
+  // The PDF now renders its own off-screen copy (utils/contractPdf), so there
+  // is nothing to mount; printHost stays in the API because the list renders it.
+  return { printOrder, printHost: null };
 }

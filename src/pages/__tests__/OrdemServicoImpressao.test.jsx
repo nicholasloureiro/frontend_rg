@@ -39,9 +39,9 @@ vi.mock('sweetalert2', () => ({ default: { fire: mocks.swalFire, mixin: () => ({
 vi.mock('../../services/contractService', () => ({
   getCurrentContract: vi.fn(() => Promise.resolve({ id: 1, version: 1, title: 'CONTRATO DE LOCAÇÃO', clauses: [{ titulo: 'CLÁUSULA 1a', texto: 'Texto.' }], declarations: ['Declaro.'] })),
 }))
-vi.mock('../../utils/osPdf', async (importOriginal) => ({
+vi.mock('../../utils/contractPdf', async (importOriginal) => ({
   ...(await importOriginal()),
-  generateOsPdf: mocks.generateOsPdf,
+  saveContractPdf: mocks.generateOsPdf,
 }))
 
 import OrdemServico from '../OrdemServico'
@@ -73,7 +73,7 @@ const load = (changes = {}) => {
 beforeEach(() => {
   mocks.getServiceOrderById.mockReset()
   mocks.updateServiceOrder.mockReset().mockResolvedValue({})
-  mocks.generateOsPdf.mockReset().mockResolvedValue('OS_1207.pdf')
+  mocks.generateOsPdf.mockReset().mockResolvedValue('contrato-os-1207.pdf')
   mocks.swalFire.mockReset().mockResolvedValue({})
   load()
 })
@@ -84,14 +84,17 @@ describe('cabeçalho e impressão', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'OS #1207 · João Da Silva' })).toBeInTheDocument()
   })
 
-  it('OS em andamento tem "Imprimir OS" no topo, que gera o PDF da prévia sem sair da tela', async () => {
+  it('OS em andamento tem "Imprimir OS" no topo, que gera o contrato com os dados da prévia sem sair da tela', async () => {
     const user = userEvent.setup()
     renderPage()
     await user.click(await screen.findByRole('button', { name: 'Imprimir OS' }))
     await waitFor(() => expect(mocks.generateOsPdf).toHaveBeenCalledTimes(1))
-    const [element, options] = mocks.generateOsPdf.mock.calls[0]
-    expect(element.id).toBe('os-preview')
-    expect(options).toEqual({ orderId: 1207 })
+    const [props] = mocks.generateOsPdf.mock.calls[0]
+    expect(props.orderId).toBe(1207)
+    expect(props.form.nome).toMatch(/jo[aã]o da silva/i)
+    expect(props.items.length).toBeGreaterThan(0)
+    expect(props.contract.title).toBe('CONTRATO DE LOCAÇÃO')
+    expect(typeof props.brandName).toBe('function')
     expect(currentPath).toBe('/ordens/1207')
   })
 
@@ -106,7 +109,7 @@ describe('cabeçalho e impressão', () => {
     // A segunda via sai com o contrato.
     expect(within(preview).getByText('CONTRATO DE LOCAÇÃO')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Imprimir OS' }))
-    await waitFor(() => expect(mocks.generateOsPdf).toHaveBeenCalledWith(preview, { orderId: 1207 }))
+    await waitFor(() => expect(mocks.generateOsPdf).toHaveBeenCalledWith(expect.objectContaining({ orderId: 1207 })))
   })
 
   it('OS recusada também imprime, com o motivo na prévia', async () => {
