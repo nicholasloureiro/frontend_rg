@@ -24,22 +24,5 @@
   }
 }
 
-/* "Imprimir" prints only the contract: the app's sidebar, header and bottom
-   bar stay on screen but not on paper. */
-@media print {
-  body * {
-    visibility: hidden;
-  }
-  .os-contract-page,
-  .os-contract-page * {
-    visibility: visible;
-  }
-  .os-contract-page {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    padding: 0;
-    background: #fff;
-  }
-}
+/* "Imprimir" prints only the two one-page copies of the contract; the rules
+   live with them in components/osb/OsContractPrint.css. */

@@ -14,7 +14,8 @@ import { shouldSkipEnterAdvance } from "../utils/formKeyboard";
 import { itemsReducer } from "../utils/osItems";
 import { soldItemOptions, previewPaymentRows } from "../utils/osPreview";
 import { validateOsStep, stepAfterJump } from "../utils/osValidation";
-import { generateOsPdf } from "../utils/osPdf";
+import { saveContractPdf } from "../utils/contractPdf";
+import { sendContractOnWhatsApp } from "../utils/sendContract";
 import OsPrintPreview from "../components/os/OsPrintPreview";
 import { isReadOnly as isOrderReadOnly } from "../utils/orderPhase";
 import { safeReturnSearch } from "../utils/orderListParams";
@@ -1479,15 +1480,24 @@ const OrdemServico = () => {
     }
   };
 
-  // Prints whatever the preview shows; never leaves the page, so the
-  // attendant can print again or keep editing.
+  // The contract sheet is built from what the preview shows (typed data
+  // included); never leaves the page, so the attendant can print again or
+  // keep editing.
+  const contractSheetProps = () => ({
+    orderId: selectedOrder?.id,
+    form: formData,
+    items,
+    payments: previewPayments,
+    brandName: getBrandName,
+    refusal,
+    contract: contractForPrint,
+  });
+
   const handlePrint = async () => {
     if (printing) return;
     setPrinting(true);
     try {
-      await generateOsPdf(document.getElementById("os-preview"), {
-        orderId: selectedOrder?.id,
-      });
+      await saveContractPdf(contractSheetProps());
     } catch (error) {
       console.error("Erro ao gerar PDF:", error);
       Swal.fire({
@@ -1499,6 +1509,32 @@ const OrdemServico = () => {
       });
     } finally {
       setPrinting(false);
+    }
+  };
+
+  // Its own flag (declared here, with the print code it belongs to) so
+  // "Imprimir OS" keeps its label while the WhatsApp copy is generated.
+  const [sharing, setSharing] = useState(false);
+  const handleShare = async () => {
+    if (sharing) return;
+    setSharing(true);
+    try {
+      await sendContractOnWhatsApp({
+        sheetProps: contractSheetProps(),
+        phone: formData.telefone,
+        clientName: formData.nome,
+      });
+    } catch (error) {
+      console.error("Erro ao gerar PDF para o WhatsApp:", error);
+      Swal.fire({
+        icon: "error",
+        title: "Erro!",
+        text: "Não foi possível gerar o PDF. Tente novamente.",
+        timer: 3000,
+        showConfirmButton: false,
+      });
+    } finally {
+      setSharing(false);
     }
   };
 
@@ -1590,6 +1626,15 @@ const OrdemServico = () => {
                 disabled={printing}
                 iconName="printer"
                 aria-busy={printing}
+              />
+              <Button
+                text={sharing ? "Gerando PDF..." : "Enviar no WhatsApp"}
+                onClick={handleShare}
+                variant="light"
+                className="action-btn1"
+                disabled={sharing}
+                iconName="whatsapp"
+                aria-busy={sharing}
               />
               {isAdministrator && orderPhase(selectedOrder) === "CANCELADA" && !jump.backToContract && (
                 <Button

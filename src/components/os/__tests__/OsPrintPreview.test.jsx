@@ -3,7 +3,6 @@ import { describe, it, expect } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import OsPrintPreview from '../OsPrintPreview'
 import { createItem, itemsReducer } from '../../../utils/osItems'
-import { PDF_BLOCK_SELECTOR } from '../../../utils/osPdf'
 
 // The clause text now comes from the backend (order.contrato or
 // contracts/current/); the print renders it as stored.
@@ -155,18 +154,4 @@ describe('OsPrintPreview', () => {
     expect(document.querySelector('.contract-section').textContent).not.toMatch(/Cláusula 1ª/)
   })
 
-  it('marca os blocos que o PDF não pode cortar ao meio', () => {
-    renderPreview({ contract: contrato })
-    const preview = document.getElementById('os-preview')
-    const blocks = [...preview.querySelectorAll(PDF_BLOCK_SELECTOR)]
-    const linhas = preview.querySelectorAll('tbody tr')
-    linhas.forEach((tr) => expect(blocks).toContain(tr))
-    // Cada cláusula é um bloco.
-    preview.querySelectorAll('.contract-text-clause').forEach((c) => expect(blocks).toContain(c))
-    // As declarações ficam junto das linhas de assinatura.
-    const decl = preview.querySelector('.contract-text-declarations')
-    expect(blocks).toContain(decl)
-    // Nenhum bloco dentro de outro: a paginação mede cada um uma vez só.
-    blocks.forEach((b) => blocks.forEach((o) => o !== b && expect(b.contains(o)).toBe(false)))
-  })
 })

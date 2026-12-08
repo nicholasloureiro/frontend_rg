@@ -106,4 +106,25 @@ describe("OsContractView", () => {
     expect(info).toHaveTextContent("Contrato versão 1 · CONTRATO DE LOCAÇÃO");
     expect(info).not.toHaveTextContent("Multa");
   });
+
+  it("'Enviar no WhatsApp' passes the contract on screen and is busy while the PDF is built", async () => {
+    let finish;
+    const onShare = vi.fn(() => new Promise((resolve) => (finish = resolve)));
+    render(<OsContractView order={order} user={attendant} onShare={onShare} loadCurrentContract={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Enviar no WhatsApp" }));
+    expect(onShare).toHaveBeenCalledWith(v1);
+    expect(screen.getByRole("button", { name: "Gerando PDF…" })).toBeDisabled();
+    finish();
+    expect(await screen.findByRole("button", { name: "Enviar no WhatsApp" })).toBeEnabled();
+  });
+
+  it("without the contract text there is nothing to send yet", () => {
+    render(<OsContractView order={{ ...order, contrato: undefined }} user={attendant} onShare={vi.fn()} loadCurrentContract={() => new Promise(() => {})} />);
+    expect(screen.getByRole("button", { name: "Enviar no WhatsApp" })).toBeDisabled();
+  });
+
+  it("no onShare, no button", () => {
+    render(<OsContractView order={order} user={attendant} loadCurrentContract={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Enviar no WhatsApp" })).toBeNull();
+  });
 });

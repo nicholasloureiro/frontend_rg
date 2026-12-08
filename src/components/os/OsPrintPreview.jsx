@@ -13,10 +13,8 @@ import {
   previewAddress,
 } from "../../utils/osPreview";
 
-// The OS as it is printed: the live preview beside the wizard and the source
-// of the PDF (utils/osPdf.js clones #os-preview). Elements marked
-// data-pdf-block (or the children of data-pdf-blocks="children") are never
-// split across PDF pages, so blocks must not be nested.
+// The live summary beside the wizard. The PDF no longer copies it: it renders
+// the one-page contract (OsContractSheet) from these same props.
 
 const DASH = "—";
 const orDash = (value) => (value === null || value === undefined || String(value).trim() === "" ? DASH : value);
@@ -78,7 +76,7 @@ function ItemRows({ items, modalidade, brandName }) {
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={row.key} data-pdf-block="">
+          <tr key={row.key}>
             <th scope="row" className="os-print-item-title">
               {row.title}
               {row.sold && <span className="item-sold">Vendido</span>}
@@ -112,13 +110,13 @@ const OsPrintPreview = ({ orderId, form, items, payments, brandName, refusal, co
   const f = form || {};
   return (
     <div className="preview-card" id="os-preview">
-      <div className="preview-header" data-pdf-block="">
+      <div className="preview-header">
         <h2>ORDEM DE SERVIÇO</h2>
         {orderId ? <div className="os-number">OS #{orderId}</div> : null}
       </div>
 
       {refusal && (refusal.reason || refusal.justification) && (
-        <div className="preview-section-group os-print-refusal" data-pdf-block="">
+        <div className="preview-section-group os-print-refusal">
           <h4>OS RECUSADA</h4>
           {refusal.reason && (
             <div className="info-item">
@@ -135,7 +133,7 @@ const OsPrintPreview = ({ orderId, form, items, payments, brandName, refusal, co
         </div>
       )}
 
-      <div className="preview-section-group" data-pdf-block="">
+      <div className="preview-section-group">
         <h4 style={{ display: "flex", alignItems: "center" }}>
           <SectionIcon d={ICONS.cliente} />
           CLIENTE
@@ -179,7 +177,7 @@ const OsPrintPreview = ({ orderId, form, items, payments, brandName, refusal, co
         <ItemRows items={items || []} modalidade={f.tipoPagamento} brandName={brandName} />
       </div>
 
-      <div className="preview-section-group" data-pdf-block="">
+      <div className="preview-section-group">
         <h4 style={{ display: "flex", alignItems: "center" }}>
           <SectionIcon d={ICONS.pagamento} />
           PAGAMENTO
@@ -230,7 +228,6 @@ const OsPrintPreview = ({ orderId, form, items, payments, brandName, refusal, co
           <ContractText
             contract={{ ...contract, title: "" }}
             className="contract-content"
-            data-pdf-blocks="children"
           />
         ) : (
           <p className="os-preview-empty">Carregando o texto do contrato…</p>

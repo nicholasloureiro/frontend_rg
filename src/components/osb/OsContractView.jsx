@@ -28,7 +28,9 @@ const DASH = "—";
 
 // Contract page of one OS: summary + clause text, printable from any phase.
 // Data in, callbacks out — the page decides how to print or which wizard
-// step "Editar" opens.
+// step "Editar" opens. `renderPrint(contract)` gets the text this view
+// resolved (the OS's own version or the current one) so what goes on paper
+// is what is on screen.
 export default function OsContractView({
   order,
   user,
@@ -36,12 +38,15 @@ export default function OsContractView({
   onPrint = () => window.print(),
   onEdit,
   onUpgradeContract,
+  renderPrint,
+  onShare,
   loadCurrentContract = getCurrentContract,
 }) {
   const titleId = useId();
   const admin = isAdminUser(user);
   const own = order?.contrato || null;
   const [current, setCurrent] = useState({ status: own && !admin ? "skip" : "loading", data: null });
+  const [sharing, setSharing] = useState(false);
 
   // Staff only need the current text when the OS has none; admins also need
   // it to know whether the OS uses an older version.
@@ -84,6 +89,24 @@ export default function OsContractView({
         <button type="button" className="osb-btn osb-btn--primary" onClick={onPrint}>
           Imprimir
         </button>
+        {onShare && (
+          <button
+            type="button"
+            className="osb-btn osb-btn--secondary"
+            disabled={!contract || sharing}
+            aria-busy={sharing}
+            onClick={async () => {
+              setSharing(true);
+              try {
+                await onShare(contract);
+              } finally {
+                setSharing(false);
+              }
+            }}
+          >
+            {sharing ? "Gerando PDF…" : "Enviar no WhatsApp"}
+          </button>
+        )}
         {editable && onEdit &&
           EDIT_STEPS.map((s) => (
             <button key={s.step} type="button" className="osb-btn osb-btn--secondary" onClick={() => onEdit(s.step)}>
@@ -205,6 +228,7 @@ export default function OsContractView({
           Não foi possível carregar o texto do contrato. O resumo acima continua válido; tente abrir de novo.
         </p>
       )}
+      {contract && renderPrint ? renderPrint(contract) : null}
     </article>
   );
 }
