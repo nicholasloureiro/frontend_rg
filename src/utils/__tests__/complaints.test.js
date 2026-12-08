@@ -6,6 +6,10 @@ import {
   normalizeComplaintList,
   monthStart,
   KIND_LABELS,
+  categoryLabel,
+  categoryOptions,
+  categoryRows,
+  CATEGORY_NONE,
 } from "../complaints";
 import { prepareBarList, shortName } from "../barList";
 
@@ -101,5 +105,80 @@ describe("prepareBarList", () => {
   it("drops zero/invalid values only when asked and handles empty input", () => {
     expect(prepareBarList([])).toEqual([]);
     expect(prepareBarList(rows([["a", 0]]))[0].pct).toBe(0);
+  });
+});
+
+describe("categoria (motivos RECLAMACAO)", () => {
+  const ok = { date: "2026-11-30", kind: "ERRO", employeeId: "4", relato: "Calça errada", solucao: "", orderId: "", categoryId: "" };
+
+  it("é obrigatória ao registrar", () => {
+    expect(validateComplaint(ok, "2026-11-30", { requireCategory: true }).categoryId).toBe("Escolha a categoria.");
+    expect(validateComplaint({ ...ok, categoryId: "7" }, "2026-11-30", { requireCategory: true })).toEqual({});
+  });
+
+  it("é opcional ao editar um registro antigo", () => {
+    expect(validateComplaint(ok, "2026-11-30", { requireCategory: false })).toEqual({});
+    expect(validateComplaint(ok, "2026-11-30")).toEqual({});
+  });
+
+  it("vai como category_id numérico; vazia não é enviada (registro antigo continua sem)", () => {
+    expect(buildComplaintPayload({ ...ok, categoryId: "7" }).category_id).toBe(7);
+    expect("category_id" in buildComplaintPayload(ok)).toBe(false);
+  });
+
+  it("registro antigo mostra 'Sem categoria'", () => {
+    expect(categoryLabel({ category: { id: 7, name: "Medida errada (curta)" } })).toBe("Medida errada (curta)");
+    expect(categoryLabel({ category: null })).toBe("Sem categoria");
+    expect(categoryLabel({})).toBe("Sem categoria");
+  });
+
+  it("o filtro 'Sem categoria' usa o valor que a API entende", () => {
+    expect(CATEGORY_NONE).toBe("none");
+  });
+});
+
+describe("categoryOptions", () => {
+  const active = [{ id: 1, name: "Medida errada (curta)", is_active: true }, { id: 2, name: "Outros", is_active: true }];
+
+  it("lista as categorias ativas", () => {
+    expect(categoryOptions(active, null)).toEqual([{ value: "1", label: "Medida errada (curta)" }, { value: "2", label: "Outros" }]);
+  });
+
+  it("mantém a categoria já gravada mesmo se ela foi desativada", () => {
+    expect(categoryOptions(active, { id: 9, name: "Cinto errado" })).toEqual([
+      { value: "1", label: "Medida errada (curta)" },
+      { value: "2", label: "Outros" },
+      { value: "9", label: "Cinto errado (desativada)" },
+    ]);
+  });
+
+  it("não duplica a categoria gravada que ainda está ativa", () => {
+    expect(categoryOptions(active, { id: 2, name: "Outros" })).toHaveLength(2);
+  });
+
+  it("ignora motivos inativos que vierem na lista", () => {
+    expect(categoryOptions([...active, { id: 3, name: "Velho", is_active: false }], null)).toHaveLength(2);
+  });
+});
+
+describe("categoryRows", () => {
+  it("transforma by_category em linhas do gráfico de barras, sem categoria incluso", () => {
+    expect(
+      categoryRows([
+        { category_id: 4, name: "Roupa apertada ou larga", count: 5 },
+        { category_id: null, name: "Sem categoria", count: 3 },
+      ])
+    ).toEqual([
+      { key: "4", label: "Roupa apertada ou larga", title: "Roupa apertada ou larga", value: 5 },
+      { key: "none", label: "Sem categoria", title: "Sem categoria", value: 3 },
+    ]);
+  });
+
+  it("sem nome vira 'Sem categoria'", () => {
+    expect(categoryRows([{ category_id: null, count: 1 }])[0].label).toBe("Sem categoria");
+  });
+
+  it("resumo sem by_category (servidor antigo) devolve null: 'Indisponível'", () => {
+    expect(categoryRows(undefined)).toBeNull();
   });
 });

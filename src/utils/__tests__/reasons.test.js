@@ -69,5 +69,6 @@ it("names both kinds in shop words", () => {
   expect(REASON_KINDS.map((k) => [k.value, k.label])).toEqual([
     ["RECUSA", "Não fechou"],
     ["CANCELAMENTO", "Cancelamento pós-venda"],
+    ["RECLAMACAO", "Erros e reclamações"],
   ]);
 });

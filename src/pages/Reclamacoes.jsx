@@ -7,6 +7,7 @@ import BarList from "../components/charts/BarList";
 import { useRole } from "../hooks/useRole";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { getEmployees } from "../services/employeeService";
+import { listReasons } from "../services/reasonService";
 import {
   listComplaints,
   createComplaint,
@@ -15,15 +16,21 @@ import {
   getComplaintSummary,
 } from "../services/complaintService";
 import {
+  CATEGORY_NONE,
   KIND_LABELS,
   KIND_OPTIONS,
+  NO_CATEGORY_LABEL,
   buildComplaintPayload,
+  categoryLabel,
+  categoryOptions,
+  categoryRows,
   complaintStatus,
   monthStart,
   normalizeComplaintList,
   validateComplaint,
 } from "../utils/complaints";
 import { shortName, prepareBarList } from "../utils/barList";
+import { normalizeReasons, sortReasons } from "../utils/reasons";
 import { formatDateBR, formatMonthLabel, todaySaoPaulo } from "../utils/dateTime";
 import { countLabel, formatCount } from "../utils/adminFormat";
 import { apiErrorMessage } from "../utils/apiError";
@@ -44,6 +51,7 @@ const formFrom = (complaint, defaultEmployeeId) =>
         relato: complaint.relato || "",
         solucao: complaint.solucao || "",
         orderId: complaint.service_order_id ? String(complaint.service_order_id) : "",
+        categoryId: complaint.category?.id != null ? String(complaint.category.id) : "",
       }
     : {
         date: todaySaoPaulo(),
@@ -52,9 +60,10 @@ const formFrom = (complaint, defaultEmployeeId) =>
         relato: "",
         solucao: "",
         orderId: "",
+        categoryId: "",
       };
 
-function ComplaintDialog({ show, editing, employees, defaultEmployee, onClose, onSaved }) {
+function ComplaintDialog({ show, editing, employees, defaultEmployee, categories, categoriesState, onClose, onSaved }) {
   const defaultEmployeeId = defaultEmployee?.person_id;
   const today = todaySaoPaulo();
   const [form, setForm] = useState(() => formFrom(editing, defaultEmployeeId));
@@ -83,6 +92,11 @@ function ComplaintDialog({ show, editing, employees, defaultEmployee, onClose, o
     return [...employees, { person_id: id, name: `${name || `Funcionário #${id}`} (fora da lista de ativos)` }];
   }, [employees, form.employeeId, editing, defaultEmployee]);
 
+  const categorySelect = useMemo(() => categoryOptions(categories, editing?.category), [categories, editing]);
+  // Required for new records only. If the list could not load, the API still
+  // enforces it and its pt-BR message shows in the form.
+  const requireCategory = !editing && categorySelect.length > 0;
+
   const set = (key) => (e) => {
     setForm((f) => ({ ...f, [key]: e.target.value }));
     setErrors((er) => ({ ...er, [key]: undefined, submit: undefined }));
@@ -90,7 +104,7 @@ function ComplaintDialog({ show, editing, employees, defaultEmployee, onClose, o
 
   const submit = async (e) => {
     e.preventDefault();
-    const found = validateComplaint(form, today);
+    const found = validateComplaint(form, today, { requireCategory });
     setErrors(found);
     if (Object.keys(found).length) return;
     setBusy(true);
@@ -126,6 +140,28 @@ function ComplaintDialog({ show, editing, employees, defaultEmployee, onClose, o
             </div>
             {errors.kind && <span className="adm-error">{errors.kind}</span>}
           </fieldset>
+        </div>
+        <div className="adm-field">
+          <label htmlFor="cpl-category">Categoria{editing ? " (opcional)" : " *"}</label>
+          <select
+            id="cpl-category"
+            className={`adm-select ${errors.categoryId ? "has-error" : ""}`}
+            value={form.categoryId}
+            onChange={set("categoryId")}
+            disabled={categoriesState === "loading" && categorySelect.length === 0}
+            aria-invalid={errors.categoryId ? true : undefined}
+          >
+            <option value="">{categoriesState === "loading" && categorySelect.length === 0 ? "Carregando…" : editing ? NO_CATEGORY_LABEL : "Selecione"}</option>
+            {categorySelect.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          {errors.categoryId && <span className="adm-error">{errors.categoryId}</span>}
+          {categoriesState === "error" && !errors.categoryId && (
+            <span className="adm-hint">Não foi possível carregar as categorias. Feche e abra de novo para tentar outra vez.</span>
+          )}
         </div>
         <div className="adm-form-row">
           <div className="adm-field">
@@ -193,9 +229,12 @@ function SummaryCharts({ summary, state, onRetry }) {
         .map((r) => ({ key: r.mes, label: formatMonthLabel(r.mes) || r.mes, value: r.quantidade }))
     : null;
 
+  const byCategory = categoryRows(summary?.by_category);
+
   const loading = state === "loading" && !summary;
   const empLeader = byEmployee && prepareBarList(byEmployee).find((r) => r.accent);
   const monthLeader = byMonth && prepareBarList(byMonth, { keepOrder: true }).find((r) => r.accent);
+  const categoryLeader = byCategory && prepareBarList(byCategory).find((r) => r.accent);
 
   const card = (id, title, rows, opts) => (
     <section className="adm-card" aria-labelledby={id} aria-busy={state === "loading"}>
@@ -229,6 +268,8 @@ function SummaryCharts({ summary, state, onRetry }) {
           {summary.resolved !== undefined ? ` · ${formatCount(summary.resolved)} resolvidos` : null}
         </p>
       )}
+      {/* Full width: category names are long ("Falta de instrução/Atendimento ruim"). */}
+      {card("cpl-por-categoria", categoryLeader ? `Por categoria: mais registros em ${categoryLeader.label} (${formatCount(categoryLeader.value)})` : "Por categoria", byCategory)}
       <div className="adm-grid-2">
         {card("cpl-por-vendedor", empLeader ? `${empLeader.label} tem mais registros (${formatCount(empLeader.value)})` : "Registros por vendedor", byEmployee)}
         {card("cpl-por-mes", monthLeader ? `Mais registros em ${monthLeader.label}` : "Registros por mês", byMonth, { keepOrder: true })}
@@ -243,6 +284,9 @@ function ReclamacoesContent({ isAdmin, user }) {
   const [end, setEnd] = useState(today);
   const [employeeFilter, setEmployeeFilter] = useState("");
   const [kind, setKind] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [categories, setCategories] = useState([]);
+  const [categoriesState, setCategoriesState] = useState("loading");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
@@ -278,6 +322,20 @@ function ReclamacoesContent({ isAdmin, user }) {
     };
   }, []);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    listReasons("RECLAMACAO", { includeInactive: false, signal: controller.signal })
+      .then((res) => {
+        setCategories(sortReasons(normalizeReasons(res)).filter((r) => r.is_active));
+        setCategoriesState("done");
+      })
+      .catch((err) => {
+        if (isAbort(err)) return;
+        setCategoriesState("error");
+      });
+    return () => controller.abort();
+  }, []);
+
   const employeeOptions = useMemo(() => {
     if (employees.length) return employees;
     return me ? [me] : [];
@@ -289,13 +347,22 @@ function ReclamacoesContent({ isAdmin, user }) {
       return;
     }
     setPage(1);
-  }, [start, end, employeeFilter, kind, debouncedSearch]);
+  }, [start, end, employeeFilter, kind, categoryFilter, debouncedSearch]);
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     listComplaints(
-      { start_date: start, end_date: end, employee_id: employeeFilter, kind, search: debouncedSearch, page, page_size: PAGE_SIZE },
+      {
+        start_date: start,
+        end_date: end,
+        employee_id: employeeFilter,
+        kind,
+        category_id: categoryFilter,
+        search: debouncedSearch,
+        page,
+        page_size: PAGE_SIZE,
+      },
       { signal: controller.signal }
     )
       .then((res) => {
@@ -310,7 +377,7 @@ function ReclamacoesContent({ isAdmin, user }) {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [start, end, employeeFilter, kind, debouncedSearch, page, reloadKey]);
+  }, [start, end, employeeFilter, kind, categoryFilter, debouncedSearch, page, reloadKey]);
 
   useEffect(() => {
     if (!isAdmin) return undefined;
@@ -347,7 +414,7 @@ function ReclamacoesContent({ isAdmin, user }) {
     }
   };
 
-  const hasFilters = employeeFilter || kind || debouncedSearch;
+  const hasFilters = employeeFilter || kind || categoryFilter || debouncedSearch;
   const rows = data?.rows || [];
 
   return (
@@ -384,6 +451,18 @@ function ReclamacoesContent({ isAdmin, user }) {
               {KIND_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="adm-field">
+            <label htmlFor="cpl-filter-category">Categoria</label>
+            <select id="cpl-filter-category" className="adm-select" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+              <option value="">Todas</option>
+              <option value={CATEGORY_NONE}>{NO_CATEGORY_LABEL}</option>
+              {categories.map((c) => (
+                <option key={c.id} value={String(c.id)}>
+                  {c.name}
                 </option>
               ))}
             </select>
@@ -425,6 +504,7 @@ function ReclamacoesContent({ isAdmin, user }) {
                 onClick={() => {
                   setEmployeeFilter("");
                   setKind("");
+                  setCategoryFilter("");
                   setSearch("");
                 }}
               >
@@ -443,6 +523,7 @@ function ReclamacoesContent({ isAdmin, user }) {
                 <tr>
                   <th>Data</th>
                   <th>Tipo</th>
+                  <th>Categoria</th>
                   <th>Vendedor</th>
                   <th>Relato</th>
                   <th>Solução</th>
@@ -470,6 +551,9 @@ function ReclamacoesContent({ isAdmin, user }) {
                             </Link>
                           </>
                         ) : null}
+                      </td>
+                      <td data-label="Categoria">
+                        {c.category?.name ? c.category.name : <span className="adm-dash">{categoryLabel(c)}</span>}
                       </td>
                       <td data-label="Vendedor" title={c.employee_name || undefined}>
                         {c.employee_name ? shortName(c.employee_name) : <span className="adm-dash">—</span>}
@@ -520,6 +604,8 @@ function ReclamacoesContent({ isAdmin, user }) {
         editing={dialog.editing}
         employees={employeeOptions}
         defaultEmployee={me}
+        categories={categories}
+        categoriesState={categoriesState}
         onClose={() => setDialog({ show: false, editing: null })}
         onSaved={(_, wasEdit) => {
           setDialog({ show: false, editing: null });
