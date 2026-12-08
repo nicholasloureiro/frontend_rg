@@ -6,6 +6,7 @@ import {
   splitPaymentMethods,
   paymentMethodLabel,
   paymentMethodOptions,
+  paymentMethodFilterOptions,
   needsInstallments,
   mergeTotalsByMethod,
 } from '../paymentMethods'
@@ -156,5 +157,28 @@ describe('mergeTotalsByMethod', () => {
 
   it('devolve objeto vazio para entrada vazia', () => {
     expect(mergeTotalsByMethod(null)).toEqual({})
+  })
+})
+
+describe('paymentMethodFilterOptions', () => {
+  it('lista toda forma que o financeiro pode filtrar, incluindo link e voucher', () => {
+    expect(paymentMethodFilterOptions()).toEqual([
+      { value: 'pix', label: 'Pix' },
+      { value: 'dinheiro', label: 'Dinheiro' },
+      { value: 'credito', label: 'Crédito' },
+      { value: 'debito', label: 'Débito' },
+      { value: 'transferencia', label: 'Transferência' },
+      { value: 'link', label: 'Link' },
+      { value: 'voucher', label: 'Voucher' },
+    ])
+  })
+
+  it('link de pagamento é a mesma forma que link', () => {
+    expect(normalizePaymentMethod('Link de pagamento')).toBe('link')
+    expect(paymentMethodLabel('link')).toBe('Link')
+  })
+
+  it('o link não entra nos formulários de lançamento', () => {
+    expect(paymentMethodOptions().map((o) => o.value)).not.toContain('link')
   })
 })

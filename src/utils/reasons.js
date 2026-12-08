@@ -1,6 +1,7 @@
 export const REASON_KINDS = [
   { value: "RECUSA", label: "Não fechou", hint: "Escolhido quando o cliente não fecha o atendimento." },
   { value: "CANCELAMENTO", label: "Cancelamento pós-venda", hint: "Escolhido ao cancelar uma OS já vendida." },
+  { value: "RECLAMACAO", label: "Erros e reclamações", hint: "Categoria escolhida ao registrar um erro ou reclamação." },
 ];
 
 export function normalizeReasons(data) {

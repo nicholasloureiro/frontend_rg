@@ -23,21 +23,21 @@ const FIELDS = {
   gravata: [COR, descricao("Descrição (lisa, riscada, etc.)", "Descrição da gravata")],
   cinto: [
     COR,
-    { field: "numero", kind: "select", options: CINTO_OPTIONS, placeholder: "Selecione o comprimento" },
+    { field: "numero", kind: "select", options: CINTO_OPTIONS, placeholder: "Selecione o comprimento", name: "Comprimento" },
     MARCA,
     descricao("Descrição", "Descrição do cinto"),
   ],
   sapato: [
     COR,
     MARCA,
-    { field: "numero", kind: "select", options: SAPATO_OPTIONS, placeholder: "Selecione o número" },
+    { field: "numero", kind: "select", options: SAPATO_OPTIONS, placeholder: "Selecione o número", name: "Número" },
     descricao("Descrição do sapato", "Descrição do sapato"),
   ],
   meia: [COR, descricao("Descrição", "Descrição da meia")],
   colete: [COR, descricao("Descrição do colete", "Descrição do colete")],
 };
 
-function renderField(spec, item, update, options) {
+function renderField(spec, item, update, options, accessoryLabel) {
   const value = item?.[spec.field] ?? "";
   const disabled = !item;
   const set = (v) => update({ [spec.field]: v });
@@ -50,6 +50,7 @@ function renderField(spec, item, update, options) {
           onChange={set}
           options={options.colorOptions}
           placeholder="Selecione a cor"
+          ariaLabel={`Cor — ${accessoryLabel}`}
           disabled={disabled || options.loadingColors}
         />
       );
@@ -61,6 +62,7 @@ function renderField(spec, item, update, options) {
           onChange={set}
           options={options.brandOptions}
           placeholder="Selecione uma marca"
+          ariaLabel={`Marca — ${accessoryLabel}`}
           disabled={disabled || options.loadingBrands}
         />
       );
@@ -72,6 +74,7 @@ function renderField(spec, item, update, options) {
           onChange={set}
           options={spec.options}
           placeholder={spec.placeholder}
+          ariaLabel={`${spec.name} — ${accessoryLabel}`}
           disabled={disabled}
         />
       );
@@ -115,7 +118,7 @@ const AcessoriosStep = ({ items, dispatch, showVenda = false, options }) => (
                 Extensor
               </CheckLabel>
             )}
-            {FIELDS[key].map((spec) => renderField(spec, item, update, options))}
+            {FIELDS[key].map((spec) => renderField(spec, item, update, options, label))}
             {showVenda && item && (
               <label className="os-item-venda">
                 <input

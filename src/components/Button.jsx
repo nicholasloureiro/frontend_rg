@@ -54,7 +54,7 @@ const renderIcon = () => {
 Button.propTypes = {
   text: PropTypes.node.isRequired,
   onClick: PropTypes.func,
-  variant: PropTypes.oneOf(["primary", "secondary", "light", "warning"]),
+  variant: PropTypes.oneOf(["primary", "secondary", "light", "warning", "danger"]),
   className: PropTypes.string,
   disabled: PropTypes.bool,
   type: PropTypes.string,

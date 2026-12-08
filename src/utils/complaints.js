@@ -14,12 +14,16 @@ export function complaintStatus(complaint) {
 
 const orderDigits = (value) => String(value ?? "").trim().replace(/^#/, "");
 
-export function validateComplaint(form, today) {
+// A new record must say which kind of problem it was (the "Erros e reclamações"
+// list in Motivos), so the summary can count by category. Records filed before
+// the categories existed stay valid when edited without one.
+export function validateComplaint(form, today, { requireCategory = false } = {}) {
   const errors = {};
   if (!form.date) errors.date = "Informe a data.";
   else if (today && form.date > today) errors.date = "A data não pode estar no futuro.";
   if (!form.kind) errors.kind = "Escolha se foi erro ou reclamação.";
   if (!form.employeeId) errors.employeeId = "Escolha o vendedor envolvido.";
+  if (requireCategory && !form.categoryId) errors.categoryId = "Escolha a categoria.";
   if (!String(form.relato || "").trim()) errors.relato = "Conte o que aconteceu.";
   const os = orderDigits(form.orderId);
   if (os && !/^\d+$/.test(os)) errors.orderId = "Use só o número da OS, por exemplo 1234.";
@@ -28,7 +32,7 @@ export function validateComplaint(form, today) {
 
 export function buildComplaintPayload(form) {
   const os = orderDigits(form.orderId);
-  return {
+  const payload = {
     date: form.date,
     kind: form.kind,
     employee_id: Number(form.employeeId),
@@ -36,6 +40,43 @@ export function buildComplaintPayload(form) {
     solucao: String(form.solucao || "").trim(),
     service_order_id: os ? Number(os) : null,
   };
+  // Left out when empty: an old record edited without a category keeps none,
+  // instead of sending a null the API might read as "clear it".
+  if (form.categoryId) payload.category_id = Number(form.categoryId);
+  return payload;
+}
+
+export const NO_CATEGORY_LABEL = "Sem categoria";
+// What the list endpoint takes as ?category_id= for records without one.
+export const CATEGORY_NONE = "none";
+
+export const categoryLabel = (complaint) => complaint?.category?.name || NO_CATEGORY_LABEL;
+
+// Active RECLAMACAO reasons, plus the record's own category if it was deactivated
+// since: the select must show what is saved instead of "Selecione".
+export function categoryOptions(reasons, current) {
+  const options = (reasons || [])
+    .filter((r) => r && r.is_active !== false)
+    .map((r) => ({ value: String(r.id), label: r.name }));
+  if (current?.id != null && !options.some((o) => o.value === String(current.id))) {
+    options.push({ value: String(current.id), label: `${current.name} (desativada)` });
+  }
+  return options;
+}
+
+// Summary by_category -> BarList rows. null (not []) when the server has no
+// such field yet, so the card says "Indisponível" rather than "nenhum registro".
+export function categoryRows(byCategory) {
+  if (!Array.isArray(byCategory)) return null;
+  return byCategory.map((r) => {
+    const name = r?.name || NO_CATEGORY_LABEL;
+    return {
+      key: r?.category_id == null ? CATEGORY_NONE : String(r.category_id),
+      label: name,
+      title: name,
+      value: r?.count,
+    };
+  });
 }
 
 export function normalizeComplaintList(data) {

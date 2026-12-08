@@ -121,14 +121,15 @@
   cursor: not-allowed !important;
 }
 
-/* Danger button */
+/* Danger button: #b42318 (same as the SweetAlert DANGER) keeps white text at AA
+   contrast; --color-error (#ef4444) under white text did not. */
 .custom-btn-danger {
-  background-color: var(--color-error);
+  background-color: #b42318;
   color: white;
 }
 
 .custom-btn-danger:hover {
-  background-color: #dc2626;
+  background-color: #912018;
   color: white;
 }
 
@@ -138,7 +139,7 @@
 }
 
 .custom-btn-danger:active {
-  background-color: #b91c1c;
+  background-color: #7a1a14;
   color: white;
 }
 

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { createRoot } from 'react-dom/client';
 import Pagination from '@mui/material/Pagination';
 import { formatCurrency } from '../utils/format';
@@ -18,9 +18,18 @@ import {
   INSTALLMENT_OPTIONS,
   normalizePaymentMethod,
   paymentMethodLabel,
+  paymentMethodFilterOptions,
   paymentMethodOptions,
 } from '../utils/paymentMethods';
-import { buildPaymentEntryPatch, entryDateParts, methodCards, normalizeFinanceSummary, transactionKey } from '../utils/financeTransactions';
+import {
+  buildPaymentEntryPatch,
+  entryDateParts,
+  heroFigures,
+  methodCards,
+  methodFromParam,
+  normalizeFinanceSummary,
+  transactionKey,
+} from '../utils/financeTransactions';
 import { apiErrorMessage } from '../utils/apiError';
 import { appSwal, confirmDestructive, escapeHtml } from '../utils/swal';
 
@@ -252,7 +261,18 @@ const Financeiro = () => {
   const [tab, setTab] = useState('today');
   const [date, setDate] = useState(todaySaoPaulo());
   const [monthYear, setMonthYear] = useState(() => todaySaoPaulo().slice(0, 7));
-  const [methodFilter, setMethodFilter] = useState('');
+  // The method filter lives in the URL (?forma=pix) so a reload, or coming back
+  // from an OS opened from this list, keeps the shop on the filter it chose.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const methodFilter = methodFromParam(searchParams.get('forma'));
+  const setMethodFilter = useCallback((key) => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (key) next.set('forma', key);
+      else next.delete('forma');
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
   const [filterUnsupported, setFilterUnsupported] = useState(false);
   const [summary, setSummary] = useState(null);
   const [loadingSummary, setLoadingSummary] = useState(false);
@@ -297,7 +317,7 @@ const Financeiro = () => {
     } finally {
       if (id === requestId.current) setLoadingSummary(false);
     }
-  }, [date, monthYear, tab, isAdministrator, currentPage, pageSize, methodFilter]);
+  }, [date, monthYear, tab, isAdministrator, currentPage, pageSize, methodFilter, setMethodFilter]);
 
   useEffect(() => {
     if (isAdministrator) fetchSummary();
@@ -310,10 +330,9 @@ const Financeiro = () => {
   const changeTab = (value) => { setTab(value); setCurrentPage(1); };
   const changeDate = (value) => { setDate(value); setCurrentPage(1); };
   const changeMonth = (value) => { setMonthYear(value); setCurrentPage(1); };
-  const toggleMethod = (key) => {
-    setMethodFilter((current) => (current === key ? '' : key));
-    setCurrentPage(1);
-  };
+  const changeMethod = (key) => { setMethodFilter(key); setCurrentPage(1); };
+  // Cards and the select drive the same filter: pressing the active card clears it.
+  const toggleMethod = (key) => changeMethod(methodFilter === key ? '' : key);
 
   if (isLoading) {
     return (
@@ -340,7 +359,7 @@ const Financeiro = () => {
     );
   }
 
-  const averageAmount = summary?.total_transactions ? summary.total_amount / summary.total_transactions : 0;
+  const hero = heroFigures(summary, methodFilter);
   const filterLabel = methodFilter ? paymentMethodLabel(methodFilter) : '';
   const filterAvailable = ledgerV2 && !filterUnsupported;
 
@@ -612,6 +631,21 @@ const Financeiro = () => {
               />
             </label>
           )}
+          <label htmlFor="financeiro-forma">
+            <span style={{ fontSize: '16px', fontWeight: 'bold' }}>Forma de pagamento</span>
+            <select
+              id="financeiro-forma"
+              value={methodFilter}
+              onChange={(e) => changeMethod(e.target.value)}
+              disabled={Boolean(summary) && !filterAvailable}
+              title={summary && !filterAvailable ? 'Filtro por forma de pagamento indisponível no servidor' : undefined}
+            >
+              <option value="">Todas</option>
+              {paymentMethodFilterOptions().map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
+          </label>
           <Button text="Lançar pagamento manual" onClick={handleOpenManualPayment} variant="primary" style={{ width: 'fit-content' }} />
         </div>
 
@@ -633,7 +667,7 @@ const Financeiro = () => {
           <div className="metric-grid">
             <div className="metric-card highlight">
               <span>Valor total{filterLabel ? ` — ${filterLabel}` : ''}</span>
-              <strong>{summary ? formatCurrency(summary.total_amount) : '—'}</strong>
+              <strong>{summary ? formatCurrency(hero.amount) : '—'}</strong>
               <small>{filterLabel ? `Filtrado por ${filterLabel}` : 'Movimentação no período selecionado'}</small>
             </div>
             <div className="metric-card">
@@ -643,8 +677,8 @@ const Financeiro = () => {
             </div>
             <div className="metric-card">
               <span>Média por transação</span>
-              <strong>{summary ? formatCurrency(averageAmount) : '—'}</strong>
-              <small>Valor total ÷ transações</small>
+              <strong>{summary ? formatCurrency(hero.average) : '—'}</strong>
+              <small>{hero.averageIncludesVoucher ? 'Valor movimentado (com voucher) ÷ transações' : 'Valor total ÷ transações'}</small>
             </div>
           </div>
         </div>
@@ -654,7 +688,7 @@ const Financeiro = () => {
             <div>
               <h3>Formas de pagamento</h3>
               <p>{filterAvailable
-                ? 'Toque numa forma para ver só as transações dela. Os cartões sempre mostram o período inteiro.'
+                ? 'Toque numa forma (ou escolha em "Forma de pagamento", acima) para ver só as transações dela. Os cartões sempre mostram o período inteiro.'
                 : 'Total de cada forma no período selecionado.'}</p>
             </div>
             {methodFilter && (
@@ -696,10 +730,23 @@ const Financeiro = () => {
             })}
           </div>
           {summary && summary.total_voucher > 0 && (
-            <div className="financeiro-voucher">
-              <span>Voucher — não entra no caixa</span>
-              <strong>{formatCurrency(summary.total_voucher)}</strong>
-            </div>
+            filterAvailable ? (
+              // Voucher has no card (it is not cash), so its box is the card-like toggle.
+              <button
+                type="button"
+                className={`financeiro-voucher ${methodFilter === 'voucher' ? 'is-active' : ''}`}
+                aria-pressed={methodFilter === 'voucher'}
+                onClick={() => toggleMethod('voucher')}
+              >
+                <span>Voucher — não entra no caixa</span>
+                <strong>{formatCurrency(summary.total_voucher)}</strong>
+              </button>
+            ) : (
+              <div className="financeiro-voucher">
+                <span>Voucher — não entra no caixa</span>
+                <strong>{formatCurrency(summary.total_voucher)}</strong>
+              </div>
+            )
           )}
         </section>
 

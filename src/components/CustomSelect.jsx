@@ -1,23 +1,80 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useId, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import '../styles/CustomSelect.css';
 import { capitalizeText } from '../utils/capitalizeText';
+import { initialHighlight, isTypeaheadKey, moveHighlight, rankOptions } from '../utils/selectSearch';
 
-const CustomSelect = ({ options, value, onChange, placeholder, label, disabled, error, isMulti = false }) => {
+// Long lists (sizes) start with the search box; short ones only show it once
+// the attendant starts typing.
+const SEARCH_THRESHOLD = 10;
+
+const CustomSelect = ({
+  options,
+  value,
+  onChange,
+  placeholder,
+  label,
+  disabled,
+  error,
+  isMulti = false,
+  ariaLabel,
+}) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [typedSearch, setTypedSearch] = useState(false);
+  const [highlight, setHighlight] = useState(-1);
   const selectRef = useRef(null);
+  const controlRef = useRef(null);
+  const searchRef = useRef(null);
+  const optionRefs = useRef([]);
   const [position, setPosition] = useState({ top: 0, left: 0, width: 0 });
-  const [showSearchInput, setShowSearchInput] = useState(false);
+  const baseId = useId();
+  const listboxId = `${baseId}-listbox`;
+  const optionId = (index) => `${baseId}-opt-${index}`;
 
-  const selectedOptions = isMulti && Array.isArray(value) 
+  const showSearchInput = options.length > SEARCH_THRESHOLD || typedSearch;
+
+  const selectedOptions = isMulti && Array.isArray(value)
     ? options.filter(option => value.includes(option.value))
     : [];
   const selectedOption = !isMulti && value ? options.find(option => option.value === value) : null;
 
-  const handleSelect = (option) => {
+  const filteredOptions = useMemo(() => rankOptions(options, searchTerm), [options, searchTerm]);
+  // Parents often rebuild `options` on every render; the highlight resets only
+  // when the visible list really changes, not when an ArrowDown re-renders.
+  const listSignature = filteredOptions.map((o) => String(o.value)).join('\u0001');
+
+  const isSelected = (option) => (isMulti
+    ? Array.isArray(value) && value.includes(option.value)
+    : option.value === value);
+
+  // A new search or a reopened list starts on the best match (or the current
+  // choice), so Enter takes what the attendant most likely means.
+  useEffect(() => {
+    if (!isOpen) return;
+    setHighlight(initialHighlight(filteredOptions, searchTerm, isMulti ? undefined : value));
+    // value is read only to seed the highlight; picking must not reset it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, listSignature, searchTerm]);
+
+  const open = (initialTerm = '') => {
     if (disabled) return;
-    
+    setSearchTerm(initialTerm);
+    setTypedSearch(Boolean(initialTerm));
+    setIsOpen(true);
+  };
+
+  const close = ({ refocus = false } = {}) => {
+    setIsOpen(false);
+    setSearchTerm('');
+    setTypedSearch(false);
+    setHighlight(-1);
+    if (refocus) controlRef.current?.focus({ preventScroll: true });
+  };
+
+  const handleSelect = (option) => {
+    if (disabled || !option) return;
+
     if (isMulti) {
       const currentValues = Array.isArray(value) ? value : [];
       const newValues = currentValues.includes(option.value)
@@ -26,44 +83,95 @@ const CustomSelect = ({ options, value, onChange, placeholder, label, disabled, 
       onChange(newValues);
     } else {
       onChange(option.value);
-      setIsOpen(false);
+      // Back on the control, so Tab goes on to the next field.
+      close({ refocus: true });
     }
   };
 
-  const handleSearchChange = (e) => {
-    setSearchTerm(e.target.value);
-    if (!showSearchInput) {
-      setShowSearchInput(true);
+  // Keys shared by the control and the search box while the list is open.
+  // Returns true when the key was handled here.
+  const handleOpenKey = (e) => {
+    switch (e.key) {
+      case 'ArrowDown':
+      case 'ArrowUp':
+        e.preventDefault();
+        setHighlight((i) => moveHighlight(i, e.key === 'ArrowDown' ? 1 : -1, filteredOptions.length));
+        return true;
+      case 'Home':
+      case 'End':
+        if (e.target === searchRef.current) return false;
+        e.preventDefault();
+        setHighlight(e.key === 'Home' ? moveHighlight(0, 0, filteredOptions.length) : filteredOptions.length - 1);
+        return true;
+      case 'Enter':
+        // preventDefault keeps the OS wizard from also taking this Enter (see formKeyboard).
+        e.preventDefault();
+        handleSelect(filteredOptions[highlight]);
+        return true;
+      case 'Escape':
+        e.preventDefault();
+        e.stopPropagation();
+        close({ refocus: true });
+        return true;
+      case 'Tab':
+        // The search box lives in a portal at the end of <body>; Tab from there
+        // would leave the form. Back on the control, Tab goes to the next field.
+        close({ refocus: true });
+        return true;
+      default:
+        return false;
     }
   };
 
-  const filteredOptions = options.filter(option =>
-    option.value !== '' && option.label.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
-  useEffect(() => {
-    if (isOpen) {
-      if (options.length > 10) {
-        setShowSearchInput(true);
+  const handleControlKeyDown = (e) => {
+    if (disabled) return;
+    if (!isOpen) {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        open();
+      } else if (isTypeaheadKey(e)) {
+        // The first digit opens the list already filtered by it.
+        e.preventDefault();
+        open(e.key);
       }
-    } else {
-      setShowSearchInput(options.length > 10);
-      setSearchTerm(''); 
+      return;
     }
-  }, [isOpen, options]);
+    if (handleOpenKey(e)) return;
+    if (e.key === ' ' && !showSearchInput) {
+      e.preventDefault();
+      handleSelect(filteredOptions[highlight]);
+      return;
+    }
+    // Keys typed before the search box takes focus still go into the search.
+    if (isTypeaheadKey(e)) {
+      e.preventDefault();
+      setTypedSearch(true);
+      setSearchTerm((t) => t + e.key);
+    } else if (e.key === 'Backspace' && searchTerm) {
+      e.preventDefault();
+      setSearchTerm((t) => t.slice(0, -1));
+    }
+  };
 
-  // Focar no input de busca quando abrir, mas sem causar scroll
-  useEffect(() => {
-    if (isOpen && showSearchInput) {
-      const searchInput = document.querySelector('.custom-select-search');
-      if (searchInput) {
-        // Pequeno delay para garantir que o input está renderizado
-        setTimeout(() => {
-          searchInput.focus();
-        }, 10);
-      }
-    }
+  const handleSearchKeyDown = (e) => {
+    handleOpenKey(e);
+  };
+
+  // Focus the search box in the same commit it appears, so a fast "52" lands in
+  // it whole; caret at the end so the prefilled digit is kept.
+  useLayoutEffect(() => {
+    if (!isOpen || !showSearchInput) return;
+    const input = searchRef.current;
+    if (!input || document.activeElement === input) return;
+    input.focus({ preventScroll: true });
+    const end = input.value.length;
+    input.setSelectionRange?.(end, end);
   }, [isOpen, showSearchInput]);
+
+  useEffect(() => {
+    if (!isOpen || highlight < 0) return;
+    optionRefs.current[highlight]?.scrollIntoView?.({ block: 'nearest' });
+  }, [isOpen, highlight]);
 
   useEffect(() => {
     const calculatePosition = () => {
@@ -71,11 +179,11 @@ const CustomSelect = ({ options, value, onChange, placeholder, label, disabled, 
         const rect = selectRef.current.getBoundingClientRect();
         const viewportHeight = window.innerHeight;
         const dropdownHeight = Math.min(options.length * 40 + (showSearchInput ? 50 : 0), 300); // Altura estimada do dropdown
-        
+
         // Verificar se há espaço suficiente abaixo
         const spaceBelow = viewportHeight - rect.bottom;
         const spaceAbove = rect.top;
-        
+
         let top;
         if (spaceBelow >= dropdownHeight || spaceBelow > spaceAbove) {
           // Posicionar abaixo
@@ -84,7 +192,7 @@ const CustomSelect = ({ options, value, onChange, placeholder, label, disabled, 
           // Posicionar acima
           top = rect.top + window.scrollY - dropdownHeight;
         }
-        
+
         setPosition({
           top: top,
           left: rect.left + window.scrollX,
@@ -97,10 +205,6 @@ const CustomSelect = ({ options, value, onChange, placeholder, label, disabled, 
       calculatePosition();
       window.addEventListener('resize', calculatePosition);
       window.addEventListener('scroll', calculatePosition);
-    } else {
-      window.removeEventListener('resize', calculatePosition);
-      window.removeEventListener('scroll', calculatePosition);
-      setSearchTerm('');
     }
 
     return () => {
@@ -108,12 +212,15 @@ const CustomSelect = ({ options, value, onChange, placeholder, label, disabled, 
       window.removeEventListener('scroll', calculatePosition);
     };
   }, [isOpen, options.length, showSearchInput]);
-  
+
   useEffect(() => {
+    if (!isOpen) return undefined;
     const handleClickOutside = (event) => {
       if (selectRef.current && !selectRef.current.contains(event.target) && !event.target.closest('.custom-select-portal-wrapper')) {
         setIsOpen(false);
-        setShowSearchInput(options.length > 10);
+        setSearchTerm('');
+        setTypedSearch(false);
+        setHighlight(-1);
       }
     };
 
@@ -122,14 +229,30 @@ const CustomSelect = ({ options, value, onChange, placeholder, label, disabled, 
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [options]);
+  }, [isOpen]);
+
+  const shownValue = isMulti
+    ? (selectedOptions.length > 0 ? selectedOptions.map((o) => capitalizeText(o.label)).join(', ') : '')
+    : (selectedOption ? capitalizeText(selectedOption.label) : '');
+  const accessibleName = ariaLabel || label || placeholder || 'Selecionar opção';
 
   return (
     <div className="custom-select-container" ref={selectRef}>
       {label && <label className="custom-select-label">{label}</label>}
       <div
+        ref={controlRef}
+        role="combobox"
+        tabIndex={disabled ? -1 : 0}
+        aria-label={shownValue ? `${accessibleName}: ${shownValue}` : accessibleName}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        aria-controls={listboxId}
+        aria-disabled={disabled || undefined}
+        aria-invalid={error ? true : undefined}
+        aria-activedescendant={isOpen && !showSearchInput && highlight >= 0 ? optionId(highlight) : undefined}
         className={`custom-select-control ${isOpen ? 'open' : ''} ${disabled ? 'disabled' : ''} ${error ? 'error' : ''}`}
-        onClick={() => { !disabled && setIsOpen(!isOpen) }}
+        onClick={() => { if (disabled) return; if (isOpen) close(); else open(); }}
+        onKeyDown={handleControlKeyDown}
       >
         <div className="custom-select-value">
           {isMulti ? (
@@ -147,7 +270,7 @@ const CustomSelect = ({ options, value, onChange, placeholder, label, disabled, 
             selectedOption ? capitalizeText(selectedOption.label) : (placeholder || 'Selecione uma opção')
           )}
         </div>
-        <div className={`custom-select-arrow ${isOpen ? 'open' : ''}`}><i className={`bi ${isOpen ? 'bi-chevron-up' : 'bi-chevron-down'}`}></i></div>
+        <div className={`custom-select-arrow ${isOpen ? 'open' : ''}`} aria-hidden="true"><i className={`bi ${isOpen ? 'bi-chevron-up' : 'bi-chevron-down'}`}></i></div>
       </div>
 
       {isOpen && createPortal(
@@ -165,35 +288,49 @@ const CustomSelect = ({ options, value, onChange, placeholder, label, disabled, 
             {showSearchInput && (
               <div style={{ backgroundColor: "var(--background-inputs)", padding: "2px 0", position: "sticky", top: "-1px" }}>
                 <input
+                  ref={searchRef}
                   type="text"
                   className="custom-select-search"
                   placeholder="Buscar..."
+                  aria-label={`Buscar em ${accessibleName}`}
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded="true"
+                  aria-controls={listboxId}
+                  aria-activedescendant={highlight >= 0 ? optionId(highlight) : undefined}
+                  autoComplete="off"
                   value={searchTerm}
-                  onChange={handleSearchChange}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onKeyDown={handleSearchKeyDown}
                   disabled={disabled}
                 />
               </div>
             )}
 
-            {filteredOptions.length > 0 ? (
-              filteredOptions.map(option => (
-                <div
-                  key={option.value}
-                  className={`custom-select-option ${isMulti ? (Array.isArray(value) && value.includes(option.value) ? 'selected' : '') : (option.value === value ? 'selected' : '')} ${disabled ? 'disabled' : ''}`}
-                  onClick={() => handleSelect(option)}
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
-                >
-                 <span className="custom-select-option-value">{capitalizeText(option.label)}</span> 
-                 {isMulti ? (
-                   Array.isArray(value) && value.includes(option.value) && <span className="custom-select-option-value-selected"><i className="bi bi-check-lg"></i></span>
-                 ) : (
-                   option.value === value && <span className="custom-select-option-value-selected"><i className="bi bi-check-lg"></i></span>
-                 )}
-                </div>
-              ))
-            ) : (
-              <div className="custom-select-no-options">Nenhuma opção encontrada</div>
-            )}
+            <div id={listboxId} role="listbox" aria-label={accessibleName} aria-multiselectable={isMulti || undefined}>
+              {filteredOptions.length > 0 ? (
+                filteredOptions.map((option, index) => (
+                  <div
+                    key={option.value}
+                    id={optionId(index)}
+                    ref={(el) => { optionRefs.current[index] = el; }}
+                    role="option"
+                    aria-selected={isSelected(option)}
+                    className={`custom-select-option ${isSelected(option) ? 'selected' : ''} ${index === highlight ? 'highlighted' : ''} ${disabled ? 'disabled' : ''}`}
+                    // mousedown would blur the control before click; keep focus where it is.
+                    onMouseDown={(e) => e.preventDefault()}
+                    onMouseEnter={() => setHighlight(index)}
+                    onClick={() => handleSelect(option)}
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
+                  >
+                    <span className="custom-select-option-value">{capitalizeText(option.label)}</span>
+                    {isSelected(option) && <span className="custom-select-option-value-selected" aria-hidden="true"><i className="bi bi-check-lg"></i></span>}
+                  </div>
+                ))
+              ) : (
+                <div className="custom-select-no-options" role="status">Nenhuma opção encontrada</div>
+              )}
+            </div>
           </div>
         </div>,
         document.body
@@ -202,4 +339,4 @@ const CustomSelect = ({ options, value, onChange, placeholder, label, disabled, 
   );
 };
 
-export default CustomSelect; 
+export default CustomSelect;

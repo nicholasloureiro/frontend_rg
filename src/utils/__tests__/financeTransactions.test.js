@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildPaymentEntryPatch, transactionKey, methodCards, entryDateParts, normalizeFinanceSummary, shiftEntryDay } from "../financeTransactions";
+import { buildPaymentEntryPatch, transactionKey, methodCards, entryDateParts, normalizeFinanceSummary, shiftEntryDay, methodFromParam, heroFigures } from "../financeTransactions";
 
 const tx = { entry_id: "e1", amount: 140.25, payment_method: "pix", parcelas: null, date: "2026-11-30", time: "14:05" };
 
@@ -137,5 +137,52 @@ describe("buildPaymentEntryPatch on the old ledger", () => {
     expect(
       buildPaymentEntryPatch(legacy, { amount: "200", forma: "pix", date: "2026-11-29" }, { ...opts, rawData: "2026-11-30T23:10:17+00:00" })
     ).toEqual({ data: "2026-11-29T23:10:17+00:00" });
+  });
+});
+
+describe("methodFromParam", () => {
+  it("aceita só uma forma que o filtro conhece", () => {
+    expect(methodFromParam("pix")).toBe("pix");
+    expect(methodFromParam("PIX")).toBe("pix");
+    expect(methodFromParam("voucher")).toBe("voucher");
+    expect(methodFromParam("link")).toBe("link");
+  });
+
+  it("valor vazio ou estranho na URL vira 'todas'", () => {
+    expect(methodFromParam(null)).toBe("");
+    expect(methodFromParam("")).toBe("");
+    expect(methodFromParam("bitcoin")).toBe("");
+  });
+});
+
+describe("heroFigures", () => {
+  const base = { total_amount: 300, total_voucher: 100, total_transactions: 4 };
+
+  it("a média divide total e contagem do mesmo conjunto de linhas (voucher incluso nos dois)", () => {
+    // 3 linhas em dinheiro somando 300 + 1 voucher de 100: 400 / 4, não 300 / 4.
+    expect(heroFigures(base, "")).toEqual({ amount: 300, count: 4, average: 100, averageIncludesVoucher: true });
+  });
+
+  it("sem voucher a média é o total pelas transações", () => {
+    expect(heroFigures({ total_amount: 300, total_voucher: 0, total_transactions: 3 }, "pix")).toEqual({
+      amount: 300, count: 3, average: 100, averageIncludesVoucher: false,
+    });
+  });
+
+  it("filtrado por voucher mostra o total de voucher, que a API deixa fora do caixa", () => {
+    expect(heroFigures({ total_amount: 0, total_voucher: 150, total_transactions: 2 }, "voucher")).toEqual({
+      amount: 150, count: 2, average: 75, averageIncludesVoucher: false,
+    });
+  });
+
+  it("sem transações não divide por zero", () => {
+    expect(heroFigures({ total_amount: 0, total_voucher: 0, total_transactions: 0 }, "")).toEqual({
+      amount: 0, count: 0, average: 0, averageIncludesVoucher: false,
+    });
+    expect(heroFigures(null, "")).toEqual({ amount: 0, count: 0, average: 0, averageIncludesVoucher: false });
+  });
+
+  it("arredonda a média em centavos", () => {
+    expect(heroFigures({ total_amount: 100, total_voucher: 0, total_transactions: 3 }, "").average).toBe(33.33);
   });
 });

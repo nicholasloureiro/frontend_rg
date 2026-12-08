@@ -27,7 +27,7 @@ import "react-phone-number-input/style.css";
 import Swal from "sweetalert2";
 import InputDate from "../components/InputDate";
 import { formatCurrency } from "../utils/format";
-import { addBusinessDays } from "../utils/addBusinessDays";
+import { suggestReturnDate } from "../utils/returnDate";
 import useColors from "../hooks/useColors";
 import useBrands from "../hooks/useBrands";
 import CustomSelect from "../components/CustomSelect";
@@ -492,37 +492,22 @@ const OrdemServico = () => {
     }
   }, [inputValues.restante, formData.restante]);
 
-  useEffect(() => {
-    // Só calcula a data de devolução se:
-    // 1. Há uma data de evento
-    // 2. A data de devolução está vazia (para não sobrescrever dados da API)
-    // 3. Não está em modo de carregamento
-    // 4. Modalidade não é "Venda" (Venda não precisa de datas de evento/devolução)
-    if (
-      inputValues.dataEvento &&
-      !inputValues.dataDevolucao &&
-      !loading &&
-      inputValues.tipoPagamento !== "Venda"
-    ) {
-      // Pequeno delay para garantir que os dados da API foram carregados
-      const timer = setTimeout(() => {
-        const devolucao = addBusinessDays(
-          new Date(inputValues.dataEvento + "T00:00:00"),
-          2
-        );
-        const devolucaoIso = devolucao.toISOString().split("T")[0];
-        setInputValues((prev) => ({
-          ...prev,
-          dataDevolucao: devolucaoIso,
-        }));
-        setFormData((prev) => ({
-          ...prev,
-          dataDevolucao: devolucaoIso,
-        }));
-      }, 100);
+  // True once the attendant picks a devolução by hand, or when the loaded OS
+  // already has one: from then on a new event date no longer moves it.
+  const devolucaoTouchedRef = useRef(false);
 
-      return () => clearTimeout(timer);
-    }
+  useEffect(() => {
+    // While an OS is loading its fields are still the previous ones.
+    if (loading) return;
+    const next = suggestReturnDate({
+      eventDate: inputValues.dataEvento,
+      current: inputValues.dataDevolucao,
+      touched: devolucaoTouchedRef.current,
+      isVenda: inputValues.tipoPagamento === "Venda",
+    });
+    if (next === null) return;
+    setInputValues((prev) => ({ ...prev, dataDevolucao: next }));
+    setFormData((prev) => ({ ...prev, dataDevolucao: next }));
   }, [inputValues.dataEvento, inputValues.dataDevolucao, loading, inputValues.tipoPagamento]);
 
   // Função para carregar uma ordem específica por ID
@@ -583,6 +568,7 @@ const OrdemServico = () => {
     storedSinalRef.current = sinalRowsToForms(sinal.rows);
     dispatchItems({ type: "hydrate", items: orderToItems(order) });
 
+    devolucaoTouchedRef.current = Boolean(mappedData.dataDevolucao);
     setFormData(mappedData);
     setInputValues(mappedData);
     cpfCheckRef.current += 1;
@@ -1341,6 +1327,7 @@ const OrdemServico = () => {
                       const isoDate = date
                         ? date.toISOString().split("T")[0]
                         : "";
+                      devolucaoTouchedRef.current = true;
                       handleInputChange("dataDevolucao", isoDate);
                       handleInputBlur("dataDevolucao", isoDate);
                     }}

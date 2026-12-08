@@ -18,6 +18,7 @@ const LABELS = {
   debito: "Débito",
   transferencia: "Transferência",
   voucher: "Voucher",
+  link: "Link",
   // Display-only bucket for entries recorded without a method.
   "nao informado": "Não informado",
 };
@@ -35,6 +36,8 @@ const ALIASES = {
   "transferencia bancaria": "transferencia",
   ted: "transferencia",
   doc: "transferencia",
+  "link de pagamento": "link",
+  "link pagamento": "link",
 };
 
 const stripAccents = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -80,6 +83,13 @@ export function paymentMethodLabel(method, parcelas) {
 
 export const paymentMethodOptions = () =>
   PAYMENT_METHODS.map((key) => ({ value: key, label: LABELS[key] }));
+
+// The API records "link" (payment link) entries, so the finance filter must offer
+// it; the entry forms do not, because nobody launches a link payment by hand.
+const FILTER_METHODS = [...PAYMENT_METHODS.filter((key) => key !== "voucher"), "link", "voucher"];
+
+export const paymentMethodFilterOptions = () =>
+  FILTER_METHODS.map((key) => ({ value: key, label: LABELS[key] }));
 
 // Reports used to show "PIX" and "pix" as two rows; merging by canonical key
 // fixes that. Rounded to cents so 0.1 + 0.2 shows as 0,30.
