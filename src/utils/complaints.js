@@ -30,7 +30,7 @@ export function validateComplaint(form, today, { requireCategory = false } = {})
   return errors;
 }
 
-export function buildComplaintPayload(form) {
+export function buildComplaintPayload(form, originalCategoryId = null) {
   const os = orderDigits(form.orderId);
   const payload = {
     date: form.date,
@@ -40,9 +40,11 @@ export function buildComplaintPayload(form) {
     solucao: String(form.solucao || "").trim(),
     service_order_id: os ? Number(os) : null,
   };
-  // Left out when empty: an old record edited without a category keeps none,
-  // instead of sending a null the API might read as "clear it".
+  // Left out when it was and stays empty (an old record keeps none); an explicit
+  // null only when the user picked "Sem categoria" over a saved one, because the
+  // API keeps the current category when the field is missing.
   if (form.categoryId) payload.category_id = Number(form.categoryId);
+  else if (originalCategoryId != null) payload.category_id = null;
   return payload;
 }
 

@@ -47,6 +47,12 @@ describe("buildComplaintPayload", () => {
       buildComplaintPayload({ date: "2026-11-30", kind: "RECLAMACAO", employeeId: "4", relato: " a ", solucao: " ", orderId: "" })
     ).toEqual({ date: "2026-11-30", kind: "RECLAMACAO", employee_id: 4, relato: "a", solucao: "", service_order_id: null });
   });
+  it("category: sent when chosen, null only when a saved one is cleared, left out otherwise", () => {
+    const base = { date: "2026-11-30", kind: "ERRO", employeeId: "4", relato: "x", solucao: "", orderId: "" };
+    expect(buildComplaintPayload({ ...base, categoryId: "7" }).category_id).toBe(7);
+    expect(buildComplaintPayload({ ...base, categoryId: "" }, 7).category_id).toBeNull();
+    expect("category_id" in buildComplaintPayload({ ...base, categoryId: "" })).toBe(false);
+  });
   it("strips # from the OS number", () => {
     expect(buildComplaintPayload({ date: "2026-11-30", kind: "ERRO", employeeId: "4", relato: "x", solucao: "", orderId: "#12" }).service_order_id).toBe(12);
   });

@@ -109,7 +109,7 @@ function ComplaintDialog({ show, editing, employees, defaultEmployee, categories
     if (Object.keys(found).length) return;
     setBusy(true);
     try {
-      const payload = buildComplaintPayload(form);
+      const payload = buildComplaintPayload(form, editing?.category?.id ?? null);
       const saved = editing ? await updateComplaint(editing.id, payload) : await createComplaint(payload);
       onSaved(saved, Boolean(editing));
     } catch (err) {

@@ -181,6 +181,8 @@ describe('actionsFor', () => {
     expect(actionsFor('AGUARDANDO_RETIRADA', { isAdmin: false, order })[0].id).toBe('retirada')
     expect(actionsFor('AGUARDANDO_DEVOLUCAO', { isAdmin: false, order })[0].id).toBe('devolvida')
     expect(actionsFor('ATRASADO', { isAdmin: false, order })[0].id).toBe('devolvida')
+    // A late return is only in Atrasadas now, so the balance is taken there.
+    expect(actionsFor('ATRASADO', { isAdmin: false, order }).map((a) => a.id)).toContain('pagamento')
     expect(actionsFor('RECUSADA', { isAdmin: false, order })[0].id).toBe('reabrir')
     expect(actionsFor('FINALIZADO', { isAdmin: false, order })[0].id).toBe('imprimir')
   })

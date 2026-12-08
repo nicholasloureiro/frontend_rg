@@ -151,7 +151,9 @@ const BY_PHASE = {
   EM_PRODUCAO: ["produzida", "editar", "pagamento", "imprimir", "contrato", "fase", "atendenteAdmin", "cancelar", "excluir"],
   AGUARDANDO_RETIRADA: ["retirada", "editar", "pagamento", "imprimir", "contrato", "fase", "atendenteAdmin", "cancelar", "excluir"],
   AGUARDANDO_DEVOLUCAO: ["devolvida", "pagamento", "imprimir", "contrato", "estorno", "fase", "atendenteAdmin", "cancelarAposRetirada", "excluir"],
-  ATRASADO: ["devolvida", "editar", "imprimir", "contrato", "atendenteAdmin", "cancelarAposRetirada", "excluir"],
+  // A late return lives only here now, so it needs the same money actions as
+  // AGUARDANDO_DEVOLUCAO: the client usually pays the balance when bringing it back.
+  ATRASADO: ["devolvida", "editar", "pagamento", "imprimir", "contrato", "estorno", "fase", "atendenteAdmin", "cancelarAposRetirada", "excluir"],
   RECUSADA: ["reabrir", "imprimir", "contrato", "atendenteAdmin", "cancelar", "excluir"],
   // Leaving CANCELADA is the undo (change-phase restores totals and voids the
   // voucher), so it gets its own name instead of a generic "Alterar fase".
