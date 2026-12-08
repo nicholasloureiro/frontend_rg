@@ -11,5 +11,8 @@ export default defineConfig({
     setupFiles: './src/test/setup.js',
     css: true,
     exclude: ['node_modules', 'dist', '.git'],
+    // The OS wizard page tests render the whole form and take 4-7s each; under a
+    // loaded machine the 5s default made them fail at random, not on a bug.
+    testTimeout: 20000,
   },
 })
