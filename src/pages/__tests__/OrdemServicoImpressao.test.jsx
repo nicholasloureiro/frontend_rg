@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   getServiceOrderById: vi.fn(),
   updateServiceOrder: vi.fn(),
   generateOsPdf: vi.fn(),
+  sendContract: vi.fn(),
   swalFire: vi.fn(),
 }))
 
@@ -39,6 +40,7 @@ vi.mock('sweetalert2', () => ({ default: { fire: mocks.swalFire, mixin: () => ({
 vi.mock('../../services/contractService', () => ({
   getCurrentContract: vi.fn(() => Promise.resolve({ id: 1, version: 1, title: 'CONTRATO DE LOCAÇÃO', clauses: [{ titulo: 'CLÁUSULA 1a', texto: 'Texto.' }], declarations: ['Declaro.'] })),
 }))
+vi.mock('../../utils/sendContract', () => ({ sendContractOnWhatsApp: mocks.sendContract }))
 vi.mock('../../utils/contractPdf', async (importOriginal) => ({
   ...(await importOriginal()),
   saveContractPdf: mocks.generateOsPdf,
@@ -75,6 +77,7 @@ beforeEach(() => {
   mocks.updateServiceOrder.mockReset().mockResolvedValue({})
   mocks.generateOsPdf.mockReset().mockResolvedValue('contrato-os-1207.pdf')
   mocks.swalFire.mockReset().mockResolvedValue({})
+  mocks.sendContract.mockReset().mockResolvedValue('shared')
   load()
 })
 
@@ -95,6 +98,20 @@ describe('cabeçalho e impressão', () => {
     expect(props.items.length).toBeGreaterThan(0)
     expect(props.contract.title).toBe('CONTRATO DE LOCAÇÃO')
     expect(typeof props.brandName).toBe('function')
+    expect(currentPath).toBe('/ordens/1207')
+  })
+
+  it('"Enviar no WhatsApp" ao lado de Imprimir manda o contrato da prévia para o telefone do cliente', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Enviar no WhatsApp' }))
+    await waitFor(() => expect(mocks.sendContract).toHaveBeenCalledTimes(1))
+    const [{ sheetProps, phone, clientName }] = mocks.sendContract.mock.calls[0]
+    expect(sheetProps.orderId).toBe(1207)
+    expect(sheetProps.contract.title).toBe('CONTRATO DE LOCAÇÃO')
+    expect(phone).toMatch(/^\+55/)
+    expect(clientName).toMatch(/jo[aã]o da silva/i)
+    expect(mocks.generateOsPdf).not.toHaveBeenCalled()
     expect(currentPath).toBe('/ordens/1207')
   })
 

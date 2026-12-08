@@ -6,6 +6,7 @@ import OsContractView from "../components/osb/OsContractView";
 import OsContractPrint from "../components/osb/OsContractPrint";
 import { loadBrands } from "../hooks/useOrderPrinter";
 import { orderPrintProps } from "../utils/osPrint";
+import { sendContractOnWhatsApp } from "../utils/sendContract";
 import { serviceOrderService } from "../services/serviceOrderService";
 import { useAuth } from "../hooks/useAuth";
 import { safeReturnSearch } from "../utils/orderListParams";
@@ -65,6 +66,21 @@ const OsContrato = () => {
     [printBase]
   );
 
+  // Same text as the print: the contract the view resolved.
+  const onShare = async (contract) => {
+    if (!printBase) return;
+    try {
+      await sendContractOnWhatsApp({
+        sheetProps: { ...printBase, contract },
+        phone: printBase.form.telefone,
+        clientName: printBase.form.nome,
+      });
+    } catch (error) {
+      console.error("Erro ao gerar o PDF do contrato:", error);
+      alertError("Não foi possível gerar o PDF", "Tente novamente em instantes.");
+    }
+  };
+
   const backToList = () => navigate(`/ordens${safeReturnSearch(from)}`);
 
   const onEdit = (step) =>
@@ -117,6 +133,7 @@ const OsContrato = () => {
             onEdit={onEdit}
             onUpgradeContract={onUpgradeContract}
             renderPrint={renderPrint}
+            onShare={onShare}
           />
         )}
       </div>

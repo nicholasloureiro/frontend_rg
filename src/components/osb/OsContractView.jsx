@@ -39,12 +39,14 @@ export default function OsContractView({
   onEdit,
   onUpgradeContract,
   renderPrint,
+  onShare,
   loadCurrentContract = getCurrentContract,
 }) {
   const titleId = useId();
   const admin = isAdminUser(user);
   const own = order?.contrato || null;
   const [current, setCurrent] = useState({ status: own && !admin ? "skip" : "loading", data: null });
+  const [sharing, setSharing] = useState(false);
 
   // Staff only need the current text when the OS has none; admins also need
   // it to know whether the OS uses an older version.
@@ -87,6 +89,24 @@ export default function OsContractView({
         <button type="button" className="osb-btn osb-btn--primary" onClick={onPrint}>
           Imprimir
         </button>
+        {onShare && (
+          <button
+            type="button"
+            className="osb-btn osb-btn--secondary"
+            disabled={!contract || sharing}
+            aria-busy={sharing}
+            onClick={async () => {
+              setSharing(true);
+              try {
+                await onShare(contract);
+              } finally {
+                setSharing(false);
+              }
+            }}
+          >
+            {sharing ? "Gerando PDF…" : "Enviar no WhatsApp"}
+          </button>
+        )}
         {editable && onEdit &&
           EDIT_STEPS.map((s) => (
             <button key={s.step} type="button" className="osb-btn osb-btn--secondary" onClick={() => onEdit(s.step)}>

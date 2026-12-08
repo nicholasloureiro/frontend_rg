@@ -15,6 +15,7 @@ import { itemsReducer } from "../utils/osItems";
 import { soldItemOptions, previewPaymentRows } from "../utils/osPreview";
 import { validateOsStep, stepAfterJump } from "../utils/osValidation";
 import { saveContractPdf } from "../utils/contractPdf";
+import { sendContractOnWhatsApp } from "../utils/sendContract";
 import OsPrintPreview from "../components/os/OsPrintPreview";
 import { isReadOnly as isOrderReadOnly } from "../utils/orderPhase";
 import { safeReturnSearch } from "../utils/orderListParams";
@@ -1524,6 +1525,32 @@ const OrdemServico = () => {
     }
   };
 
+  // Its own flag (declared here, with the print code it belongs to) so
+  // "Imprimir OS" keeps its label while the WhatsApp copy is generated.
+  const [sharing, setSharing] = useState(false);
+  const handleShare = async () => {
+    if (sharing) return;
+    setSharing(true);
+    try {
+      await sendContractOnWhatsApp({
+        sheetProps: contractSheetProps(),
+        phone: formData.telefone,
+        clientName: formData.nome,
+      });
+    } catch (error) {
+      console.error("Erro ao gerar PDF para o WhatsApp:", error);
+      Swal.fire({
+        icon: "error",
+        title: "Erro!",
+        text: "Não foi possível gerar o PDF. Tente novamente.",
+        timer: 3000,
+        showConfirmButton: false,
+      });
+    } finally {
+      setSharing(false);
+    }
+  };
+
   // Without a brand the printed list leaves the line out instead of
   // repeating "Marca: Não informada" on every piece.
   const getBrandName = (brandId) => {
@@ -1612,6 +1639,15 @@ const OrdemServico = () => {
                 disabled={printing}
                 iconName="printer"
                 aria-busy={printing}
+              />
+              <Button
+                text={sharing ? "Gerando PDF..." : "Enviar no WhatsApp"}
+                onClick={handleShare}
+                variant="light"
+                className="action-btn1"
+                disabled={sharing}
+                iconName="whatsapp"
+                aria-busy={sharing}
               />
               {isAdministrator && orderPhase(selectedOrder) === "CANCELADA" && !jump.backToContract && (
                 <Button

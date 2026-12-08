@@ -5,7 +5,8 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import aluguel from '../../utils/__tests__/fixtures/aluguel-completo.json'
 
-const mocks = vi.hoisted(() => ({ getById: vi.fn(), update: vi.fn(), user: null }))
+const mocks = vi.hoisted(() => ({ getById: vi.fn(), update: vi.fn(), send: vi.fn(), user: null }))
+vi.mock('../../utils/sendContract', () => ({ sendContractOnWhatsApp: mocks.send }))
 vi.mock('../../services/serviceOrderService', () => ({
   serviceOrderService: { getServiceOrderById: mocks.getById, updateServiceOrder: mocks.update },
 }))
@@ -52,6 +53,7 @@ const renderAt = (state) =>
 beforeEach(() => {
   mocks.getById.mockReset().mockResolvedValue({ ...structuredClone(aluguel), contrato: contratoV1 })
   mocks.update.mockReset().mockResolvedValue({ success: true })
+  mocks.send.mockReset().mockResolvedValue('shared')
   mocks.user = attendant
 })
 
@@ -96,5 +98,16 @@ describe('contrato da OS', () => {
       expect(within(folha).getByText('Antigo.')).toBeInTheDocument()
       expect(within(folha).getByText(String(aluguel.id))).toBeInTheDocument()
     })
+  })
+
+  it('"Enviar no WhatsApp" manda o contrato da OS com o telefone e o nome do cliente', async () => {
+    renderAt({ phase: 'EM_PRODUCAO' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Enviar no WhatsApp' }))
+    expect(mocks.send).toHaveBeenCalledTimes(1)
+    const [{ sheetProps, phone, clientName }] = mocks.send.mock.calls[0]
+    expect(sheetProps.orderId).toBe(aluguel.id)
+    expect(sheetProps.contract).toEqual(contratoV1)
+    expect(phone).toBe(sheetProps.form.telefone)
+    expect(clientName).toBe(sheetProps.form.nome)
   })
 })
