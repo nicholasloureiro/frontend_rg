@@ -29,6 +29,14 @@ export const TABS = [
 
 export const tabByKey = (key) => TABS.find((tab) => tab.key === key);
 
+// "ATRASADAS" → "Atrasadas", for sentences ("Mostrando a OS #12 em Atrasadas").
+export function tabName(key) {
+  const label = tabByKey(key)?.label;
+  if (!label) return "";
+  const lower = label.toLocaleLowerCase("pt-BR");
+  return lower.charAt(0).toLocaleUpperCase("pt-BR") + lower.slice(1);
+}
+
 // One vocabulary for a single phase (chips, search results, contract view,
 // client history). Feminine because it describes "a OS". VIRTUAL rows are the
 // ledger's stand-alone payments, not real orders.

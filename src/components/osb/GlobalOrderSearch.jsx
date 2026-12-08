@@ -14,7 +14,9 @@ const badgeClass = (r) => {
 
 // One search for every phase (K16): client name, CPF or OS number. The list
 // is a combobox popup so arrows/Enter/Esc work without the mouse (K20).
-export default function GlobalOrderSearch({ onSelect, onGoToTab, search, debounceMs = 350 }) {
+// Picking a result (click or Enter) calls onSelect — the list uses it to show
+// the OS in its tab; onOpen, when given, adds an "Abrir OS" link per result.
+export default function GlobalOrderSearch({ onSelect, onOpen, onGoToTab, search, debounceMs = 350 }) {
   const id = useId();
   const listId = `${id}-list`;
   const [query, setQuery] = useState("");
@@ -130,7 +132,7 @@ export default function GlobalOrderSearch({ onSelect, onGoToTab, search, debounc
                 id={`${id}-opt-${index}`}
                 role="option"
                 aria-selected={index === active}
-                className={`osb-search__item${index === active ? " is-active" : ""}`}
+                className={`osb-search__item${index === active ? " is-active" : ""}${onOpen ? " osb-search__item--open" : ""}`}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => choose(r)}
                 onMouseEnter={() => setActive(index)}
@@ -144,6 +146,23 @@ export default function GlobalOrderSearch({ onSelect, onGoToTab, search, debounc
                   {" · "}
                   {r.event_date ? `Evento ${formatDateBR(r.event_date)}` : `Atendimento ${formatDateBR(r.order_date)}`}
                 </span>
+                {onOpen && (
+                  <button
+                    type="button"
+                    className="osb-link osb-search__open"
+                    aria-label={`Abrir OS #${r.id}`}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      // The row itself shows the OS in its tab; this skips that.
+                      e.stopPropagation();
+                      setOpen(false);
+                      setActive(-1);
+                      onOpen(r);
+                    }}
+                  >
+                    Abrir OS
+                  </button>
+                )}
               </li>
             ))}
           </ul>

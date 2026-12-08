@@ -11,6 +11,8 @@ import {
   safeReturnSearch,
   scrollKey,
   normalizeSearch,
+  withFocus,
+  orderFocusPath,
 } from '../orderListParams'
 
 describe('parseOrderListParams', () => {
@@ -32,6 +34,7 @@ describe('parseOrderListParams', () => {
       data: '2026-12-05',
       de: '2026-12-01',
       ate: '2026-12-31',
+      os: null,
     })
   })
 
@@ -75,6 +78,7 @@ describe('serializeOrderListParams', () => {
       data: '2026-12-05',
       de: '2026-11-01',
       ate: '2026-11-30',
+      os: null,
     }
     expect(parseOrderListParams(serializeOrderListParams(p))).toEqual(p)
   })
@@ -158,11 +162,47 @@ describe('withTab e withFilters', () => {
   const p = { ...DEFAULT_PARAMS, aba: 'EM_PRODUCAO', pagina: 4, busca: 'ana', data: '2026-12-05', ordem: 'id' }
 
   it('trocar de aba volta à página 1 e solta a data da fase', () => {
-    expect(withTab(p, 'FINALIZADO')).toEqual({ ...p, aba: 'FINALIZADO', pagina: 1, data: null })
+    expect(withTab(p, 'FINALIZADO')).toEqual({ ...p, aba: 'FINALIZADO', pagina: 1, data: null, os: null })
   })
 
   it('mudar filtro volta à página 1', () => {
-    expect(withFilters(p, { busca: 'bia' })).toEqual({ ...p, busca: 'bia', pagina: 1 })
+    expect(withFilters(p, { busca: 'bia' })).toEqual({ ...p, busca: 'bia', pagina: 1, os: null })
+  })
+
+  it('trocar de aba ou de filtro sai da OS em destaque e volta à lista', () => {
+    const focused = { ...p, os: 12 }
+    expect(withTab(focused, 'ATRASADO').os).toBe(null)
+    expect(withFilters(focused, { ordem: 'id' }).os).toBe(null)
+  })
+})
+
+describe('OS em destaque (os=<id>)', () => {
+  it('lê e grava o nº da OS, logo depois da aba', () => {
+    const p = parseOrderListParams('?aba=ATRASADO&os=12')
+    expect(p).toMatchObject({ aba: 'ATRASADO', os: 12 })
+    expect(serializeOrderListParams(p)).toBe('aba=ATRASADO&os=12')
+  })
+
+  it('nº inválido é ignorado', () => {
+    expect(parseOrderListParams('?os=abc').os).toBe(null)
+    expect(parseOrderListParams('?os=0').os).toBe(null)
+    expect(parseOrderListParams('?os=-3').os).toBe(null)
+  })
+
+  it('pede à API só aquela OS, sem os filtros que poderiam escondê-la', () => {
+    expect(
+      toApiFilters({ ...DEFAULT_PARAMS, aba: 'ATRASADO', os: 12, busca: 'ana', data: '2026-12-01', de: '2026-11-01', pagina: 3 })
+    ).toEqual({ page: 1, page_size: 20, ordering: '-order_date', id: 12 })
+  })
+
+  it('withFocus vai para a aba com a OS, guardando só tamanho da página e ordem', () => {
+    const p = { ...DEFAULT_PARAMS, aba: 'PENDENTE', pagina: 4, tam: 50, ordem: 'id', busca: 'ana', de: '2026-11-01' }
+    expect(withFocus(p, 'AGUARDANDO_RETIRADA', 7)).toEqual({ ...DEFAULT_PARAMS, aba: 'AGUARDANDO_RETIRADA', os: 7, tam: 50, ordem: 'id' })
+  })
+
+  it('orderFocusPath monta o link da lista com a OS em destaque', () => {
+    expect(orderFocusPath('ATRASADO', 31)).toBe('/ordens?aba=ATRASADO&os=31')
+    expect(orderFocusPath('PENDENTE', 4)).toBe('/ordens?os=4')
   })
 })
 

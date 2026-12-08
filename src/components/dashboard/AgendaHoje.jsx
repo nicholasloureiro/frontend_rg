@@ -6,6 +6,8 @@ import { resumoAtraso } from "./lib/titulos";
 import { abreviarNome, nomeCompleto } from "./lib/nomes";
 import { formatInt, numeroOuNulo, plural } from "./lib/formatos";
 import { diasNoPeriodo } from "./lib/periodo";
+import { abaDoAtraso, abaDoHoje, linkDaOs } from "./lib/destinos";
+import { tabName } from "../../utils/orderPhase";
 
 const TIPO = { retirada: "retirada", devolucao: "devolução", prova: "prova" };
 const MAX_ATRASO = 5;
@@ -17,6 +19,8 @@ const conhecido = (obj, chaves) => chaves.some((k) => numeroOuNulo(obj?.[k]) !==
 const CHAVES_ATRASO = ["retiradas", "devolucoes"];
 const CHAVES_DIA = ["provas", "retiradas", "devolucoes"];
 
+// Days counted from the due date (yesterday = 1), not from the end of the
+// one-day grace: "há 3 dias" is how late the client is, not how late we noticed.
 function diasDeAtraso(item, hoje) {
   const d = numeroOuNulo(item.dias_atraso);
   if (d !== null) return d;
@@ -24,17 +28,21 @@ function diasDeAtraso(item, hoje) {
   return null;
 }
 
+// The link shows the OS in its tab, so the screen reader says so too.
+const destino = (id, aba) => (aba ? `Mostrar a OS ${id} na aba ${tabName(aba)}` : `Abrir OS ${id}`);
+
 function LinhaAtraso({ item, hoje }) {
   const dias = diasDeAtraso(item, hoje);
   const tipo = TIPO[item.tipo] || item.tipo || "";
   const quando = dias === null ? "" : `há ${plural(dias, "dia", "dias")}`;
   const nome = nomeCompleto(item.cliente);
+  const aba = abaDoAtraso(item);
   return (
     <li>
       <Link
-        to={`/ordens/${item.id}`}
+        to={linkDaOs(aba, item.id)}
         className="agenda__linha"
-        aria-label={`Abrir OS ${item.id} de ${nome}, ${tipo} atrasada ${quando}`.trim()}
+        aria-label={`${destino(item.id, aba)} de ${nome}, ${tipo} atrasada ${quando}`.trim()}
         title={nome}
       >
         <span className="agenda__linha-nome">{abreviarNome(item.cliente)}</span>
@@ -66,9 +74,9 @@ function ItensHoje({ itens }) {
               {doTipo.map((i) => (
                 <li key={`${tipo}-${i.id}`}>
                   <Link
-                    to={`/ordens/${i.id}`}
+                    to={linkDaOs(abaDoHoje(i), i.id)}
                     className="agenda__linha agenda__linha--hoje"
-                    aria-label={`Abrir OS ${i.id} de ${nomeCompleto(i.cliente)}, ${TIPO[tipo]} hoje${i.atendente ? `, atendente ${nomeCompleto(i.atendente)}` : ""}`}
+                    aria-label={`${destino(i.id, abaDoHoje(i))} de ${nomeCompleto(i.cliente)}, ${TIPO[tipo]} hoje${i.atendente ? `, atendente ${nomeCompleto(i.atendente)}` : ""}`}
                   >
                     <span className="agenda__linha-nome">{abreviarNome(i.cliente)}</span>
                     <span className="agenda__linha-tipo">{i.atendente ? abreviarNome(i.atendente) : ""}</span>

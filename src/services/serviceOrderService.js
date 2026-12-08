@@ -145,6 +145,10 @@ export const serviceOrderService = {
             if (filters.filter_date) {
                 params.append('filter_date', filters.filter_date);
             }
+            // uma OS só (a lista mostrando onde ela está)
+            if (filters.id) {
+                params.append('id', filters.id);
+            }
 
             const queryString = params.toString();
             const url = `/api/v1/service-orders/v2/phase/${phase}/${queryString ? `?${queryString}` : ''}`;

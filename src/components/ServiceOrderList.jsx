@@ -12,7 +12,8 @@ import { orderHasPayment } from "../utils/orderHasPayment";
 import { formatDateBR, parseLocalDate } from "../utils/dateTime";
 import { formatCurrency } from "../utils/format";
 import { toNumber } from "../utils/money";
-import { TABS, tabByKey, isLateInPhase, isReadOnly, bulkActionsFor, canLinkEvent } from "../utils/orderPhase";
+import { TABS, tabByKey, tabName, isLateInPhase, isReadOnly, bulkActionsFor, canLinkEvent } from "../utils/orderPhase";
+import { tabForResult } from "../utils/orderSearch";
 import { runBulk, splitPickupEligible, bulkSummary } from "../utils/bulk";
 import { canBeAttendant } from "../utils/attendant";
 import { decideRefuseOrCancel } from "../utils/refusal";
@@ -23,6 +24,7 @@ import {
   scrollKey,
   toApiFilters,
   withFilters,
+  withFocus,
   withTab,
 } from "../utils/orderListParams";
 import { alertError, alertWarning, confirmDialog, toastSuccess } from "../utils/swal";
@@ -49,6 +51,7 @@ import { useOrderPrinter } from "../hooks/useOrderPrinter";
 import { useOrderListParams } from "../hooks/useOrderListParams";
 import { useNewBackend } from "../hooks/useNewBackend";
 import { supportsOrderSearch } from "../services/backendCapabilities";
+import { searchOrders } from "../services/osExtrasService";
 
 // What the per-phase date filter filters on (backend filter_date map).
 const DATE_FILTER_LABELS = {
@@ -107,12 +110,16 @@ const ServiceOrderList = ({ error }) => {
   const { printOrder, printHost } = useOrderPrinter();
   const { params, key: paramsKey, setParams } = useOrderListParams();
   const activeTab = params.aba;
+  const focusId = params.os;
   const newBackend = useNewBackend();
 
   const [orders, setOrders] = useState([]);
   // The phase the rows on screen belong to: a refetch of the same tab keeps
   // them visible, a tab switch must not show another phase's actions.
   const [rowsPhase, setRowsPhase] = useState(null);
+  // Same idea for the single-OS view: the whole tab's rows must not flash
+  // under "Mostrando a OS #12" while that one OS loads (and vice versa).
+  const [rowsFocus, setRowsFocus] = useState(null);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [internalError, setInternalError] = useState(null);
@@ -181,9 +188,12 @@ const ServiceOrderList = ({ error }) => {
       .searchServiceOrders(p.aba, toApiFilters(p), { signal: request.signal })
       .then((data) => {
         const rows = Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : [];
-        setOrders(rows);
+        // A backend without the `id` filter answers with the whole tab; only
+        // the OS asked for is shown, so the view never lies about what it is.
+        setOrders(p.os ? rows.filter((row) => Number(row.id) === p.os) : rows);
         setRowsPhase(p.aba);
-        setTotalPages(data?.total_pages || 1);
+        setRowsFocus(p.os);
+        setTotalPages(p.os ? 1 : data?.total_pages || 1);
       })
       .catch((err) => {
         if (err.code === "ERR_CANCELED") return;
@@ -260,6 +270,8 @@ const ServiceOrderList = ({ error }) => {
   paramsRef.current = params;
   const onSearch = useCallback((busca) => setParams(withFilters(paramsRef.current, { busca })), [setParams]);
   const onPeriod = useCallback(({ de, ate }) => setParams(withFilters(paramsRef.current, { de, ate })), [setParams]);
+  const showWholeTab = () => setParams({ ...params, os: null }, { replace: false });
+
   // "Ver na aba" from the global search: that tab, filtered by the same term
   // (the `busca` URL param), so the attendant sees only those orders there.
   const onSearchGoToTab = useCallback(
@@ -294,6 +306,32 @@ const ServiceOrderList = ({ error }) => {
     navigate(`/ordens/${order.id}/contrato`, {
       state: { from: location.search, phase: order.phase || rowsPhase || activeTab },
     });
+  };
+
+  // The OS left the tab it was linked to (returned, picked up…): the global
+  // search knows its phase now, so the card is shown in the right tab.
+  const [searchingAll, setSearchingAll] = useState(false);
+  const findInAllTabs = async () => {
+    const id = focusId;
+    setSearchingAll(true);
+    try {
+      const { results } = await searchOrders(String(id), { pageSize: 10 });
+      const hit = (results || []).find((r) => Number(r.id) === id);
+      const tab = hit ? tabForResult(hit) : null;
+      if (tab && tab !== activeTab && tabByKey(tab)) {
+        setParams(withFocus(params, tab, id), { replace: false });
+      } else if (hit) {
+        // Found but not where the list looks for it: open the OS itself.
+        openOrder(hit);
+      } else {
+        alertWarning("OS não encontrada", `Não encontramos a OS #${id} em nenhuma aba.`);
+      }
+    } catch (err) {
+      console.error("Erro ao procurar a OS em todas as abas:", err);
+      alertError("Não foi possível buscar", `Não foi possível procurar a OS #${id}. Tente novamente.`);
+    } finally {
+      setSearchingAll(false);
+    }
   };
 
   // Card click, row click and "Editar" all go through here. An OS with no
@@ -441,6 +479,18 @@ const ServiceOrderList = ({ error }) => {
   const openRef = useRef(handleEditOrder);
   openRef.current = handleEditOrder;
   const onOpen = useCallback((order) => openRef.current(order), []);
+
+  // A result picked in the global search is shown as a card in the tab where
+  // it lives, so the attendant picks the action there; opening the OS is the
+  // result's own "Abrir OS". A phase with no tab (legacy rows) just opens.
+  const onSearchShowOrder = useCallback(
+    (result) => {
+      const tab = tabForResult(result);
+      if (tabByKey(tab)) setParams(withFocus(paramsRef.current, tab, Number(result.id)), { replace: false });
+      else onOpen(result);
+    },
+    [setParams, onOpen]
+  );
 
   const closeDialog = () => setDialog(null);
 
@@ -641,7 +691,7 @@ const ServiceOrderList = ({ error }) => {
     [rowsPhase, activeTab, isAdministrator, printingId, onAction, lateIn]
   );
 
-  const showRows = rowsPhase === activeTab && orders.length > 0;
+  const showRows = rowsPhase === activeTab && rowsFocus === focusId && orders.length > 0;
   const hasFilters = Boolean(params.busca || params.data || params.de || params.ate);
   const activeTabInfo = tabByKey(activeTab);
   const rowsTab = rowsPhase || activeTab;
@@ -671,6 +721,35 @@ const ServiceOrderList = ({ error }) => {
         />
       </div>
     );
+  } else if (!showRows && focusId) {
+    content = (
+      <div className="empty-state">
+        <h3>
+          A OS #{focusId} não está mais em {tabName(activeTab)}.
+        </h3>
+        <div className="orders-focus-actions">
+          {newBackend !== false && (
+            <Button
+              variant="primary"
+              text={searchingAll ? "Buscando..." : "Buscar em todas as abas"}
+              iconName="search"
+              iconPosition="left"
+              onClick={findInAllTabs}
+              disabled={searchingAll}
+              style={{ width: "fit-content" }}
+            />
+          )}
+          <Button
+            variant="light"
+            text="Ver a aba inteira"
+            iconName="list-ul"
+            iconPosition="left"
+            onClick={showWholeTab}
+            style={{ width: "fit-content" }}
+          />
+        </div>
+      </div>
+    );
   } else if (!showRows) {
     content = (
       <div className="empty-state">
@@ -691,7 +770,9 @@ const ServiceOrderList = ({ error }) => {
         )}
       </div>
     );
-  } else if (viewMode === "cards") {
+  } else if (viewMode === "cards" || focusId) {
+    // One OS is shown as a card even in table view: the card carries the
+    // tab's actions in full, which is what the attendant came for.
     content = (
       <div className="orders-grid">
         {orders.map((order) => (
@@ -770,7 +851,7 @@ const ServiceOrderList = ({ error }) => {
           // The old backend has no service-orders/search/: keep the per-tab box.
           <OrderSearchBox value={params.busca} onSubmit={onSearch} />
         ) : (
-          <GlobalOrderSearch onSelect={onOpen} onGoToTab={onSearchGoToTab} />
+          <GlobalOrderSearch onSelect={onSearchShowOrder} onOpen={onOpen} onGoToTab={onSearchGoToTab} />
         )}
         {newBackend !== false && params.busca && (
           <p className="orders-filter-note" role="status">
@@ -873,6 +954,16 @@ const ServiceOrderList = ({ error }) => {
               Tentar novamente
             </button>
           </div>
+        )}
+        {focusId && showRows && (
+          <p className="orders-filter-note orders-focus-note" role="status">
+            <span>
+              Mostrando a OS #{focusId} em {tabName(activeTab)}
+            </span>
+            <button type="button" className="orders-filter-clear" onClick={showWholeTab}>
+              Ver a aba inteira
+            </button>
+          </p>
         )}
         {selectedOrders.length > 0 && showRows && (
           <div className="bulk-bar" role="region" aria-label="Ações em lote">

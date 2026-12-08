@@ -10,6 +10,7 @@ import {
   bulkActionsFor,
   phaseLabel,
   phaseClassName,
+  tabName,
 } from '../orderPhase'
 
 // 2026-12-10 at noon in São Paulo
@@ -41,6 +42,15 @@ describe('TABS', () => {
       expect(tab.empty).toMatch(/^Nenhuma OS/)
       expect(tab.empty).not.toContain('_')
     }
+  })
+})
+
+describe('tabName', () => {
+  it('nome da aba como se escreve numa frase', () => {
+    expect(tabName('ATRASADO')).toBe('Atrasadas')
+    expect(tabName('EM_PRODUCAO')).toBe('Em produção')
+    expect(tabName('AGUARDANDO_DEVOLUCAO')).toBe('Aguardando devolução')
+    expect(tabName('XPTO')).toBe('')
   })
 })
 

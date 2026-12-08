@@ -35,17 +35,21 @@ export const DEFAULT_PARAMS = Object.freeze({
   data: null,
   de: null,
   ate: null,
+  // One OS shown as a card in its tab (global search, dashboard): the
+  // attendant sees where it is and picks the action there.
+  os: null,
 });
 
 // Fixed key order: the same screen always produces the same URL, which is
 // also the key of the saved scroll position.
-const KEYS = ["aba", "pagina", "tam", "busca", "ordem", "data", "de", "ate"];
+const KEYS = ["aba", "os", "pagina", "tam", "busca", "ordem", "data", "de", "ate"];
 
 const isIsoDay = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && parseLocalDate(value) !== null;
 
 const VALIDATE = {
   aba: (v) => (TABS.some((t) => t.key === v) ? v : undefined),
   pagina: (v) => (/^\d+$/.test(v) && Number(v) > 0 ? Number(v) : undefined),
+  os: (v) => (/^\d+$/.test(v) && Number(v) > 0 ? Number(v) : undefined),
   tam: (v) => (PAGE_SIZES.includes(Number(v)) && /^\d+$/.test(v) ? Number(v) : undefined),
   busca: (v) => (v.trim() ? v.trim() : undefined),
   ordem: (v) => (ORDERING_OPTIONS.some((o) => o.value === v) ? v : undefined),
@@ -89,6 +93,9 @@ export function normalizeSearch(text) {
 
 export function toApiFilters(params) {
   const p = { ...DEFAULT_PARAMS, ...params };
+  // A search, date or period left over from before would hide the very OS
+  // the attendant came to see.
+  if (p.os) return { page: 1, page_size: p.tam, ordering: p.ordem, id: p.os };
   const filters = { page: p.pagina, page_size: p.tam, ordering: p.ordem };
   const search = normalizeSearch(p.busca);
   if (search) filters.search = search;
@@ -102,9 +109,23 @@ export function toApiFilters(params) {
 
 // The per-phase date ("Data de Produção", "Data de Retirada"…) means
 // something else in another tab; search, period and ordering carry over.
-export const withTab = (params, aba) => ({ ...params, aba, pagina: 1, data: null });
+// Both also leave the single-OS view: another tab or filter means the list.
+export const withTab = (params, aba) => ({ ...params, aba, pagina: 1, data: null, os: null });
 
-export const withFilters = (params, patch) => ({ ...params, ...patch, pagina: 1 });
+export const withFilters = (params, patch) => ({ ...params, ...patch, pagina: 1, os: null });
+
+// The tab where an OS lives, showing only it. Page size and ordering are the
+// attendant's preferences and stay; everything else would be about the
+// previous list, so "Ver a aba inteira" lands on the plain tab.
+export const withFocus = (params, aba, id) => ({
+  ...DEFAULT_PARAMS,
+  tam: params?.tam ?? DEFAULT_PARAMS.tam,
+  ordem: params?.ordem ?? DEFAULT_PARAMS.ordem,
+  aba,
+  os: id,
+});
+
+export const orderFocusPath = (aba, id) => `/ordens?${serializeOrderListParams({ aba, os: id })}`;
 
 // The OS page sends the attendant back to `/ordens` + this; anything that is
 // not a plain query string is ignored so it can never become another URL.

@@ -6,6 +6,7 @@ import { achatarOsDoDia, contarOsDoDia, FASES_OS } from "./lib/dados";
 import { tituloOsDoDia } from "./lib/titulos";
 import { abreviarNome, nomeCompleto, rotuloFase } from "./lib/nomes";
 import { formatBRL, formatInt, numeroOuNulo } from "./lib/formatos";
+import { abaDaOsDoDia, linkDaOs } from "./lib/destinos";
 
 const CHIPS = {
   PENDENTE: "Pendentes",
@@ -89,9 +90,10 @@ export default function OsDoDia({ os, estado }) {
               {visiveis.map((o) => (
                 <li key={o.id}>
                   <Link
-                    to={`/ordens/${o.id}`}
+                    // The card in its tab, where the phase's actions are.
+                    to={linkDaOs(abaDaOsDoDia(o), o.id)}
                     className="os-linha"
-                    aria-label={`Abrir OS ${o.id}, ${nomeCompleto(o.cliente)}, ${rotuloFase(o.fase).toLowerCase()}, ${formatBRL(o.valor)}`}
+                    aria-label={`${abaDaOsDoDia(o) ? "Mostrar" : "Abrir"} OS ${o.id}, ${nomeCompleto(o.cliente)}, ${rotuloFase(o.fase).toLowerCase()}, ${formatBRL(o.valor)}`}
                   >
                     <span className="os-linha__num">{o.id}</span>
                     <span className="os-linha__cliente" title={nomeCompleto(o.cliente)}>

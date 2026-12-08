@@ -1207,3 +1207,12 @@
   min-width: 0;
   flex: 0 1 auto;
 }
+
+/* "A OS #12 não está mais em …": search every tab or see the whole tab. */
+.orders-focus-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}

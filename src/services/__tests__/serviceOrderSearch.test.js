@@ -21,4 +21,11 @@ describe("searchServiceOrders (lista V2)", () => {
     expect(q.get("ordering")).toBe("-order_date");
     expect(q.has("initial_date")).toBe(false);
   });
+
+  it("pede uma OS só com id", async () => {
+    await serviceOrderService.searchServiceOrders("ATRASADO", { id: 31, page: 1, page_size: 20 });
+    const [url] = vi.mocked(api.get).mock.calls[0];
+    expect(url.startsWith("/api/v1/service-orders/v2/phase/ATRASADO/?")).toBe(true);
+    expect(sentQuery().get("id")).toBe("31");
+  });
 });
