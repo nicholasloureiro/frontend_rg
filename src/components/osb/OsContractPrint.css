@@ -1,0 +1,39 @@
+/* The print copies of the contract (OsContractPrint). Off-screen but laid out
+   on screen, at the printed width (A4 minus 8 mm margins), so they can be
+   measured; visibility keeps them from being seen or clicked. */
+.os-print-sheets {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  width: 194mm;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@media print {
+  /* Everything else on <body> (the app in #root, toasts) stays off paper.
+     Scoped with :has so other screens print as before. */
+  body:has(> .os-print-sheets) > *:not(.os-print-sheets) {
+    display: none !important;
+  }
+  html:has(body > .os-print-sheets),
+  body:has(> .os-print-sheets) {
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    background: #fff !important;
+  }
+  .os-print-sheets {
+    position: static;
+    left: auto;
+    width: 194mm;
+    visibility: visible;
+  }
+  .os-print-sheets__page {
+    break-after: page;
+    break-inside: avoid;
+  }
+  .os-print-sheets__page:last-child {
+    break-after: auto;
+  }
+}

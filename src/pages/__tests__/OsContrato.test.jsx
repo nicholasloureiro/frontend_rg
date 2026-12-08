@@ -1,6 +1,6 @@
 import React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import aluguel from '../../utils/__tests__/fixtures/aluguel-completo.json'
@@ -13,6 +13,10 @@ vi.mock('../../services/contractService', () => ({
   getCurrentContract: vi.fn(() =>
     Promise.resolve({ id: 2, version: 2, title: 'CONTRATO DE LOCAÇÃO', clauses: [{ titulo: 'CLÁUSULA 1a', texto: 'Novo.' }], declarations: [] })
   ),
+}))
+// The print copies name brands; the list of brands must not reach the network.
+vi.mock('../../services/productService', () => ({
+  productService: { buscarMarcas: vi.fn(() => Promise.resolve([])) },
 }))
 vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: mocks.user }) }))
 vi.mock('../../components/Header', () => ({ default: ({ nomeHeader }) => <h1>{nomeHeader}</h1> }))
@@ -78,5 +82,19 @@ describe('contrato da OS', () => {
     await screen.findByRole('button', { name: 'Imprimir' })
     await userEvent.click(screen.getByRole('button', { name: /Voltar à lista/ }))
     expect(loc.pathname + loc.search).toBe('/ordens?aba=CANCELADA')
+  })
+
+  it('Imprimir sai em duas folhas A4 em pé: via do cliente e via da loja, cada uma com o contrato inteiro', async () => {
+    renderAt({ phase: 'EM_PRODUCAO' })
+    const impressao = await screen.findByTestId('contrato-impressao')
+    // Fora do #root, para o CSS de impressão esconder o app inteiro.
+    expect(impressao.parentElement).toBe(document.body)
+    expect(impressao.querySelector('style').textContent).toMatch(/@page\s*\{\s*size: A4 portrait; margin: 8mm;/)
+    const folhas = impressao.querySelectorAll('.os-print-sheets__page')
+    expect([...folhas].map((f) => f.querySelector('.os-sheet__via').textContent)).toEqual(['VIA DO CLIENTE', 'VIA DA LOJA'])
+    folhas.forEach((folha) => {
+      expect(within(folha).getByText('Antigo.')).toBeInTheDocument()
+      expect(within(folha).getByText(String(aluguel.id))).toBeInTheDocument()
+    })
   })
 })

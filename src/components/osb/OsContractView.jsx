@@ -28,7 +28,9 @@ const DASH = "—";
 
 // Contract page of one OS: summary + clause text, printable from any phase.
 // Data in, callbacks out — the page decides how to print or which wizard
-// step "Editar" opens.
+// step "Editar" opens. `renderPrint(contract)` gets the text this view
+// resolved (the OS's own version or the current one) so what goes on paper
+// is what is on screen.
 export default function OsContractView({
   order,
   user,
@@ -36,6 +38,7 @@ export default function OsContractView({
   onPrint = () => window.print(),
   onEdit,
   onUpgradeContract,
+  renderPrint,
   loadCurrentContract = getCurrentContract,
 }) {
   const titleId = useId();
@@ -205,6 +208,7 @@ export default function OsContractView({
           Não foi possível carregar o texto do contrato. O resumo acima continua válido; tente abrir de novo.
         </p>
       )}
+      {contract && renderPrint ? renderPrint(contract) : null}
     </article>
   );
 }

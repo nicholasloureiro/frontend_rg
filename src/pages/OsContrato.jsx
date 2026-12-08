@@ -1,8 +1,11 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import Header from "../components/Header";
 import Button from "../components/Button";
 import OsContractView from "../components/osb/OsContractView";
+import OsContractPrint from "../components/osb/OsContractPrint";
+import { loadBrands } from "../hooks/useOrderPrinter";
+import { orderPrintProps } from "../utils/osPrint";
 import { serviceOrderService } from "../services/serviceOrderService";
 import { useAuth } from "../hooks/useAuth";
 import { safeReturnSearch } from "../utils/orderListParams";
@@ -39,6 +42,28 @@ const OsContrato = () => {
   }, [id]);
 
   useEffect(() => load(), [load]);
+
+  // Brands only name the pieces on paper; without them the sheet leaves the
+  // brand out instead of failing.
+  const [brands, setBrands] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    loadBrands().then((list) => alive && setBrands(list));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Same data the PDF uses, so paper and PDF match. Memoised: the print copies
+  // re-measure their fit whenever these change.
+  const printBase = useMemo(
+    () => (state.order ? orderPrintProps(state.order, brands) : null),
+    [state.order, brands]
+  );
+  const renderPrint = useCallback(
+    (contract) => (printBase ? <OsContractPrint {...printBase} contract={contract} /> : null),
+    [printBase]
+  );
 
   const backToList = () => navigate(`/ordens${safeReturnSearch(from)}`);
 
@@ -91,6 +116,7 @@ const OsContrato = () => {
             onPrint={() => window.print()}
             onEdit={onEdit}
             onUpgradeContract={onUpgradeContract}
+            renderPrint={renderPrint}
           />
         )}
       </div>
